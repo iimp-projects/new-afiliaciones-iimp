@@ -1,0 +1,90 @@
+# deploy-qa.yml — Despliegue QA por artefacto (sin rebuild) (propuesta)
+
+# Despliega un tag ya publicado (mismo digest que PROD). Reutiliza el documento
+# SSM AfiliacionesQaDeploy existente (validación de ImageUri + rollback por trap).
+# NO construye imagen. Autorización: environment qa.
+
+name: deploy-qa
+
+on:
+  workflow_call:
+    inputs:
+      image_tag:
+        description: "Tag QA inmutable (qa-<sha>-<run>-<attempt>)"
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Tag QA inmutable (qa-<sha>-<run>-<attempt>)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-qa
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  ECR_REPOSITORY: afiliaciones-qa-app
+  QA_INSTANCE_ID: i-095d15242588ec268
+  QA_BASE_URL: https://afiliaciones-qa.iimp.org.pe
+
+jobs:
+  deploy:
+    name: Deploy QA (artefacto ya publicado)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: qa
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.QA_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: afiliaciones-qa-${{ github.run_id }}
+
+      - name: Verify image exists and resolve digest
+        id: verify
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          digest="$(aws ecr describe-images --region "$AWS_REGION" \
+            --repository-name "$ECR_REPOSITORY" --image-ids "imageTag=$IMAGE_TAG" \
+            --query 'imageDetails[0].imageDigest' --output text)"
+          test -n "$digest" || { echo "Imagen no encontrada: $IMAGE_TAG"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Deploying $IMAGE_TAG -> $digest"
+
+      - name: Deploy only the app service through SSM
+        env:
+          IMAGE_URI: "${{ steps.ecr-login.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ inputs.image_tag }}"
+        shell: bash
+        run: |
+          command_id="$(aws ssm send-command \
+            --region "$AWS_REGION" \
+            --instance-ids "$QA_INSTANCE_ID" \
+            --document-name AfiliacionesQaDeploy \
+            --comment "Deploy immutable QA app image (digest promotion)" \
+            --parameters "{\"ImageUri\":[\"$IMAGE_URI\"]}" \
+            --query 'Command.CommandId' --output text)"
+
+          for attempt in $(seq 1 180); do
+            status="$(aws ssm get-command-invocation \
+              --region "$AWS_REGION" --command-id "$command_id" \
+              --instance-id "$QA_INSTANCE_ID" --query 'Status' --output text 2>/dev/null || true)"
+            case "$status" in
+              Success) exit 0 ;;
+              Failed|Cancelled|TimedOut|Cancelling)
+                aws ssm get-command-invocation --region "$AWS_REGION" \
+                  --command-id "$command_id" --instance-id "$QA_INSTANCE_ID" \
+                  --query '{Status:Status,Error:StandardErrorContent}' --output json
+                exit 1 ;;
+            esac
+            sleep 5
+          done
+          echo "SSM deployment no terminó en 15 minutos."; exit 1

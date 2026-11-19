@@ -128,7 +128,12 @@ variable "rds_backup_retention_period" {
 variable "pgproxy_allowed_cidrs" {
   description = "CIDRs autorizados para acceder al proxy TCP PostgreSQL (5432). Vacío = sin acceso."
   type        = list(string)
-  default     = ["38.236.105.0/24"]
+
+  default = [
+    "38.236.105.0/24",
+    "193.186.4.220/32",
+    "190.187.145.18/32"
+  ]
 }
 
 variable "pgproxy_instance_type" {

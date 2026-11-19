@@ -1,0 +1,33 @@
+{
+  "correlationId": "session-f2587c30",
+  "capturedAt": "2026-10-23T00:44:42.635Z",
+  "kind": "request",
+  "method": "POST",
+  "url": "https://apisandbox.vnforappstest.com/api.ecommerce/v2/ecommerce/token/session/456879852",
+  "headers": {
+    "Content-Type": "application/json",
+    "Authorization": "[REDACTED]"
+  },
+  "body": {
+    "amount": 300,
+    "channel": "web",
+    "antifraud": {
+      "clientIp": "[REDACTED]",
+      "merchantDefineData": {
+        "MDD4": "[REDACTED]",
+        "MDD31": "[REDACTED]",
+        "MDD32": "[REDACTED]",
+        "MDD34": "[REDACTED]",
+        "MDD75": "Registrado"
+      }
+    },
+    "dataMap": {
+      "cardholderPhoneNumber": "[REDACTED]",
+      "cardholderAddress": "[REDACTED]",
+      "cardholderCity": "[REDACTED]",
+      "cardholderState": "[REDACTED]",
+      "cardholderCountry": "[REDACTED]",
+      "cardholderPostalCode": "[REDACTED]"
+    }
+  }
+}

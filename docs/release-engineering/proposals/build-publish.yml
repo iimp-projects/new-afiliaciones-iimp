@@ -1,0 +1,144 @@
+# build-publish.yml — Build único + publicación inmutable a ECR (propuesta)
+
+# Objetivo: UNA build por commit, publicada a los dos repositorios ECR con el
+# MISMO digest. QA y PROD promueven ese digest sin reconstruir.
+#
+# PRERREQUISITO DE IAM (terraform, autorizado):
+#   - Un rol OIDC de build con ecr:GetAuthorizationToken + PutImage/BatchCheckLayerAvailability/
+#     BatchGetImage/DescribeImages/InitiateLayerUpload/UploadLayerPart/CompleteLayerUpload
+#     sobre afiliaciones-qa-app Y afiliaciones-prod-app (hoy están separados: rol QA + rol PROD publish).
+#   - El rol PROD publish actual carece de ecr:BatchGetImage (causa del fallo 40130539309).
+
+name: build-publish
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit SHA a construir"
+        required: true
+        type: string
+      qa_repo:
+        required: false
+        type: string
+        default: afiliaciones-qa-app
+      prod_repo:
+        required: false
+        type: string
+        default: afiliaciones-prod-app
+    outputs:
+      digest:
+        description: "sha256 del artefacto único"
+        value: ${{ jobs.build.outputs.digest }}
+      qa_tag:
+        value: ${{ jobs.build.outputs.qa_tag }}
+      prod_tag:
+        value: ${{ jobs.build.outputs.prod_tag }}
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit SHA a construir"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: us-east-2
+
+jobs:
+  build:
+    name: Build única y publicación inmutable
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      qa_tag: ${{ steps.image.outputs.qa_tag }}
+      prod_tag: ${{ steps.image.outputs.prod_tag }}
+    env:
+      DATABASE_URL: postgresql://ci@127.0.0.1:1/ci?schema=public
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Gates
+        run: |
+          npm run security:secrets
+          npm run security:runtime
+          npm run check
+
+      # No se hornea NEXT_PUBLIC_APP_URL: se sirve desde SSM en runtime (ver RELEASE-ARCH-02 §1.8).
+      # Esto permite que QA y PROD compartan exactamente el mismo digest.
+      - name: Build aplicación (validación de artefacto)
+        run: npm run build
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.BUILD_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: afiliaciones-build-${{ github.run_id }}
+
+      - name: Log in to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Resolver tags (mismo digest, dos repos)
+        id: image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          SHA: ${{ inputs.ref }}
+        run: |
+          qa_tag="qa-${SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          prod_tag="prod-${SHA}"
+          echo "qa_tag=${qa_tag}" >> "$GITHUB_OUTPUT"
+          echo "prod_tag=${prod_tag}" >> "$GITHUB_OUTPUT"
+          echo "qa_uri=${ECR_REGISTRY}/${QA_REPO}:${qa_tag}" >> "$GITHUB_OUTPUT"
+          echo "prod_uri=${ECR_REGISTRY}/${PROD_REPO}:${prod_tag}" >> "$GITHUB_OUTPUT"
+
+      # Una sola build, dos tags → mismo sha256 en ambos repos (digest content-addressable).
+      - name: Build and push (linux/amd64)
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ${{ steps.image.outputs.qa_uri }}
+            ${{ steps.image.outputs.prod_uri }}
+          cache-from: type=gha,scope=app-image
+          cache-to: type=gha,mode=max,scope=app-image
+          provenance: false
+
+      - name: Verificar digests en ambos ECR
+        env:
+          QA_TAG: ${{ steps.image.outputs.qa_tag }}
+          PROD_TAG: ${{ steps.image.outputs.prod_tag }}
+          EXPECTED_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          for repo_tag in "${QA_REPO}:${QA_TAG}" "${PROD_REPO}:${PROD_TAG}"; do
+            repo="${repo_tag%%:*}"; tag="${repo_tag##*:}"
+            actual="$(aws ecr describe-images --region "$AWS_REGION" \
+              --repository-name "$repo" --image-ids "imageTag=$tag" \
+              --query 'imageDetails[0].imageDigest' --output text)"
+            test "$actual" = "$EXPECTED_DIGEST" || {
+              echo "Digest mismatch en $repo:$tag — esperado $EXPECTED_DIGEST, obtenido $actual"; exit 1; }
+          done
+          echo "Artefacto único verificado: $EXPECTED_DIGEST"

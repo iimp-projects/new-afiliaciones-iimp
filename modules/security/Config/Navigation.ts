@@ -66,6 +66,14 @@ export const securityModuleDefinition: ModuleDefinition = {
                     icon: "ClipboardList",
                     order: 1,
                     permission: { action: "manage", subject: "all" }
+                },
+                {
+                    id: "nav-eventos-cuotas",
+                    title: "Cuotas",
+                    href: "/intranet/eventos/cuotas",
+                    icon: "Coins",
+                    order: 2,
+                    permission: { action: "read", subject: "quotas" }
                 }
             ]
         },
@@ -147,6 +155,7 @@ export const securityModuleDefinition: ModuleDefinition = {
                 { id: "nav-affiliate-events", title: "Eventos", href: "/intranet/mi-cuenta/eventos", icon: "CalendarDays", order: 6 },
                 { id: "nav-affiliate-documents", title: "Documentos", href: "/intranet/mi-cuenta/documentos", icon: "FileText", order: 7 },
                 { id: "nav-affiliate-support", title: "Soporte", href: "/intranet/mi-cuenta/soporte", icon: "BadgeHelp", order: 8 },
+                { id: "nav-affiliate-endorsements", title: "Mis avales", href: "/intranet/mi-cuenta/mis-avales", icon: "Handshake", order: 9 },
             ],
         },
         {

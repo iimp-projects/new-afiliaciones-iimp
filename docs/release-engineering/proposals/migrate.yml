@@ -1,0 +1,94 @@
+# migrate.yml — Migraciones Prisma separadas de la aplicación (propuesta)
+
+# Objetivo: desacoplar `prisma migrate deploy` del deploy de app, con gate de
+# compatibilidad (expand/contract), backup previo y ejecución autorizada.
+# NO usa migrate dev ni db push. Idempotente (migration_lock + _prisma_migrations).
+
+name: migrate
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Entorno objetivo (qa|prod)"
+        required: true
+        type: choice
+        options: [qa, prod]
+      confirm_migrate:
+        description: "Confirmar ejecución de migraciones"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: us-east-2
+
+jobs:
+  diff-gate:
+    name: Validar migraciones pendientes (no destructivas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      # Genera el SQL pendiente y bloquea operaciones destructivas/incompatibles.
+      - name: Migration diff gate
+        run: |
+          npx prisma migrate diff --from-schema-datamodel prisma/schema.prisma \
+            --to-schema-datasource prisma/schema.prisma --script > migration.sql || true
+          if grep -Eiq "DROP TABLE|DROP COLUMN|ALTER TYPE.*DROP|DROP CONSTRAINT" migration.sql; then
+            echo "BLOQUEADO: la migración contiene operaciones destructivas (expand/contract)."; cat migration.sql; exit 1
+          fi
+          echo "SQL pendiente (resumen):"
+          head -n 60 migration.sql
+
+  migrate:
+    name: Aplicar migraciones (${{ inputs.environment }})
+    if: inputs.confirm_migrate
+    needs: diff-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.environment == 'prod' && vars.PROD_MIGRATE_ROLE_ARN || vars.QA_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: afiliaciones-migrate-${{ github.run_id }}
+
+      - name: Resolve DATABASE_URL from SSM (sin imprimir)
+        id: dburl
+        run: |
+          dburl="$(aws ssm get-parameter --region "$AWS_REGION" \
+            --name "/afiliaciones/${{ inputs.environment }}/database-url" \
+            --with-decryption --query 'Parameter.Value' --output text)"
+          test -n "$dburl" || { echo "database-url ausente en SSM"; exit 1; }
+          echo "dburl_set=true" >> "$GITHUB_OUTPUT"
+          echo "::add-mask::$dburl"
+          echo "DATABASE_URL=$dburl" >> "$GITHUB_ENV"
+
+      # PRERREQUISITO: snapshot/PITR de RDS registrado antes de aplicar (RDS ya
+      # tiene backup_retention_period=14 y deletion_protection=true en PROD).
+      - name: Aplicar migraciones (migrate deploy)
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Estado final
+        run: npx prisma migrate status

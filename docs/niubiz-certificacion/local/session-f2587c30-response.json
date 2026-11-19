@@ -1,0 +1,10 @@
+{
+  "correlationId": "session-f2587c30",
+  "capturedAt": "2026-10-23T00:44:42.635Z",
+  "kind": "response",
+  "httpStatus": 200,
+  "body": {
+    "sessionKey": "[REDACTED]",
+    "expirationTime": 1792717182383
+  }
+}
