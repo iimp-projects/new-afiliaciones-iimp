@@ -90,12 +90,16 @@ async function main(): Promise<void> {
     let applied = 0;
     if (args.execute) {
       const now = new Date();
+      const categoryByCode = new Map(
+        (await prisma.membershipCategory.findMany({ select: { id: true, code: true } })).map((category) => [category.code, category.id]),
+      );
       for (const record of selection.records) {
         const externalCode = record.externalCode?.trim() ?? "";
         if (!externalCode) continue;
         const localType = mapSieDocumentType(record.documentType);
         const documentNumber = record.documentNumber?.trim() ?? "";
         const personId = localType && documentNumber ? selection.personByDocument.get(`${localType}|${documentNumber}`) ?? null : null;
+        const categoryId = categoryByCode.get(record.sourceType) ?? null;
         await prisma.sieAssociateRecord.upsert({
           where: { provider_externalCode: { provider: "SIE", externalCode } },
           create: {
@@ -106,6 +110,7 @@ async function main(): Promise<void> {
             sourceType: record.sourceType,
             sourceDescription: record.sourceDescription ?? null,
             personId,
+            categoryId,
             linkStatus: personId ? SieLinkStatus.LINKED : SieLinkStatus.UNLINKED,
             lastSyncedAt: now,
           },
@@ -114,6 +119,7 @@ async function main(): Promise<void> {
             documentNumber: documentNumber || null,
             sourceType: record.sourceType,
             sourceDescription: record.sourceDescription ?? null,
+            ...(categoryId != null ? { categoryId } : {}),
             ...(personId ? { personId, linkStatus: SieLinkStatus.LINKED } : {}),
             lastSyncedAt: now,
           },
