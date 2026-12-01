@@ -1,4 +1,4 @@
-name: Deploy PROD
+﻿name: Deploy PROD
 
 on:
   workflow_dispatch:
@@ -25,7 +25,7 @@ concurrency:
 env:
   AWS_REGION: us-east-2
   ECR_REPOSITORY: afiliaciones-prod-app
-  AUTHORIZED_COMMIT_SHA: 6595d3142d321857d2ead2dc8c7237fae514a8b5
+  AUTHORIZED_COMMIT_SHA: 799aea283dbc247aed664390943ef2777ac6f67b
   PROD_DOMAIN_NAME: afiliaciones.iimp.org.pe
   HOSTED_ZONE_ID: Z2EVMBK8QMV35W
   PROD_BASE_URL: https://afiliaciones.iimp.org.pe
@@ -141,7 +141,7 @@ jobs:
     env:
       AWS_REGION: us-east-2
       ECR_REPOSITORY: afiliaciones-prod-app
-      AUTHORIZED_COMMIT_SHA: 6595d3142d321857d2ead2dc8c7237fae514a8b5
+      AUTHORIZED_COMMIT_SHA: 799aea283dbc247aed664390943ef2777ac6f67b
       IMAGE_TAG: prod-6595d3142d321857d2ead2dc8c7237fae514a8b5
       PROD_DOMAIN_NAME: afiliaciones.iimp.org.pe
       HOSTED_ZONE_ID: Z2EVMBK8QMV35W
