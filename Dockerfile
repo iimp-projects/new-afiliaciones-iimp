@@ -12,7 +12,7 @@
 # Stage: deps — reproducible dependency install (includes dev tooling needed to
 # build: prisma CLI, typescript, tailwind) and the Puppeteer-managed browser.
 # -----------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS deps
+FROM node:22-trixie-slim AS deps
 WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -31,7 +31,7 @@ RUN npm ci
 # Build-only placeholder env is required by config modules that validate at
 # import time; it never reaches the runner stage and contains no real secrets.
 # -----------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS builder
+FROM node:22-trixie-slim AS builder
 WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -69,7 +69,7 @@ RUN AUTH_SECRET="build-only-placeholder-not-a-real-secret" \
 # never baked in. Migrations only run when the one-shot ECS task executes it.
 # Se declara ANTES de `runner` para que el target por defecto siga siendo el web.
 # -----------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS migration
+FROM node:22-trixie-slim AS migration
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -103,7 +103,7 @@ CMD ["prisma", "migrate", "deploy", "--schema", "prisma/schema.prisma"]
 # OperationalAlertTrackingService.synchronize() directly without duplicating
 # detection logic and without the HTTP endpoint. Runs once and exits.
 # -----------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS sync-alerts
+FROM node:22-trixie-slim AS sync-alerts
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -128,7 +128,7 @@ CMD ["npx", "tsx", "scripts/synchronize-alerts.ts"]
 # Designed to run from the existing scheduler mechanism (EventBridge/one-shot
 # container), never inside a request or a PostgreSQL transaction.
 # -----------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS wallet-sync
+FROM node:22-trixie-slim AS wallet-sync
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -150,7 +150,7 @@ CMD ["npx", "tsx", "scripts/process-card-wallet-jobs.ts"]
 # Stage: runner — minimal non-root runtime. Only the standalone server, static
 # assets, public assets and the Puppeteer-managed Chromium are present.
 # -----------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS runner
+FROM node:22-trixie-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
