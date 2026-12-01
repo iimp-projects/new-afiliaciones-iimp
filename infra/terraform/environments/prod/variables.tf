@@ -212,6 +212,15 @@ variable "secure_parameter_names" {
     "associates-api-password",
     "niubiz-prod-username",
     "niubiz-prod-password",
+    # Wallet: los valores se cargan fuera de Terraform (SSM SecureString).
+    "google-wallet-service-account-json-b64",
+    "apple-wallet-pass-cert-b64",
+    "apple-wallet-pass-key-b64",
+    "apple-wallet-pass-key-passphrase",
+    "apple-wallet-wwdr-cert-b64",
+    "apple-wallet-apns-key-b64",
+    "card-wallet-pass-auth-secret",
+    "card-wallet-pass-auth-secret-previous",
   ]
 }
 

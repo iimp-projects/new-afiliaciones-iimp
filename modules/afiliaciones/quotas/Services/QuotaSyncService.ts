@@ -34,7 +34,7 @@ export type QuotaSyncExecutionResult = {
 };
 
 type UniverseDependency = Pick<QuotaUniverseService, "resolve" | "resolveByInstitutionalCodes">;
-type SieDependency = Pick<QuotaSieClient, "query">;
+type SieDependency = Pick<QuotaSieClient, "query"> & Partial<Pick<QuotaSieClient, "queryBySocCod">>;
 type IngestionDependency = Pick<QuotaIngestionService, "ingest" | "fail">;
 
 type Candidate = QuotaUniverseSelection["candidates"][number];
@@ -188,7 +188,7 @@ export class QuotaSyncService {
   private async dryRun(selection: QuotaUniverseSelection, request: QuotaSyncRequest, startedAt: Date): Promise<QuotaSyncExecutionResult> {
     const builder = new QuotaSyncReportBuilder(request.mode, true, startedAt, selection.candidates.length);
     await mapWithConcurrency(selection.candidates, this.concurrency(request), async (candidate) => {
-      const query = await this.sie.query({ tipoDocumento: candidate.documentType, numDocumento: candidate.documentNumber });
+      const query = await this.queryCandidate(candidate);
       if (query.kind === "FAILED") {
         builder.recordDryRunResult({ status: "FAILED", quotas: [], inserted: 0, updated: 0, unchanged: 0, absent: 0, retries: query.retries, errorCode: query.error.code });
         return;
@@ -232,10 +232,17 @@ export class QuotaSyncService {
     return { report: builder.build({ runId: null, status: "DRY_RUN", finishedAt: this.now() }), universe: selection.report };
   }
 
+  private async queryCandidate(candidate: Candidate) {
+    if (candidate.institutionalCode && this.sie.queryBySocCod) {
+      return this.sie.queryBySocCod(candidate.institutionalCode);
+    }
+    return this.sie.query({ tipoDocumento: candidate.documentType, numDocumento: candidate.documentNumber });
+  }
+
   private async processCandidates(runId: number, candidates: readonly Candidate[], builder: QuotaSyncReportBuilder, concurrency: number, initialCheckpoint: unknown): Promise<unknown> {
     let checkpoint = initialCheckpoint;
     await mapWithConcurrency(candidates, concurrency, async (candidate) => {
-      const query = await this.sie.query({ tipoDocumento: candidate.documentType, numDocumento: candidate.documentNumber });
+      const query = await this.queryCandidate(candidate);
       let result: QuotaIngestionResult;
       try {
         result = await this.ingest(query, runId, candidate);

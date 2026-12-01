@@ -112,6 +112,7 @@ export const permissionsData: Prisma.PermissionCreateManyInput[] = [
   { action: "read", subject: "quotas", description: "Consultar cuotas de asociados." },
   { action: "export", subject: "quotas", description: "Exportar cuotas de asociados." },
   { action: "sync", subject: "quotas", description: "Ejecutar sincronizaciones de cuotas." },
+  { action: "create", subject: "quotas", description: "Generar cuotas individuales en SIE." },
 
   // ===========================================================================
   // CARDS (carnet virtual)
