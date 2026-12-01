@@ -41,6 +41,7 @@ jobs:
   prepare:
     name: Resolver y validar artefacto
     runs-on: ubuntu-latest
+    environment: prod
     timeout-minutes: 15
     outputs:
       commit_sha: ${{ steps.image.outputs.commit_sha }}
