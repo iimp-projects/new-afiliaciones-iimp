@@ -1,4 +1,4 @@
-# Terraform local state and caches
+﻿# Terraform local state and caches
 **/.terraform/*
 *.tfstate
 *.tfstate.*
@@ -9,6 +9,7 @@ crash.*.log
 *.tfvars
 *.tfvars.json
 !*.tfvars.example
+!environments/prod/terraform.tfvars
 
 # CLI configuration
 .terraformrc
