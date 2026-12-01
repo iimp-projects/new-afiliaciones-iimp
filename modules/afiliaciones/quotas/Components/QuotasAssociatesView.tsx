@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Eye, History, RefreshCcw, Search, ShieldAlert } from "lucide-react";
-import { DataEmptyState, DataPagination, DataTable, type DataTableColumn } from "@/modules/shared/Components/DataManagement";
+import { AlertCircle, Eye, History, Plus, RefreshCcw, Search, ShieldAlert } from "lucide-react";
+import { DataActionMenu, DataEmptyState, DataPagination, DataTable, type DataAction, type DataTableColumn } from "@/modules/shared/Components/DataManagement";
 import type { QuotaAssociateRow } from "../Models/QuotaAdmin";
 import { QuotasAssociateDrawer } from "./QuotasAssociateDrawer";
 import { QuotasFilterBar, type QuotaFilterValues } from "./QuotasFilterBar";
+import { QuotaCreationModal } from "./QuotaCreationModal";
 import { CategoryBadge } from "./CategoryBadge";
 import { financialStatusLabel, financialStatusTone, formatDate, formatMoney, formatNumber, annualQuotaPeriodLabel } from "./quotaUi";
 
@@ -14,7 +15,7 @@ type AssociateRow = QuotaAssociateRow & { sequence: number };
 
 const FILTER_KEYS = ["search", "category", "membershipStatus", "accountingStatus", "financialStatus", "currency", "concept", "year", "yearFrom", "yearTo", "pendingMin", "pendingMax", "hasIncidences", "sort", "direction"];
 
-export function QuotasAssociatesView() {
+export function QuotasAssociatesView({ canCreateQuota }: { canCreateQuota: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -23,6 +24,7 @@ export function QuotasAssociatesView() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [detailPersonId, setDetailPersonId] = useState<number | null>(null);
+  const [createPersonId, setCreatePersonId] = useState<number | null>(null);
 
   const values = useMemo<QuotaFilterValues>(() => {
     const result: QuotaFilterValues = { concept: "CUOTA", sort: "name", direction: "asc" };
@@ -81,11 +83,17 @@ export function QuotasAssociatesView() {
     { key: "nextPayment", header: "Próx. cuota", align: "center", width: "116px", render: (row) => row.nextPaymentYear != null ? <span title="Próxima cuota a pagar (período referencial)" className="block text-[10px] font-medium leading-tight text-slate-600">{annualQuotaPeriodLabel(row.nextPaymentYear)}</span> : <span className="text-xs text-slate-300">—</span> },
     { key: "status", header: "Estado", width: "108px", render: (row) => <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${financialStatusTone(row.financialStatus)}`}>{financialStatusLabel(row.financialStatus)}</span> },
     { key: "sync", header: "Última sync", width: "88px", render: (row) => <span className="whitespace-nowrap text-[11px] font-medium text-slate-500">{formatDate(row.lastSync)}</span> },
-    { key: "actions", header: "", align: "center", width: "84px", render: (row) => <div className="flex items-center justify-center gap-0.5">
-      <button type="button" title="Ver detalle de cuotas" aria-label={`Ver detalle de ${row.fullName}`} onClick={() => setDetailPersonId(row.personId)} className="rounded-lg p-2 text-slate-500 hover:bg-[#fdfaf5] hover:text-[#a67c00]"><Eye size={16} /></button>
-      <button type="button" title="Ver histórico del asociado" aria-label={`Ver histórico de ${row.fullName}`} onClick={() => navigate((params) => { params.set("tab", "historico"); params.set("personId", String(row.personId)); params.set("search", ""); params.delete("page"); })} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"><History size={16} /></button>
-      {(row.errorCode || row.financialStatus === "FAILED") && <button type="button" title={`Incidencia: ${row.errorCode ?? "sin detalle"}`} aria-label={`Ver incidencia de ${row.fullName}`} onClick={() => setDetailPersonId(row.personId)} className="rounded-lg p-2 text-amber-600 hover:bg-amber-50"><ShieldAlert size={16} /></button>}
-    </div> },
+    { key: "actions", header: "", align: "center", width: "56px", render: (row) => (
+      <DataActionMenu
+        row={row}
+        actions={[
+          { key: "view", label: "Ver cuotas", icon: Eye, onClick: (target) => setDetailPersonId(target.personId) },
+          { key: "history", label: "Ver histórico", icon: History, onClick: (target) => navigate((params) => { params.set("tab", "historico"); params.set("personId", String(target.personId)); params.set("search", ""); params.delete("page"); }) },
+          { key: "create", label: "Crear cuota", icon: Plus, visible: canCreateQuota && Boolean(row.institutionalCode), onClick: (target) => setCreatePersonId(target.personId) },
+          { key: "incidence", label: "Ver incidencia", icon: ShieldAlert, visible: Boolean(row.errorCode) || row.financialStatus === "FAILED", onClick: (target) => setDetailPersonId(target.personId) },
+        ] satisfies DataAction<AssociateRow>[]}
+      />
+    ) },
   ];
 
   return <div className="space-y-4">
@@ -102,6 +110,13 @@ export function QuotasAssociatesView() {
       : rows.length === 0 && !isLoading ? <DataEmptyState title="No se encontraron asociados" description="Ajusta los filtros o limpia la búsqueda para ver el universo completo." action={<button type="button" onClick={clearFilters} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Limpiar filtros</button>} />
       : <><DataTable data={numberedRows} columns={columns} rowKey={(row) => row.personId} loading={isLoading} minWidth="1000px" compact /><DataPagination page={meta.page} pageSize={pageSize} total={meta.total} totalPages={meta.totalPages} onPageChange={goToPage} onPageSizeChange={changePageSize} pageSizeOptions={[10]} /></>}
 
-    <QuotasAssociateDrawer personId={detailPersonId} onClose={() => setDetailPersonId(null)} />
+    <QuotasAssociateDrawer personId={detailPersonId} canCreateQuota={canCreateQuota} onClose={() => setDetailPersonId(null)} />
+    {createPersonId !== null && (
+      <QuotaCreationModal
+        personId={createPersonId}
+        onClose={() => setCreatePersonId(null)}
+        onCreated={() => { setCreatePersonId(null); void load(new AbortController().signal); }}
+      />
+    )}
   </div>;
 }

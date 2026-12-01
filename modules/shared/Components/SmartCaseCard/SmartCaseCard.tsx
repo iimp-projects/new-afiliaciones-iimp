@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { 
     MoreVertical, CheckCircle2, Clock, XCircle, 
-    MinusCircle, AlertCircle, AlertTriangle, Eye, Users, Send, Mail, CreditCard, Phone, User, GraduationCap, KeyRound, Pencil, Hash, IdCard
+    MinusCircle, AlertCircle, AlertTriangle, Eye, Users, Send, Mail, CreditCard, Coins, Phone, User, GraduationCap, KeyRound, Pencil, Hash, IdCard
 } from "lucide-react";
 import { canManagePortalAccess, type SmartCaseCardProps } from "./types";
 import { FallbackAvatar } from "./FallbackAvatar";
@@ -41,6 +41,7 @@ export function SmartCaseCard({
   onViewCarnet,
   onManualPayment,
   onViewAvales, 
+  onCreateQuota,
   onNotifyCommittee, 
   onSendPaymentMethods,
   canManageNotifications = false,
@@ -107,6 +108,12 @@ export function SmartCaseCard({
               <button onClick={(e) => { e.stopPropagation(); setIsMenuOpen(false); onClick?.(); }} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50 hover:text-[#C5A059] transition-colors outline-none">
                 <Eye size={15} strokeWidth={2.5} /> Ver expediente
               </button>
+
+              {onCreateQuota && (
+                <button onClick={(e) => { e.stopPropagation(); setIsMenuOpen(false); onCreateQuota(); }} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50 hover:text-[#C5A059] transition-colors outline-none">
+                  <Coins size={15} strokeWidth={2.5} /> Crear cuota
+                </button>
+              )}
 
               {onEdit && (
                 <button onClick={(e) => { e.stopPropagation(); setIsMenuOpen(false); onEdit(); }} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50 hover:text-[#C5A059] transition-colors outline-none">
@@ -270,7 +277,7 @@ export function SmartCaseCard({
       {atomicValidations && (
         <div className={`flex flex-col flex-grow ${hideContactDetails ? "mb-4 gap-3" : "mb-5 gap-3.5"}`}>
           {atomicValidations.map((val, idx) => (
-            <div key={idx} className={`w-full ${isExpedienteLayout ? "grid grid-cols-[84px_max-content_minmax(0,1fr)] items-center gap-x-1" : "grid grid-cols-[90px_minmax(0,1fr)_auto] items-center gap-x-1"} ${idx === 3 ? "mt-2" : ""}`}>
+            <div key={idx} className={`w-full ${isExpedienteLayout ? "grid grid-cols-[84px_max-content_minmax(0,1fr)] items-center gap-x-1" : "grid grid-cols-[90px_minmax(0,1fr)_auto] items-center gap-x-1"} ${(isExpedienteLayout ? idx === 3 : val.label === "Inscripción") ? "mt-2" : ""}`}>
               
               {/* Columna 1: Icono e Identificador del Área */}
               <div className="flex min-w-0 items-center gap-1.5">

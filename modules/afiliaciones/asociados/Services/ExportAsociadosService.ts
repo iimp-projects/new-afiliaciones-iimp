@@ -12,7 +12,12 @@ import {
   buildExpedienteDocumentCells,
   buildExpedienteDocumentLink,
 } from "@/modules/afiliaciones/expedientes/Services/ExpedienteDocumentCatalog";
-import { buildHistoricalWhere, buildV2Where, resolveInstitutionalCode } from "./asociadosQuery";
+import {
+  buildHistoricalWhere,
+  buildV2Where,
+  resolveInstitutionalCode,
+  type AssociateAdvancedFilters,
+} from "./asociadosQuery";
 
 const USER_STATUS_LABELS: Record<string, string> = {
   ACTIVE: "Activo",
@@ -23,6 +28,7 @@ const USER_STATUS_LABELS: Record<string, string> = {
 
 const COLUMNS = {
   code: "Código Institucional",
+  internalCode: "Código Interno",
   documentType: "Tipo de Documento",
   documentNumber: "N° Documento",
   fullName: "Nombres y Apellidos",
@@ -114,6 +120,7 @@ export interface ExportAsociadosFilters {
   search?: string;
   membershipType?: string;
   sort?: string;
+  advanced?: AssociateAdvancedFilters;
 }
 
 function resolvePhone(contacts: AsociadoContact[] | undefined | null): string {
@@ -166,13 +173,13 @@ function sponsorDetails(approval: AsociadoApproval) {
  */
 export class ExportAsociadosService {
   async getRecords(filters: ExportAsociadosFilters): Promise<AsociadoExportRecord[]> {
-    const { search, membershipType, sort = "desc" } = filters;
+    const { search, membershipType, sort = "desc", advanced } = filters;
     const orderByConfig =
       sort === "asc" ? ({ updatedAt: "asc" } as const) : ({ updatedAt: "desc" } as const);
 
     const [v2Rows, histRows] = await Promise.all([
       prisma.membershipApplication.findMany({
-        where: buildV2Where(search, membershipType),
+        where: buildV2Where(search, membershipType, advanced),
         orderBy: orderByConfig,
         include: {
           documents: true,
@@ -202,7 +209,7 @@ export class ExportAsociadosService {
         },
       }),
       prisma.sieAssociateRecord.findMany({
-        where: buildHistoricalWhere(search, membershipType),
+        where: buildHistoricalWhere(search, membershipType, advanced),
         orderBy: orderByConfig,
         include: {
           person: {
@@ -230,7 +237,8 @@ export class ExportAsociadosService {
             .map((approval: AsociadoApproval) => sponsorDetails(approval));
 
       const values: Record<string, ExcelCellValue> = {
-        [COLUMNS.code]: resolveAssociateCode(person) ?? resolveInstitutionalCode(person) ?? "",
+        [COLUMNS.code]: resolveInstitutionalCode(person) ?? "",
+        [COLUMNS.internalCode]: resolveAssociateCode(person) ?? "",
         [COLUMNS.documentType]: documentTypeLabel(application.documentType),
         [COLUMNS.documentNumber]: application.documentNumber,
         [COLUMNS.fullName]: fullName(person),
@@ -274,7 +282,8 @@ export class ExportAsociadosService {
       const person = record.person;
 
       const values: Record<string, ExcelCellValue> = {
-        [COLUMNS.code]: resolveAssociateCode(person) ?? record.externalCode?.trim() ?? "",
+        [COLUMNS.code]: record.externalCode?.trim() ?? "",
+        [COLUMNS.internalCode]: resolveAssociateCode(person) ?? "",
         [COLUMNS.documentType]: documentTypeLabel(person.documentType),
         [COLUMNS.documentNumber]: person.documentNumber,
         [COLUMNS.fullName]: fullName(person),
@@ -321,6 +330,7 @@ export class ExportAsociadosService {
 
     const headers = [
       COLUMNS.code,
+      COLUMNS.internalCode,
       COLUMNS.documentType,
       COLUMNS.documentNumber,
       COLUMNS.fullName,

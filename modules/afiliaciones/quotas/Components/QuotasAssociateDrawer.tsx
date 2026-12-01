@@ -2,11 +2,12 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, CheckCircle2, ChevronDown, FileQuestion, FileSearch, RefreshCcw, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, FileQuestion, FileSearch, Plus, RefreshCcw, X } from "lucide-react";
 import { Skeleton } from "@/modules/shared/Components/Skeleton";
 import { AppSelect } from "@/modules/shared/Components/Form";
 import type { QuotaAssociateDetail } from "../Models/QuotaAdmin";
 import { CategoryBadge } from "./CategoryBadge";
+import { QuotaCreationModal } from "./QuotaCreationModal";
 import { accountingStatusLabel, accountingStatusTone, coverageLabel, coverageTone, errorCodeLabel, formatDate, formatDateTime, formatMoney, formatNumber, initials, isFutureYear, membershipLabel, parseAmount, quotaPeriodLabel } from "./quotaUi";
 import styles from "./quotasDrawer.module.css";
 
@@ -66,7 +67,7 @@ function SectionTitle({ title, subtitle }: { title: string; subtitle?: string })
   return <div><h3 className="text-[18px] font-semibold tracking-tight text-[#1a1c1c]">{title}</h3>{subtitle && <p className="mt-1 text-[12px] font-medium text-[#5F5E5D]">{subtitle}</p>}</div>;
 }
 
-export function QuotasAssociateDrawer({ personId, onClose }: { personId: number | null; onClose: () => void }) {
+export function QuotasAssociateDrawer({ personId, canCreateQuota = false, onClose }: { personId: number | null; canCreateQuota?: boolean; onClose: () => void }) {
   const [mounted, setMounted] = useState(false);
   const [detail, setDetail] = useState<QuotaAssociateDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -80,6 +81,7 @@ export function QuotasAssociateDrawer({ personId, onClose }: { personId: number 
   const [closing, setClosing] = useState(false);
   const [showTechnical, setShowTechnical] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [createOpen, setCreateOpen] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -89,11 +91,11 @@ export function QuotasAssociateDrawer({ personId, onClose }: { personId: number 
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
   const requestClose = useCallback(() => {
-    if (closingRef.current) return;
+    if (closingRef.current || createOpen) return;
     closingRef.current = true;
     setClosing(true);
     window.setTimeout(() => onCloseRef.current(), 200);
-  }, []);
+  }, [createOpen]);
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -199,7 +201,14 @@ export function QuotasAssociateDrawer({ personId, onClose }: { personId: number 
             </div>}
           </div>
         </div>
-        <button ref={closeRef} type="button" onClick={requestClose} aria-label="Cerrar detalle" className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"><X size={20} /></button>
+        <div className="flex shrink-0 items-center gap-2">
+          {canCreateQuota && detail?.identity.institutionalCode && (
+            <button type="button" onClick={() => setCreateOpen(true)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#7F561E] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#5F3E11]">
+              <Plus size={14} strokeWidth={2.5} /> Crear cuota
+            </button>
+          )}
+          <button ref={closeRef} type="button" onClick={requestClose} aria-label="Cerrar detalle" className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"><X size={20} /></button>
+        </div>
       </header>
 
       <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6">
@@ -271,5 +280,6 @@ export function QuotasAssociateDrawer({ personId, onClose }: { personId: number 
         </div>}
       </div>
     </aside>
+    {createOpen && detail && <QuotaCreationModal personId={detail.identity.personId} onClose={() => setCreateOpen(false)} onCreated={() => setReloadToken((value) => value + 1)} />}
   </div>, document.body);
 }

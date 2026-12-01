@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- structural query helpers shared by the directory listing and its export. */
-import { ApplicationStatus, Gender, Prisma, SieLinkStatus, UserStatus } from "@prisma/client";
+import { ApplicationStatus, Gender, Prisma, QuotaAccountingStatus, QuotaConcept, SieLinkStatus, UserStatus } from "@prisma/client";
 
 export interface AssociateAdvancedFilters {
   gender?: Gender;
@@ -10,6 +10,10 @@ export interface AssociateAdvancedFilters {
   dateFrom?: Date;
   dateTo?: Date;
   includeInactive?: boolean;
+  /** true = con cuota pendiente; false = sin cuota pendiente; undefined = todas. */
+  pendingQuota?: boolean;
+  /** IDs de personas cuya última cuota termina en el rango pedido. */
+  membershipEndPersonIds?: number[];
 }
 
 const VISIBLE_MEMBERSHIP_CODES = ["A", "E", "V", "H", "T"];
@@ -34,6 +38,25 @@ function dateRange(dateFrom?: Date, dateTo?: Date): Prisma.DateTimeFilter | unde
     ...(dateFrom ? { gte: dateFrom } : {}),
     ...(dateTo ? { lte: dateTo } : {}),
   };
+}
+
+/**
+ * IDs de personas cuya ultima cuota (ya calculada por quien llama) termina
+ * dentro del rango. Se mantiene puro para poder probarlo sin Prisma.
+ */
+export function filterMembershipEndPersonIds(
+  groups: { personId: number | null; periodEnd: Date | null }[],
+  from?: Date,
+  to?: Date,
+): number[] {
+  const ids: number[] = [];
+  for (const group of groups) {
+    if (group.personId == null || group.periodEnd == null) continue;
+    if (from && group.periodEnd < from) continue;
+    if (to && group.periodEnd > to) continue;
+    ids.push(group.personId);
+  }
+  return ids;
 }
 
 export function resolveInstitutionalCode(person: any): string | null {
@@ -65,17 +88,17 @@ export function buildV2Where(search?: string, membershipType?: string, advanced?
   if (advanced?.universityId) personFilters.academicInfos = { some: { universityId: advanced.universityId } };
   if (advanced?.companyId) personFilters.employmentInfos = { some: { companyId: advanced.companyId } };
   if (advanced?.accountStatus) personFilters.user = { status: advanced.accountStatus };
+  if (advanced?.pendingQuota === true) {
+    personFilters.quotas = { some: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE } };
+  } else if (advanced?.pendingQuota === false) {
+    personFilters.quotas = { none: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE } };
+  }
+  if (advanced?.membershipEndPersonIds) personFilters.id = { in: advanced.membershipEndPersonIds };
   if (Object.keys(personFilters).length > 0) baseWhere.person = personFilters;
   const range = dateRange(advanced?.dateFrom, advanced?.dateTo);
   if (range) baseWhere.updatedAt = range;
   if (search) {
-    baseWhere.OR = [
-      { email: { contains: search, mode: "insensitive" } },
-      { documentNumber: { contains: search } },
-      { person: { firstName: { contains: search, mode: "insensitive" } } },
-      { person: { paternalLastName: { contains: search, mode: "insensitive" } } },
-      { person: { maternalLastName: { contains: search, mode: "insensitive" } } },
-    ];
+    baseWhere.OR = buildV2SearchConditions(search);
   }
   if (membershipType && membershipType !== "ALL") {
     const code = MEMBERSHIP_TYPE_TO_CODE[membershipType];
@@ -96,6 +119,12 @@ export function buildHistoricalWhere(search?: string, membershipType?: string, a
   if (advanced?.universityId) personFilters.academicInfos = { some: { universityId: advanced.universityId } };
   if (advanced?.companyId) personFilters.employmentInfos = { some: { companyId: advanced.companyId } };
   if (advanced?.accountStatus) personFilters.user = { status: advanced.accountStatus };
+  if (advanced?.pendingQuota === true) {
+    personFilters.quotas = { some: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE } };
+  } else if (advanced?.pendingQuota === false) {
+    personFilters.quotas = { none: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE } };
+  }
+  if (advanced?.membershipEndPersonIds) personFilters.id = { in: advanced.membershipEndPersonIds };
   const where: Prisma.SieAssociateRecordWhereInput = {
     provider: "SIE",
     linkStatus: SieLinkStatus.LINKED,
@@ -106,13 +135,7 @@ export function buildHistoricalWhere(search?: string, membershipType?: string, a
   if (search) {
     // La búsqueda debe poder coincidir con el código institucional O con
     // cualquier campo de la persona; nunca combinarse con AND.
-    where.OR = [
-      { externalCode: { contains: search } },
-      { person: { documentNumber: { contains: search } } },
-      { person: { firstName: { contains: search, mode: "insensitive" } } },
-      { person: { paternalLastName: { contains: search, mode: "insensitive" } } },
-      { person: { maternalLastName: { contains: search, mode: "insensitive" } } },
-    ];
+    where.OR = buildHistoricalSearchConditions(search);
   }
   if (membershipType && membershipType !== "ALL") {
     const code = MEMBERSHIP_TYPE_TO_CODE[membershipType];
@@ -123,4 +146,131 @@ export function buildHistoricalWhere(search?: string, membershipType?: string, a
     where.category = { code: { in: VISIBLE_MEMBERSHIP_CODES } };
   }
   return where;
+}
+
+export type AssociateSearchKind = "EMAIL" | "DIGITS" | "TEXT";
+
+/**
+ * Clasifica el termino de busqueda para no unir relaciones innecesarias.
+ * Los codigos institucionales y documentos se buscan tal cual: nunca se
+ * recortan los ceros a la izquierda.
+ */
+export function classifyAssociateSearch(search: string): {
+  value: string;
+  kind: AssociateSearchKind;
+  numeric: number | null;
+} {
+  const value = search.trim();
+  const numeric = /^\d{1,10}$/.test(value) ? Number(value) : null;
+  if (value.includes("@")) return { value, kind: "EMAIL", numeric: null };
+  if (numeric !== null) return { value, kind: "DIGITS", numeric };
+  return { value, kind: "TEXT", numeric: null };
+}
+
+function buildV2SearchConditions(search: string): Prisma.MembershipApplicationWhereInput[] {
+  const { value, kind, numeric } = classifyAssociateSearch(search);
+  if (!value) return [];
+
+  if (kind === "EMAIL") {
+    return [
+      { email: { contains: value, mode: "insensitive" } },
+      { person: { contacts: { some: { email: { contains: value, mode: "insensitive" } } } } },
+      { person: { user: { email: { contains: value, mode: "insensitive" } } } },
+    ];
+  }
+
+  if (kind === "DIGITS") {
+    const conditions: Prisma.MembershipApplicationWhereInput[] = [
+      { documentNumber: { contains: value } },
+      { person: { documentNumber: { contains: value } } },
+      { person: { associateCode: { contains: value, mode: "insensitive" } } },
+      {
+        person: {
+          sieAssociateRecords: {
+            some: { provider: "SIE", linkStatus: SieLinkStatus.LINKED, externalCode: { contains: value } },
+          },
+        },
+      },
+    ];
+    if (numeric !== null) conditions.push({ associateIntegration: { externalAssociateCode: numeric } });
+    return conditions;
+  }
+
+  return [
+    { email: { contains: value, mode: "insensitive" } },
+    { documentNumber: { contains: value } },
+    { person: { documentNumber: { contains: value } } },
+    { person: { firstName: { contains: value, mode: "insensitive" } } },
+    { person: { paternalLastName: { contains: value, mode: "insensitive" } } },
+    { person: { maternalLastName: { contains: value, mode: "insensitive" } } },
+    { person: { associateCode: { contains: value, mode: "insensitive" } } },
+    {
+      person: {
+        sieAssociateRecords: {
+          some: { provider: "SIE", linkStatus: SieLinkStatus.LINKED, externalCode: { contains: value } },
+        },
+      },
+    },
+  ];
+}
+
+function buildHistoricalSearchConditions(search: string): Prisma.SieAssociateRecordWhereInput[] {
+  const { value, kind } = classifyAssociateSearch(search);
+  if (!value) return [];
+
+  if (kind === "EMAIL") {
+    return [
+      { person: { contacts: { some: { email: { contains: value, mode: "insensitive" } } } } },
+      { person: { user: { email: { contains: value, mode: "insensitive" } } } },
+    ];
+  }
+
+  if (kind === "DIGITS") {
+    return [
+      { externalCode: { contains: value } },
+      { person: { documentNumber: { contains: value } } },
+      { person: { associateCode: { contains: value, mode: "insensitive" } } },
+    ];
+  }
+
+  return [
+    { externalCode: { contains: value } },
+    { person: { documentNumber: { contains: value } } },
+    { person: { firstName: { contains: value, mode: "insensitive" } } },
+    { person: { paternalLastName: { contains: value, mode: "insensitive" } } },
+    { person: { maternalLastName: { contains: value, mode: "insensitive" } } },
+    { person: { associateCode: { contains: value, mode: "insensitive" } } },
+  ];
+}
+
+/**
+ * Un LINKED por persona como maximo. El sync de codigos ya evita vincular dos
+ * codigos a la misma persona; esto es una defensa por si existen datos legacy.
+ * Se conserva la primera aparicion (el findMany viene ordenado por updatedAt).
+ */
+export function dedupeByPersonId<T extends { personId: number | null }>(entries: readonly T[]): T[] {
+  const seen = new Set<number>();
+  return entries.filter((entry) => {
+    if (entry.personId === null) return true;
+    if (seen.has(entry.personId)) return false;
+    seen.add(entry.personId);
+    return true;
+  });
+}
+
+/** Paginacion en memoria del listado combinado; mantiene el contrato actual. */
+export function paginateAssociateEntries<T>(
+  entries: readonly T[],
+  page: number,
+  pageSize: number,
+): { total: number; page: number; pageSize: number; entries: T[] } {
+  const safePage = Number.isInteger(page) && page > 0 ? page : 1;
+  const safePageSize = Number.isInteger(pageSize) && pageSize > 0 ? pageSize : 8;
+  const skip = (safePage - 1) * safePageSize;
+  return {
+    total: entries.length,
+    page: safePage,
+    pageSize: safePageSize,
+    entries: entries.slice(skip, skip + safePageSize),
+  };
 }

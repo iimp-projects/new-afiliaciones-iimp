@@ -14,7 +14,7 @@ type HistoryRow = QuotaHistoryRow & { sequence: number };
 
 const FILTER_KEYS = ["search", "category", "membershipStatus", "accountingStatus", "financialStatus", "currency", "concept", "year", "yearFrom", "yearTo", "pendingMin", "pendingMax", "hasIncidences", "sort", "direction"];
 
-export function QuotasHistoryView() {
+export function QuotasHistoryView({ canCreateQuota }: { canCreateQuota: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -101,6 +101,6 @@ export function QuotasHistoryView() {
       : rows.length === 0 && !isLoading ? <DataEmptyState title="No se encontraron registros" description="Ajusta los filtros, el concepto o el año para ampliar el histórico." action={<button type="button" onClick={clearFilters} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Limpiar filtros</button>} />
       : <><DataTable data={numberedRows} columns={columns} rowKey={(row) => row.id} loading={isLoading} minWidth="1280px" /><DataPagination page={meta.page} pageSize={pageSize} total={meta.total} totalPages={meta.totalPages} onPageChange={goToPage} onPageSizeChange={changePageSize} pageSizeOptions={[10]} /></>}
 
-    <QuotasAssociateDrawer personId={detailPersonId} onClose={() => setDetailPersonId(null)} />
+    <QuotasAssociateDrawer personId={detailPersonId} canCreateQuota={canCreateQuota} onClose={() => setDetailPersonId(null)} />
   </div>;
 }

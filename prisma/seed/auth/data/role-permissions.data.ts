@@ -49,6 +49,7 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["read", "quotas"],
     ["export", "quotas"],
     ["sync", "quotas"],
+    ["create", "quotas"],
 
     ["read", "audit"],
 
@@ -96,6 +97,7 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["read", "quotas"],
     ["export", "quotas"],
     ["sync", "quotas"],
+    ["create", "quotas"],
   ],
 
   CONTABILIDAD: [

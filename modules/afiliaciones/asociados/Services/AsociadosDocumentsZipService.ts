@@ -24,6 +24,7 @@ export class AsociadosDocumentsZipService {
       items: records.map((record) => ({
         code: String(
           record.values["Código Institucional"] ||
+            record.values["Código Interno"] ||
             record.values["N° Documento"] ||
             record.values["Nombres y Apellidos"] ||
             "",

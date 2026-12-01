@@ -25,7 +25,7 @@ function isTab(value: string | null): value is QuotaTab {
   return value === "resumen" || value === "asociados" || value === "historico" || value === "incidencias" || value === "sincronizaciones";
 }
 
-export function QuotasWorkspace({ canExport }: { canExport: boolean }) {
+export function QuotasWorkspace({ canExport, canCreateQuota }: { canExport: boolean; canCreateQuota: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -76,8 +76,8 @@ export function QuotasWorkspace({ canExport }: { canExport: boolean }) {
     {notice && <div role="status" className={`${styles.fade} flex items-start justify-between gap-3 rounded-xl border border-[#E8D09E] bg-[#FDFBF8] px-4 py-3 text-sm font-medium text-[#7F561E]`}><span>{notice}</span><button type="button" onClick={() => setNotice(null)} className="text-xs font-semibold text-[#7F561E] hover:text-[#4A2D00]">Cerrar</button></div>}
     <div role="tabpanel">
       {tab === "resumen" && <QuotasSummaryView summary={summary} isLoading={summaryLoading} error={summaryError} onRetry={() => void reloadSummary()} onOpenHistory={() => setTab("historico")} onOpenIncidences={() => setTab("incidencias")} />}
-      {tab === "asociados" && <QuotasAssociatesView />}
-      {tab === "historico" && <QuotasHistoryView />}
+      {tab === "asociados" && <QuotasAssociatesView canCreateQuota={canCreateQuota} />}
+      {tab === "historico" && <QuotasHistoryView canCreateQuota={canCreateQuota} />}
       {tab === "incidencias" && <QuotasIncidencesView />}
       {tab === "sincronizaciones" && <QuotasSyncRunsView />}
     </div>

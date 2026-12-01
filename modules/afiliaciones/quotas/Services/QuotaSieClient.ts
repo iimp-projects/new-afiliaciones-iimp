@@ -4,6 +4,7 @@ import { AssociatesApiError } from "@/modules/afiliaciones/associates-integratio
 export type QuotaStateSource = {
   getAssociateState(input: SieAssociateStateRequest): Promise<SieAssociateState>;
   getAssociateStateForQuotas?(input: SieAssociateStateRequest): Promise<SieAssociateState>;
+  getQuotaStateBySocCod?(socCod: string): Promise<SieAssociateState>;
 };
 
 export type QuotaSieErrorCode =
@@ -70,7 +71,18 @@ export class QuotaSieClient {
     this.clock = options.clock ?? Date.now;
   }
 
+  async queryBySocCod(socCod: string): Promise<QuotaSieQueryResult> {
+    if (!this.source.getQuotaStateBySocCod) return { kind: "FAILED", error: { code: "SIE_UNKNOWN", attempts: 0 }, attempts: 0, retries: 0 };
+    return this.runQuery(() => this.source.getQuotaStateBySocCod!(socCod));
+  }
+
   async query(input: SieAssociateStateRequest): Promise<QuotaSieQueryResult> {
+    return this.runQuery(() => this.source.getAssociateStateForQuotas
+      ? this.source.getAssociateStateForQuotas(input)
+      : this.source.getAssociateState(input));
+  }
+
+  private async runQuery(load: () => Promise<SieAssociateState>): Promise<QuotaSieQueryResult> {
     if (this.clock() < this.circuitOpenUntil) {
       return { kind: "FAILED", error: { code: "SIE_CIRCUIT_OPEN", attempts: 0 }, attempts: 0, retries: 0 };
     }
@@ -79,9 +91,7 @@ export class QuotaSieClient {
 
     for (let attempt = 1; attempt <= this.maxAttempts; attempt += 1) {
       try {
-        const state = this.source.getAssociateStateForQuotas
-          ? await this.source.getAssociateStateForQuotas(input)
-          : await this.source.getAssociateState(input);
+        const state = await load();
         assertValidState(state);
         this.consecutiveTransientFailures = 0;
         this.circuitOpenUntil = 0;
