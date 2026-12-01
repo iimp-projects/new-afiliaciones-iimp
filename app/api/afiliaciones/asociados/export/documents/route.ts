@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ExportAsociadosService } from "@/modules/afiliaciones/asociados/Services/ExportAsociadosService";
 import { AsociadosDocumentsZipService } from "@/modules/afiliaciones/asociados/Services/AsociadosDocumentsZipService";
+import { resolveExportAsociadosFilters } from "@/modules/afiliaciones/asociados/Services/asociadosDirectoryFilters";
 import { apiAuthorizationStatus, requireApiPermission } from "@/modules/auth/context/api-authorization";
 
 export async function GET(request: NextRequest) {
@@ -11,11 +12,8 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const exportService = new ExportAsociadosService();
     const zipService = new AsociadosDocumentsZipService(exportService);
-    const result = await zipService.execute({
-      search: searchParams.get("q") || undefined,
-      membershipType: searchParams.get("type") || undefined,
-      sort: searchParams.get("sort") || undefined,
-    });
+    const filters = await resolveExportAsociadosFilters(Object.fromEntries(searchParams.entries()));
+    const result = await zipService.execute(filters);
 
     return new NextResponse(new Uint8Array(result.buffer), {
       status: 200,

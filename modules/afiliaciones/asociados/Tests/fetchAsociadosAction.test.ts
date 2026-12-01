@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   appFindMany: vi.fn(),
   appCount: vi.fn(),
   sieFindMany: vi.fn(),
-  sieCount: vi.fn(),
+  quotaGroupBy: vi.fn(),
 }));
 
 vi.mock("@/modules/auth/context/service", () => ({
@@ -19,7 +19,9 @@ vi.mock("@/lib/prisma", () => ({
     },
     sieAssociateRecord: {
       findMany: mocks.sieFindMany,
-      count: mocks.sieCount,
+    },
+    associateQuota: {
+      groupBy: mocks.quotaGroupBy,
     },
   },
 }));
@@ -34,7 +36,7 @@ vi.mock("@/modules/shared/Services/S3StorageService", () => ({
 import { fetchAsociadosAction } from "../Actions/asociados.actions";
 
 function sieWhereForLastCall() {
-  return (mocks.sieCount.mock.calls.at(-1)?.[0] as { where?: Record<string, unknown> })?.where ?? {};
+  return (mocks.sieFindMany.mock.calls.at(-1)?.[0] as { where?: Record<string, unknown> })?.where ?? {};
 }
 
 describe("fetchAsociadosAction — gate del directorio", () => {
@@ -44,7 +46,7 @@ describe("fetchAsociadosAction — gate del directorio", () => {
     mocks.appFindMany.mockResolvedValue([]);
     mocks.appCount.mockResolvedValue(0);
     mocks.sieFindMany.mockResolvedValue([]);
-    mocks.sieCount.mockResolvedValue(0);
+    mocks.quotaGroupBy.mockResolvedValue([]);
   });
 
   it("exige read:associates (no read:memberships) para listar el directorio", async () => {
@@ -77,7 +79,7 @@ describe("fetchAsociadosAction — gate del directorio", () => {
     expect(where.OR).toBeUndefined();
   });
 
-  it("compone la búsqueda histórica con OR (código, DNI, nombres), no con AND", async () => {
+  it("compone la búsqueda histórica numérica con OR (código y documento), no con AND", async () => {
     await fetchAsociadosAction({ search: "08200623" });
     const where = sieWhereForLastCall();
 
@@ -89,9 +91,23 @@ describe("fetchAsociadosAction — gate del directorio", () => {
       expect.arrayContaining([
         expect.objectContaining({ externalCode: expect.objectContaining({ contains: "08200623" }) }),
         expect.objectContaining({ person: expect.objectContaining({ documentNumber: expect.objectContaining({ contains: "08200623" }) }) }),
-        expect.objectContaining({ person: expect.objectContaining({ firstName: expect.objectContaining({ contains: "08200623" }) }) }),
-        expect.objectContaining({ person: expect.objectContaining({ paternalLastName: expect.objectContaining({ contains: "08200623" }) }) }),
-        expect.objectContaining({ person: expect.objectContaining({ maternalLastName: expect.objectContaining({ contains: "08200623" }) }) }),
+        expect.objectContaining({ person: expect.objectContaining({ associateCode: expect.objectContaining({ contains: "08200623" }) }) }),
+      ])
+    );
+    // Un termino numerico no une nombres: evita joins innecesarios.
+    expect(or.some((condition) => (condition.person as Record<string, unknown> | undefined)?.firstName)).toBe(false);
+  });
+
+  it("compone la búsqueda histórica por nombres y correo con OR", async () => {
+    await fetchAsociadosAction({ search: "ana" });
+    const where = sieWhereForLastCall();
+    const or = where.OR as Record<string, unknown>[];
+
+    expect(or).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ person: expect.objectContaining({ firstName: expect.objectContaining({ contains: "ana" }) }) }),
+        expect.objectContaining({ person: expect.objectContaining({ paternalLastName: expect.objectContaining({ contains: "ana" }) }) }),
+        expect.objectContaining({ person: expect.objectContaining({ associateCode: expect.objectContaining({ contains: "ana" }) }) }),
       ])
     );
   });
@@ -102,5 +118,20 @@ describe("fetchAsociadosAction — gate del directorio", () => {
     const or = where.OR as Record<string, unknown>[];
     expect(or).toEqual(expect.arrayContaining([expect.objectContaining({ externalCode: expect.objectContaining({ contains: "00225" }) })]));
     expect(where.externalCode).toBeUndefined();
+  });
+
+  it("aplica cuota pendiente y fin de membresía en el directorio", async () => {
+    mocks.quotaGroupBy.mockResolvedValue([
+      { personId: 7, _max: { periodEnd: new Date("2026-06-30T00:00:00.000Z") } },
+      { personId: 8, _max: { periodEnd: new Date("2025-01-01T00:00:00.000Z") } },
+    ]);
+
+    await fetchAsociadosAction({ pendiente: "si", finDesde: "2026-01-01", finHasta: "2026-12-31" });
+
+    expect(mocks.quotaGroupBy).toHaveBeenCalledTimes(1);
+    expect(sieWhereForLastCall().person).toMatchObject({
+      id: { in: [7] },
+      quotas: { some: { concept: "CUOTA", accountingStatus: "PENDIENTE" } },
+    });
   });
 });

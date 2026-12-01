@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ExportAsociadosService } from "@/modules/afiliaciones/asociados/Services/ExportAsociadosService";
+import { resolveExportAsociadosFilters } from "@/modules/afiliaciones/asociados/Services/asociadosDirectoryFilters";
 import { apiAuthorizationStatus, requireApiPermission } from "@/modules/auth/context/api-authorization";
 
 export async function GET(request: NextRequest) {
@@ -9,11 +10,8 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
 
     const service = new ExportAsociadosService();
-    const buffer = await service.execute({
-      search: searchParams.get("q") || undefined,
-      membershipType: searchParams.get("type") || undefined,
-      sort: searchParams.get("sort") || undefined,
-    });
+    const filters = await resolveExportAsociadosFilters(Object.fromEntries(searchParams.entries()));
+    const buffer = await service.execute(filters);
 
     const filename = `Padron_Asociados_${new Date().toISOString().slice(0, 10)}.xlsx`;
 

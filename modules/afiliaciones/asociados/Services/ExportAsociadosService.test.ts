@@ -105,7 +105,7 @@ describe("ExportAsociadosService", () => {
 
     expect(worksheet.getRow(1).getCell(1).value).toBe("Código Institucional");
     expect(worksheet.rowCount).toBe(3);
-    expect(worksheet.getRow(2).getCell(4).value).toBe("Juan Perez Garcia");
+    expect(worksheet.getRow(2).getCell(headers.indexOf("Nombres y Apellidos") + 1).value).toBe("Juan Perez Garcia");
     expect(worksheet.getRow(3).getCell(headers.indexOf("Origen") + 1).value).toBe("SIE Histórico");
   });
 
@@ -117,8 +117,10 @@ describe("ExportAsociadosService", () => {
     mocks.appFindMany.mockResolvedValue([record]);
 
     const worksheet = await loadWorksheet(await new ExportAsociadosService().execute({}));
+    const headers = (worksheet.getRow(1).values as unknown[]).filter(Boolean) as string[];
 
-    expect(worksheet.getRow(2).getCell(1).value).toBe("A-00041");
+    expect(worksheet.getRow(2).getCell(headers.indexOf("Código Interno") + 1).value).toBe("A-00041");
+    expect(worksheet.getRow(2).getCell(headers.indexOf("Código Institucional") + 1).value).toBe("");
   });
 
   it("aplica los filtros de búsqueda y tipo de membresía a la consulta", async () => {
