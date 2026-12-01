@@ -1,4 +1,4 @@
-﻿import { getWalletConfig, getWalletSimulationEnabled, getWalletSimulationFailure, type AppleWalletConfig, type GoogleWalletConfig, type WalletConfig } from "@/lib/config/wallet";
+﻿import { getWalletConfig, getWalletProviderMode, getWalletSimulationFailure, isGoogleWalletEmissionAllowed, type AppleWalletConfig, type GoogleWalletConfig, type WalletConfig } from "@/lib/config/wallet";
 import { getCardRecord, resolveCardData } from "@/modules/afiliaciones/carnet/Services/cardData";
 import { ApplePassBuilder, loadApplePassAssets } from "../Apple/ApplePassBuilder";
 import { ApplePushService } from "../Apple/ApplePushService";
@@ -12,11 +12,12 @@ import {
   type GoogleWalletLinkDto,
   type WalletPassSummary,
   type WalletProvider,
+  type WalletProviderMode,
   type WalletSimulationLinkDto,
   type WalletStatusDto,
 } from "../Types/wallet";
 import { writeWalletAudit, type WalletAuditEvent } from "./walletAudit";
-import { appleWalletSerialNumber, deriveApplePassAuthenticationToken } from "./walletIdentity";
+import { appleWalletSerialNumber, deriveApplePassAuthenticationToken, googleWalletObjectId } from "./walletIdentity";
 import { loadWalletCard, type WalletCardState } from "./walletState";
 
 export interface WalletSyncResult {
@@ -39,6 +40,8 @@ export interface CardWalletServiceDeps {
   readonly jobRepo?: CardWalletSyncJobRepository;
   readonly getConfig?: () => WalletConfig;
   readonly simulation?: () => boolean;
+  readonly providerMode?: (provider: WalletProvider) => WalletProviderMode;
+  readonly simulationFailure?: () => WalletProvider | null;
   readonly makeGoogleClient?: (config: GoogleWalletConfig, appBaseUrl: string) => GoogleClientLike;
   readonly makeAppleBuilder?: (config: AppleWalletConfig) => Pick<ApplePassBuilder, "build">;
   readonly makePush?: (config: AppleWalletConfig) => ApplePushLike | null;
@@ -81,7 +84,8 @@ export class CardWalletService {
   private readonly repo: CardWalletRepository;
   private readonly jobRepo: CardWalletSyncJobRepository;
   private readonly config: () => WalletConfig;
-  private readonly simulation: () => boolean;
+  private readonly providerMode: (provider: WalletProvider) => WalletProviderMode;
+  private readonly simulationFailure: () => WalletProvider | null;
   private readonly makeGoogleClient: NonNullable<CardWalletServiceDeps["makeGoogleClient"]>;
   private readonly makeAppleBuilder: NonNullable<CardWalletServiceDeps["makeAppleBuilder"]>;
   private readonly makePush: NonNullable<CardWalletServiceDeps["makePush"]>;
@@ -93,10 +97,31 @@ export class CardWalletService {
     this.repo = deps.repo ?? new PrismaCardWalletRepository();
     this.jobRepo = deps.jobRepo ?? new PrismaCardWalletSyncJobRepository();
     this.config = deps.getConfig ?? (() => getWalletConfig());
-    this.simulation = deps.simulation ?? (() => getWalletSimulationEnabled());
+    this.providerMode = deps.providerMode ?? ((provider) => {
+      if (deps.simulation) return deps.simulation() ? "SIMULATION" : "REAL";
+      return getWalletProviderMode(provider);
+    });
+    this.simulationFailure = deps.simulationFailure ?? (() => getWalletSimulationFailure());
     this.makeGoogleClient = deps.makeGoogleClient ?? ((config, appBaseUrl) => new GoogleWalletClient(config, appBaseUrl));
     this.makeAppleBuilder = deps.makeAppleBuilder ?? ((config) => new ApplePassBuilder(new OpenSslPassSigner(config), () => loadApplePassAssets()));
-    this.makePush = deps.makePush ?? ((config) => (config.apns ? new ApplePushService(config.apns, config.passTypeIdentifier) : null));
+    this.makePush = deps.makePush ?? ((config) => {
+      if (!config.updatesEnabled) return null;
+      // Mecanismo documentado para Wallet: el push usa el mismo certificado y
+      // clave del Pass Type ID que firma el pase (auth por certificado TLS).
+      // El token .p8 queda como fallback si en el futuro no hubiera certificado.
+      return new ApplePushService(
+        config.apns,
+        config.passTypeIdentifier,
+        undefined,
+        undefined,
+        undefined,
+        {
+          certificatePem: config.certificatePem,
+          privateKeyPem: config.privateKeyPem,
+          passphrase: config.keyPassphrase,
+        },
+      );
+    });
     this.audit = deps.audit ?? writeWalletAudit;
     this.now = deps.now ?? (() => new Date());
     this.loadCard = deps.loadCard ?? loadWalletCard;
@@ -104,12 +129,14 @@ export class CardWalletService {
 
   async getStatus(personId: number): Promise<WalletStatusDto> {
     const config = this.config();
+    const modes = { google: this.providerMode("GOOGLE"), apple: this.providerMode("APPLE") };
     const card = await getCardRecord(personId);
     if (!card) {
       return {
         enabled: { google: config.flags.googleEnabled, apple: config.flags.appleEnabled },
         configured: { google: config.google !== null, apple: config.apple !== null },
-        simulation: this.simulation(),
+        modes,
+        simulation: modes.google === "SIMULATION" || modes.apple === "SIMULATION",
         card: { generated: false, status: null, eligible: false },
         passes: [],
       };
@@ -121,14 +148,15 @@ export class CardWalletService {
     return {
       enabled: { google: config.flags.googleEnabled, apple: config.flags.appleEnabled },
       configured: { google: config.google !== null, apple: config.apple !== null },
-      simulation: this.simulation(),
+      modes,
+      simulation: modes.google === "SIMULATION" || modes.apple === "SIMULATION",
       card: { generated: true, status: card.status, eligible: Boolean(data?.eligible) },
       passes: rows.map((row) => passSummary(row.provider, row, row.deviceCount, jobsByPass.get(row.id))),
     };
   }
 
   async getGoogleLink(personId: number, actorUserId?: number): Promise<GoogleWalletLinkDto> {
-    if (this.simulation()) {
+    if (this.providerMode("GOOGLE") === "SIMULATION") {
       const simulated = await this.getSimulationLink(personId, "GOOGLE", actorUserId);
       return { link: simulated.link, created: false, objectId: simulated.externalPassId, status: "LINK_READY" };
     }
@@ -140,8 +168,19 @@ export class CardWalletService {
       throw new WalletError("PROVIDER_NOT_CONFIGURED", "Google Wallet aún no está configurado por el IIMP.");
     }
     const state = await this.loadCard(personId);
-    const objectId = `${config.google.issuerId}.iimp_card_${state.card.id}`;
-    const pass = await this.repo.ensurePass(state.card.id, "GOOGLE", objectId).catch((error) => {
+    if (!isGoogleWalletEmissionAllowed(config.emissionAllowlist, { personId, associateCode: state.snapshot.associateCode })) {
+      await this.audit({
+        action: "CARD_WALLET_GOOGLE_LINK_READY",
+        personId,
+        actorUserId,
+        provider: "GOOGLE",
+        outcome: "FAILURE",
+        code: "ALLOWLIST_BLOCKED",
+      });
+      throw new WalletError("NOT_ELIGIBLE", "La emisión de Google Wallet no está autorizada para este asociado en este entorno.");
+    }
+    const objectId = googleWalletObjectId(config.google.issuerId, state.card.id, config.google.objectPrefix);
+    const pass = await this.repo.ensurePass(state.card.id, "GOOGLE", objectId, { adoptSimulated: true }).catch((error) => {
       throw new WalletError("PROVIDER_ERROR", "No pudimos preparar tu billetera digital.", { cause: error });
     });
     try {
@@ -194,7 +233,7 @@ export class CardWalletService {
   }
 
   async createApplePass(personId: number, actorUserId?: number): Promise<ApplePassResult> {
-    if (this.simulation()) {
+    if (this.providerMode("APPLE") === "SIMULATION") {
       throw new WalletError("PROVIDER_DISABLED", "Apple Wallet está en modo de simulación local.");
     }
     const config = this.config();
@@ -205,19 +244,35 @@ export class CardWalletService {
       throw new WalletError("PROVIDER_NOT_CONFIGURED", "Apple Wallet aún no está configurado por el IIMP.");
     }
     const state = await this.loadCard(personId);
+    // Misma allowlist que Google: restringe NUEVAS emisiones/instalaciones Apple.
+    if (!isGoogleWalletEmissionAllowed(config.emissionAllowlist, { personId, associateCode: state.snapshot.associateCode })) {
+      await this.audit({
+        action: "CARD_WALLET_APPLE_PASS_GENERATED",
+        personId,
+        actorUserId,
+        provider: "APPLE",
+        outcome: "FAILURE",
+        code: "ALLOWLIST_BLOCKED",
+      });
+      throw new WalletError("NOT_ELIGIBLE", "La emisión de Apple Wallet no está autorizada para este asociado en este entorno.");
+    }
     const serialNumber = appleWalletSerialNumber(state.card.id);
     const pass = await this.repo.ensurePass(state.card.id, "APPLE", serialNumber).catch((error) => {
       throw new WalletError("PROVIDER_ERROR", "No pudimos preparar tu billetera digital.", { cause: error });
     });
     try {
-      const authenticationToken = deriveApplePassAuthenticationToken(
-        config.apple.authenticationSecret,
-        serialNumber,
-        config.apple.authenticationSecretVersion,
-      );
+      // Un pase estático (actualizaciones deshabilitadas) no lleva token ni
+      // webServiceURL y no se marca como sincronizado: no existe estado remoto.
+      const authenticationToken = config.apple.updatesEnabled
+        ? deriveApplePassAuthenticationToken(
+            config.apple.authenticationSecret,
+            serialNumber,
+            config.apple.authenticationSecretVersion,
+          )
+        : "";
       const builder = this.makeAppleBuilder(config.apple);
       const buffer = await builder.build({ serialNumber, authenticationToken, snapshot: state.snapshot, config: config.apple });
-      await this.repo.markSynced(pass.id, this.now());
+      if (config.apple.updatesEnabled) await this.repo.markSynced(pass.id, this.now());
       await this.audit({ action: "CARD_WALLET_APPLE_PASS_GENERATED", personId, actorUserId, provider: "APPLE", outcome: "SUCCESS" });
       return { buffer, fileName: "carne-virtual-iimp.pkpass", serialNumber };
     } catch (error) {
@@ -300,9 +355,13 @@ export class CardWalletService {
     personId: number,
     actorUserId?: number,
   ): Promise<WalletSyncResult> {
-    if (this.simulation()) {
+    if (this.providerMode(pass.provider) === "SIMULATION") {
       if (!pass.externalPassId.startsWith("SIMULATED-")) {
         return { provider: pass.provider, status: "FAILED", code: "LOCAL_SIMULATION" };
+      }
+      if (this.simulationFailure() === pass.provider) {
+        await this.repo.markFailed(pass.id, "SIMULATED_TRANSIENT_ERROR").catch(() => undefined);
+        return { provider: pass.provider, status: "FAILED", code: "SIMULATED_TRANSIENT_ERROR" };
       }
       if (state.snapshot.revoked) await this.repo.markRevoked(pass.id, this.now());
       else await this.repo.markSynced(pass.id, this.now());
@@ -313,7 +372,16 @@ export class CardWalletService {
         await this.repo.markFailed(pass.id, "GOOGLE_NOT_CONFIGURED").catch(() => undefined);
         return { provider: "GOOGLE", status: "FAILED", code: "GOOGLE_NOT_CONFIGURED" };
       }
+      // La allowlist restringe NUEVAS emisiones/instalaciones (getGoogleLink).
+      // Un pase ya emitido debe poder actualizarse y, sobre todo, revocarse
+      // aunque el asociado haya salido de la allowlist; de lo contrario un
+      // carné revocado seguiría siendo válido en Google Wallet.
       try {
+        // Transición controlada de fixtures locales: si el pase estaba en modo
+        // simulación, se adopta el identificador real estable antes de sincronizar.
+        await this.repo
+          .ensurePass(state.card.id, "GOOGLE", googleWalletObjectId(config.google.issuerId, state.card.id, config.google.objectPrefix), { adoptSimulated: true })
+          .catch(() => undefined);
         const client = this.makeGoogleClient(config.google, config.appBaseUrl);
         await client.syncObject(state.snapshot);
         if (state.snapshot.revoked) await this.repo.markRevoked(pass.id, this.now());
@@ -329,6 +397,10 @@ export class CardWalletService {
     if (!config.apple) {
       await this.repo.markFailed(pass.id, "APPLE_NOT_CONFIGURED").catch(() => undefined);
       return { provider: "APPLE", status: "FAILED", code: "APPLE_NOT_CONFIGURED" };
+    }
+    if (!config.apple.updatesEnabled) {
+      // Pase estático: no hay estado remoto que sincronizar ni APNs que enviar.
+      return { provider: "APPLE", status: "SKIPPED", code: "UPDATES_DISABLED" };
     }
     try {
       if (state.snapshot.revoked) await this.repo.markRevoked(pass.id, this.now());

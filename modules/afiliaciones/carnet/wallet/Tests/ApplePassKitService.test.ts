@@ -9,10 +9,13 @@ const apple: AppleWalletConfig = {
   teamIdentifier: "TEAM",
   passTypeIdentifier: "pass.iimp",
   organizationName: "IIMP",
+  updatesEnabled: true,
   webServiceUrl: "https://portal.example/api/afiliaciones/carnet/wallet/apple",
   certificatePem: "cert",
   privateKeyPem: "key",
   wwdrCertificatePem: "wwdr",
+  keyPassphrase: null,
+  opensslPath: null,
   authenticationSecret: "s".repeat(40),
   authenticationSecretVersion: 1,
   previousAuthenticationSecret: null,
@@ -23,8 +26,10 @@ const apple: AppleWalletConfig = {
 const config: WalletConfig = {
   appBaseUrl: "https://portal.example",
   flags: { googleEnabled: false, appleEnabled: true },
+  modes: { google: "REAL", apple: "SIMULATION" },
   google: null,
   apple,
+  emissionAllowlist: { allowedPersonIds: [], allowedAssociateCodePrefixes: [] },
 };
 
 const SERIAL = "iimp-card-card_abc";
@@ -105,7 +110,7 @@ function makeService(r: CardWalletRepository, build = vi.fn(async () => Buffer.f
     getConfig: () => config,
     makeBuilder: () => ({ build }),
     audit,
-    loadCard: async () => state,
+    loadCard: async () => state,
   });
 }
 

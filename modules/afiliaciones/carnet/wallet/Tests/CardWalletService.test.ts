@@ -17,18 +17,24 @@ import { getCardRecord } from "@/modules/afiliaciones/carnet/Services/cardData";
 const google: GoogleWalletConfig = {
   issuerId: "3388",
   classId: "3388.class",
+  objectPrefix: "iimp_card_",
   serviceAccount: { clientEmail: "wallet@example.com", privateKey: "-----BEGIN TEST KEY-----\nkey\n-----END TEST KEY-----" },
   classAutoCreate: true,
+  allowedPersonIds: [],
+  allowedAssociateCodePrefixes: [],
 };
 
 const apple: AppleWalletConfig = {
   teamIdentifier: "TEAM",
   passTypeIdentifier: "pass.iimp",
   organizationName: "IIMP",
+  updatesEnabled: true,
   webServiceUrl: "https://portal.example/api/afiliaciones/carnet/wallet/apple",
   certificatePem: "cert",
   privateKeyPem: "key",
   wwdrCertificatePem: "wwdr",
+  keyPassphrase: null,
+  opensslPath: null,
   authenticationSecret: "s".repeat(40),
   authenticationSecretVersion: 1,
   previousAuthenticationSecret: null,
@@ -40,8 +46,10 @@ function walletConfig(enabled = true): WalletConfig {
   return {
     appBaseUrl: "https://portal.example",
     flags: { googleEnabled: enabled, appleEnabled: enabled },
+    modes: { google: "REAL", apple: "SIMULATION" },
     google,
     apple,
+    emissionAllowlist: { allowedPersonIds: [], allowedAssociateCodePrefixes: [] },
   };
 }
 
@@ -170,9 +178,30 @@ describe("CardWalletService", () => {
     const result = await wallet.getGoogleLink(1, 9);
     expect(result.status).toBe("LINK_READY");
     expect(googleClient.createSaveLink).toHaveBeenCalledWith(snapshot);
-    expect(repo.ensurePass).toHaveBeenCalledWith("card_abc", "GOOGLE", "3388.iimp_card_card_abc");
+    expect(repo.ensurePass).toHaveBeenCalledWith("card_abc", "GOOGLE", "3388.iimp_card_card_abc", { adoptSimulated: true });
     expect(repo.markSynced).toHaveBeenCalled();
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CARD_WALLET_GOOGLE_LINK_READY", outcome: "SUCCESS" }));
+  });
+
+  it("usa el namespace configurado en el identificador del objeto", async () => {
+    const base = walletConfig();
+    const qa: WalletConfig = { ...base, google: { ...base.google!, objectPrefix: "iimp_qa_card_" } };
+    const repo = repository();
+    const { service: wallet } = service({ repo, config: qa });
+    await wallet.getGoogleLink(1, 9);
+    expect(repo.ensurePass).toHaveBeenCalledWith("card_abc", "GOOGLE", "3388.iimp_qa_card_card_abc", { adoptSimulated: true });
+  });
+
+  it("bloquea la emisión real fuera de la allowlist sintética", async () => {
+    const base = walletConfig();
+    const restricted: WalletConfig = {
+      ...base,
+      emissionAllowlist: { allowedPersonIds: [], allowedAssociateCodePrefixes: ["QA-TEST-"] },
+    };
+    const { service: wallet, googleClient, audit } = service({ config: restricted });
+    await expect(wallet.getGoogleLink(1, 9)).rejects.toMatchObject({ code: "NOT_ELIGIBLE" });
+    expect(googleClient.createSaveLink).not.toHaveBeenCalled();
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ code: "ALLOWLIST_BLOCKED" }));
   });
 
   it("marca el error del proveedor sin romper la operación institucional", async () => {
@@ -213,6 +242,38 @@ describe("CardWalletService", () => {
     expect(repo.markRevoked).toHaveBeenCalledTimes(2);
     expect(push.notify).toHaveBeenCalledWith("push");
     expect(repo.deleteRegistration).toHaveBeenCalledWith("reg-1");
+  });
+
+  it("permite revocar un pase emitido aunque el asociado esté fuera de la allowlist", async () => {
+    mocks.getCardRecord.mockResolvedValue(state.card);
+    const base = walletConfig();
+    const restricted: WalletConfig = { ...base, google: { ...base.google!, allowedAssociateCodePrefixes: ["QA-TEST-"] } };
+    const repo = repository({ findPass: vi.fn(async () => pass("GOOGLE")) });
+    const googleClient = { createSaveLink: vi.fn(), syncObject: vi.fn(async () => undefined) };
+    const { service: wallet } = service({
+      repo,
+      config: restricted,
+      googleClient,
+      loadCard: async () => ({ ...state, snapshot: { ...snapshot, revoked: true, membershipStatus: "Revocado" } }),
+    });
+    const result = await wallet.syncProvider(1, "GOOGLE");
+    expect(result).toEqual({ provider: "GOOGLE", status: "REVOKED" });
+    expect(googleClient.syncObject).toHaveBeenCalledWith(expect.objectContaining({ revoked: true }));
+    expect(repo.markRevoked).toHaveBeenCalled();
+    expect(repo.markFailed).not.toHaveBeenCalledWith("pass-GOOGLE", "ALLOWLIST_BLOCKED");
+  });
+
+  it("actualiza un pase existente fuera de la allowlist sin bloquearlo", async () => {
+    mocks.getCardRecord.mockResolvedValue(state.card);
+    const base = walletConfig();
+    const restricted: WalletConfig = { ...base, google: { ...base.google!, allowedAssociateCodePrefixes: ["QA-TEST-"] } };
+    const repo = repository({ findPass: vi.fn(async () => pass("GOOGLE")) });
+    const googleClient = { createSaveLink: vi.fn(), syncObject: vi.fn(async () => undefined) };
+    const { service: wallet } = service({ repo, config: restricted, googleClient });
+    const result = await wallet.syncProvider(1, "GOOGLE");
+    expect(result).toEqual({ provider: "GOOGLE", status: "SYNCED" });
+    expect(googleClient.syncObject).toHaveBeenCalled();
+    expect(repo.markSynced).toHaveBeenCalled();
   });
 
   it("no lanza si falla un proveedor durante la sincronización", async () => {
@@ -267,5 +328,62 @@ describe("CardWalletService", () => {
     expect(result.buffer.toString()).toBe("pkpass");
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CARD_WALLET_APPLE_PASS_GENERATED", outcome: "SUCCESS" }));
     expect(JSON.stringify(audit.mock.calls)).not.toContain("token");
+  });
+
+  it("bloquea la emisión Apple fuera de la allowlist compartida", async () => {
+    const base = walletConfig();
+    const restricted: WalletConfig = {
+      ...base,
+      emissionAllowlist: { allowedPersonIds: [], allowedAssociateCodePrefixes: ["QA-TEST-"] },
+    };
+    const { service: wallet, audit } = service({ config: restricted });
+    await expect(wallet.createApplePass(1, 9)).rejects.toMatchObject({ code: "NOT_ELIGIBLE" });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+      action: "CARD_WALLET_APPLE_PASS_GENERATED",
+      outcome: "FAILURE",
+      code: "ALLOWLIST_BLOCKED",
+    }));
+  });
+
+  it("permite la emisión Apple para un personId autorizado", async () => {
+    const base = walletConfig();
+    const allowed: WalletConfig = {
+      ...base,
+      emissionAllowlist: { allowedPersonIds: [1], allowedAssociateCodePrefixes: [] },
+    };
+    const { service: wallet } = service({ config: allowed });
+    const result = await wallet.createApplePass(1, 9);
+    expect(result.buffer.toString()).toBe("pkpass");
+  });
+
+  it("emite un pase Apple estático sin marcarlo como sincronizado", async () => {
+    const base = walletConfig();
+    const staticConfig: WalletConfig = {
+      ...base,
+      apple: { ...base.apple!, updatesEnabled: false, webServiceUrl: null, authenticationSecret: "", apns: null },
+    };
+    const repo = repository();
+    const { service: wallet, audit } = service({ repo, config: staticConfig });
+    const result = await wallet.createApplePass(1, 9);
+    expect(result.buffer.toString()).toBe("pkpass");
+    expect(repo.markSynced).not.toHaveBeenCalled();
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CARD_WALLET_APPLE_PASS_GENERATED", outcome: "SUCCESS" }));
+  });
+
+  it("omite la sincronización de Apple cuando las actualizaciones están deshabilitadas", async () => {
+    mocks.getCardRecord.mockResolvedValue(state.card);
+    const base = walletConfig();
+    const staticConfig: WalletConfig = {
+      ...base,
+      apple: { ...base.apple!, updatesEnabled: false, webServiceUrl: null, authenticationSecret: "", apns: null },
+    };
+    const repo = repository({ findPass: vi.fn(async () => pass("APPLE")) });
+    const push = { notify: vi.fn() };
+    const { service: wallet } = service({ repo, config: staticConfig, push });
+    const result = await wallet.syncProvider(1, "APPLE");
+    expect(result).toEqual({ provider: "APPLE", status: "SKIPPED", code: "UPDATES_DISABLED" });
+    expect(repo.markSynced).not.toHaveBeenCalled();
+    expect(repo.markRevoked).not.toHaveBeenCalled();
+    expect(push.notify).not.toHaveBeenCalled();
   });
 });
