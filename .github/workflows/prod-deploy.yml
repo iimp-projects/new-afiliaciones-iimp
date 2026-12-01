@@ -142,7 +142,7 @@ jobs:
       AWS_REGION: us-east-2
       ECR_REPOSITORY: afiliaciones-prod-app
       AUTHORIZED_COMMIT_SHA: 3a7dfbaa20db2b3c2847c365f01438bb8f0d66f6
-      IMAGE_TAG: prod-6595d3142d321857d2ead2dc8c7237fae514a8b5
+      IMAGE_TAG: prod-3a7dfbaa20db2b3c2847c365f01438bb8f0d66f6
       PROD_DOMAIN_NAME: afiliaciones.iimp.org.pe
       HOSTED_ZONE_ID: Z2EVMBK8QMV35W
       PROD_BASE_URL: https://afiliaciones.iimp.org.pe
