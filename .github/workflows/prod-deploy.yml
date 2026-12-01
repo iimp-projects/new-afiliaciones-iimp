@@ -176,7 +176,7 @@ jobs:
               --region "$AWS_REGION" \
               --repository-name "$ECR_REPOSITORY" \
               --image-id imageDigest="$image_digest" \
-              --query 'imageScanFindings.{status:imageScanStatus.status,counts:findingSeverityCounts}' \
+              --query '{status:imageScanStatus.status,counts:imageScanFindings.findingSeverityCounts}' \
               --output json 2>/dev/null || echo '{}')"
             scan_status="$(printf '%s' "$scan_json" | jq -r '.status // "not-scanned"')"
             critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // 0')"
@@ -331,16 +331,16 @@ jobs:
         env:
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          for attempt in $(seq 1 60); do
+          for attempt in $(seq 1 180); do
             scan_json="$(aws ecr describe-image-scan-findings \
               --region "$AWS_REGION" \
               --repository-name "$ECR_REPOSITORY" \
               --image-id imageDigest="$IMAGE_DIGEST" \
-              --query 'imageScanFindings.{status:imageScanStatus.status,counts:findingSeverityCounts}' \
+              --query '{status:imageScanStatus.status,counts:imageScanFindings.findingSeverityCounts}' \
               --output json 2>/dev/null || echo '{}')"
             status="$(printf '%s' "$scan_json" | jq -r '.status // "not-scanned"')"
             critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // 0')"
-            echo "scan=$status critical=$critical attempt=$attempt/60"
+            echo "scan=$status critical=$critical attempt=$attempt/180"
             if [ "$status" = "COMPLETE" ]; then
               test "$critical" = "0" || {
                 echo "::error::La imagen tiene $critical hallazgos CRITICAL."
@@ -354,7 +354,7 @@ jobs:
             fi
             sleep 10
           done
-          echo "::error::El escaneo ECR no terminó en 10 minutos."
+          echo "::error::El escaneo ECR no terminó en 30 minutos."
           exit 1
 
   deploy:
