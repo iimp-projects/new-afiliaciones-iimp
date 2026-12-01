@@ -112,34 +112,21 @@ jobs:
           label_security=""
           current_image_tag=""
 
-          lt_id="$(aws autoscaling describe-auto-scaling-groups \
+          lt_version="$(aws ec2 describe-launch-templates \
             --region "$AWS_REGION" \
-            --auto-scaling-group-names "$ASG_NAME" \
-            --query 'AutoScalingGroups[0].LaunchTemplate.LaunchTemplateId' \
+            --launch-template-names "$LAUNCH_TEMPLATE_NAME" \
+            --query 'LaunchTemplates[0].LatestVersionNumber' \
             --output text 2>/dev/null || true)"
-          lt_version="$(aws autoscaling describe-auto-scaling-groups \
-            --region "$AWS_REGION" \
-            --auto-scaling-group-names "$ASG_NAME" \
-            --query 'AutoScalingGroups[0].LaunchTemplate.Version' \
-            --output text 2>/dev/null || true)"
-          if [ -n "$lt_id" ] && [ "$lt_id" != "None" ]; then
-            if [ -z "$lt_version" ] || [ "$lt_version" = '$Latest' ] || [ "$lt_version" = 'None' ]; then
-              lt_version="$(aws ec2 describe-launch-templates \
-                --region "$AWS_REGION" \
-                --launch-template-ids "$lt_id" \
-                --query 'LaunchTemplates[0].LatestVersionNumber' \
-                --output text 2>/dev/null || true)"
-            fi
-            if [ -n "$lt_version" ] && [ "$lt_version" != "None" ]; then
-              user_data="$(aws ec2 describe-launch-template-versions \
-                --region "$AWS_REGION" \
-                --launch-template-id "$lt_id" \
-                --versions "$lt_version" \
-                --query 'LaunchTemplateVersions[0].LaunchTemplateData.UserData' \
-                --output text 2>/dev/null | base64 -d 2>/dev/null || true)"
-              current_image_tag="$(printf '%s' "$user_data" | grep -oE 'prod-[0-9a-f]{40}' | head -1 || true)"
-            fi
+          if [ -n "$lt_version" ] && [ "$lt_version" != "None" ]; then
+            user_data="$(aws ec2 describe-launch-template-versions \
+              --region "$AWS_REGION" \
+              --launch-template-name "$LAUNCH_TEMPLATE_NAME" \
+              --versions "$lt_version" \
+              --query 'LaunchTemplateVersions[0].LaunchTemplateData.UserData' \
+              --output text 2>/dev/null | base64 -d 2>/dev/null || true)"
+            current_image_tag="$(printf '%s' "$user_data" | grep -oE 'prod-[0-9a-f]{40}' | head -1 || true)"
           fi
+          echo "current_image_tag=$current_image_tag image_tag=$image_tag"
 
           set +e
           aws ecr describe-images \
@@ -567,26 +554,14 @@ jobs:
 
       - name: Verify deployed image tag
         run: |
-          lt_id="$(aws autoscaling describe-auto-scaling-groups \
+          lt_version="$(aws ec2 describe-launch-templates \
             --region "$AWS_REGION" \
-            --auto-scaling-group-names "$ASG_NAME" \
-            --query 'AutoScalingGroups[0].LaunchTemplate.LaunchTemplateId' \
+            --launch-template-names "$LAUNCH_TEMPLATE_NAME" \
+            --query 'LaunchTemplates[0].LatestVersionNumber' \
             --output text)"
-          lt_version="$(aws autoscaling describe-auto-scaling-groups \
-            --region "$AWS_REGION" \
-            --auto-scaling-group-names "$ASG_NAME" \
-            --query 'AutoScalingGroups[0].LaunchTemplate.Version' \
-            --output text)"
-          if [ "$lt_version" = '$Latest' ]; then
-            lt_version="$(aws ec2 describe-launch-templates \
-              --region "$AWS_REGION" \
-              --launch-template-ids "$lt_id" \
-              --query 'LaunchTemplates[0].LatestVersionNumber' \
-              --output text)"
-          fi
           current="$(aws ec2 describe-launch-template-versions \
             --region "$AWS_REGION" \
-            --launch-template-id "$lt_id" \
+            --launch-template-name "$LAUNCH_TEMPLATE_NAME" \
             --versions "$lt_version" \
             --query 'LaunchTemplateVersions[0].LaunchTemplateData.UserData' \
             --output text | base64 -d | grep -oE 'prod-[0-9a-f]{40}' | head -1 || true)"
