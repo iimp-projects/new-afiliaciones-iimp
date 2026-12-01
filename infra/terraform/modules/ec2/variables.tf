@@ -42,10 +42,10 @@ variable "ingress_ports" {
   default     = [80, 443]
 }
 
-variable "postgres_allowed_cidr" {
-  description = "CIDR autorizado para TCP/5432 (acceso directo a PostgreSQL). Vacío deshabilita la regla."
-  type        = string
-  default     = ""
+variable "postgres_allowed_cidrs" {
+  description = "CIDRs autorizados para TCP/5432 (acceso directo a PostgreSQL). Lista vacía deshabilita las reglas."
+  type        = list(string)
+  default     = []
 }
 
 variable "s3_bucket_arn" {

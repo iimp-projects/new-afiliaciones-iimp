@@ -42,6 +42,9 @@ hosted_zone_id   = null
 enable_waf_rate_limit = true
 waf_rate_limit        = 1000
 
+# SNS/SMS: sns:Publish (least privilege) para OTP SMS directo (PhoneNumber, sin topic).
+enable_sns_publish = true
+
 # Parámetros SecureString esperados (valores cargados fuera de Terraform)
 # secure_parameter_names = [ ... ]
 

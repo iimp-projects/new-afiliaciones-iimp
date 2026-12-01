@@ -31,6 +31,17 @@ variable "stop_schedule" {
   default     = "cron(0 20 ? * MON-FRI *)"
 }
 
+variable "stop_schedule_state" {
+  description = "Estado del schedule de parada (ENABLED/DISABLED). DISABLED mantiene QA disponible sin apagado automático."
+  type        = string
+  default     = "ENABLED"
+
+  validation {
+    condition     = contains(["ENABLED", "DISABLED"], var.stop_schedule_state)
+    error_message = "stop_schedule_state debe ser ENABLED o DISABLED."
+  }
+}
+
 variable "schedule_timezone" {
   description = "Zona horaria del scheduler."
   type        = string

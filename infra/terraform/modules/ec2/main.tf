@@ -31,7 +31,7 @@ resource "aws_vpc_security_group_ingress_rule" "public" {
 # Acceso directo a PostgreSQL (pgAdmin). Deshabilitado si el CIDR está vacío.
 # El control principal es este CIDR acotado (nunca 0.0.0.0/0).
 resource "aws_vpc_security_group_ingress_rule" "postgres_admin" {
-  for_each = var.postgres_allowed_cidr == "" ? toset([]) : toset([var.postgres_allowed_cidr])
+  for_each = toset(var.postgres_allowed_cidrs)
 
   security_group_id = aws_security_group.ec2.id
   description       = "QA PostgreSQL pgAdmin restricted NAT pool"

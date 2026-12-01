@@ -1,0 +1,15 @@
+[Unit]
+Description=Afiliaciones operational alerts synchronization (one-shot)
+After=network-online.target docker.service
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Sin Restart: los fallos se reintentan en la siguiente ejecución del timer.
+# La tag mutable se actualiza durante cada deploy y se verifica contra la tag
+# trazable qa-<sha>-sync-alerts.
+Environment=SYNC_IMAGE=564914947461.dkr.ecr.us-east-2.amazonaws.com/afiliaciones-qa-app:qa-sync-alerts-current
+Environment=SYNC_NETWORK=afiliaciones-qa_data
+Environment=AWS_REGION=us-east-2
+ExecStart=/usr/local/bin/afiliaciones-sync-alerts.sh

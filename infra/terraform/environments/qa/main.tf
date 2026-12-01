@@ -19,10 +19,26 @@ locals {
       AUTH_URL              = local.qa_url
       NEXT_PUBLIC_APP_URL   = local.qa_url
       AWS_DEFAULT_REGION    = var.aws_region
-      PAYMENT_PROVIDER      = "MOCK"
+      PAYMENT_PROVIDER      = "NIUBIZ"
       PAYMENT_ENVIRONMENT   = "TEST"
       PAYMENT_MOCK_SCENARIO = "PAID"
       PAYMENT_TEST_AMOUNT   = "300.00"
+
+      # Niubiz TEST (no sensible). MERCHANT_ID/USERNAME/PASSWORD son secretos
+      # y se gestionan fuera de Terraform (SecureString/Parameter Store manual).
+      NIUBIZ_TEST_SECURITY_URL                              = "https://apisandbox.vnforappstest.com/api.security/v1/security"
+      NIUBIZ_TEST_SESSION_URL                               = "https://apisandbox.vnforappstest.com/api.ecommerce/v2/ecommerce/token/session"
+      NIUBIZ_TEST_AUTHORIZATION_URL                         = "https://apisandbox.vnforappstest.com/api.authorization/v3/authorization/ecommerce"
+      NIUBIZ_TEST_CHECKOUT_URL                              = "https://static-content-qas.vnforapps.com/env/sandbox/js/checkout.js"
+      NIUBIZ_TEST_CALLBACK_URL                              = "${local.qa_url}/api/payments/niubiz/callback"
+      NIUBIZ_TEST_TIMEOUT_URL                               = "${local.qa_url}/consulta"
+      NIUBIZ_TEST_URL_ADDRESS                               = local.qa_url
+      NIUBIZ_TEST_MERCHANT_NAME                             = "IIMP"
+      NIUBIZ_TEST_FORM_BUTTON_COLOR                         = "#C79A3B"
+      NIUBIZ_TEST_SERVICE_LOCATION_CITY_NAME                = "Lima"
+      NIUBIZ_TEST_SERVICE_LOCATION_COUNTRY_SUBDIVISION_CODE = "LIM"
+      NIUBIZ_TEST_SERVICE_LOCATION_COUNTRY_CODE             = "PE"
+      NIUBIZ_TEST_SERVICE_LOCATION_POSTAL_CODE              = "15024"
     },
     var.non_secret_parameters,
   )
@@ -105,7 +121,7 @@ module "ec2" {
   ecr_repository_arn        = module.ecr.repository_arn
   log_group_name            = module.observability.log_group_name
   enable_sns_publish        = var.enable_sns_publish
-  postgres_allowed_cidr     = var.qa_postgres_allowed_cidr
+  postgres_allowed_cidrs    = var.qa_postgres_allowed_cidrs
 
   user_data = templatefile("${path.module}/user_data.sh.tpl", {
     qa_hostname = var.qa_hostname
@@ -140,12 +156,13 @@ module "github_actions_qa_deploy" {
 module "scheduler" {
   source = "../../modules/scheduler"
 
-  resource_prefix   = local.resource_prefix
-  enable_scheduler  = var.enable_scheduler
-  instance_id       = module.ec2.instance_id
-  instance_arn      = module.ec2.instance_arn
-  start_schedule    = var.start_schedule
-  stop_schedule     = var.stop_schedule
-  schedule_timezone = var.scheduler_timezone
-  tags              = local.common_tags
+  resource_prefix     = local.resource_prefix
+  enable_scheduler    = var.enable_scheduler
+  instance_id         = module.ec2.instance_id
+  instance_arn        = module.ec2.instance_arn
+  start_schedule      = var.start_schedule
+  stop_schedule       = var.stop_schedule
+  stop_schedule_state = var.stop_schedule_state
+  schedule_timezone   = var.scheduler_timezone
+  tags                = local.common_tags
 }

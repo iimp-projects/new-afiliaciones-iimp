@@ -70,6 +70,7 @@ resource "aws_scheduler_schedule" "stop" {
   name        = "${var.resource_prefix}-stop"
   description = "Parada QA (L-V 20:00 America/Lima)"
   group_name  = "default"
+  state       = var.stop_schedule_state
 
   flexible_time_window {
     mode = "OFF"

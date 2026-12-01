@@ -1,0 +1,3610 @@
+{
+  "generatedAt": "2026-10-03T17:33:01.298Z",
+  "readOnly": true,
+  "summary": {
+    "universities": 177,
+    "specialties": 543
+  },
+  "entries": [
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "A&SS INGENIEROS SRL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "AFC LOGISTIC SOCIEDAD ANONIMA CERRADA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ALAS PERUANAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ALFATEC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "AMERICAN ANDRAGOGY UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ARAOZ PINTO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ARIZONA STATE UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ARTON SENNA EXPRESS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ASOCIACION DE EXPORTADORES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "BEIJING TECHNOLOGY UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "BOSTON UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CABRERA MANZUR MARIA MARGARITA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CAMARA MINERA DEL PERU",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CAREER-LIFE ORIENTATION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CATOLICA DE SANTA MARIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CATOLICA SANTA MARIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CENTRO DE FORMACION TECNICA MINERA UNI",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CENTRO TECNOLOGICO MINERO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CENTRUM",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CEPEA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CESAR VALLEJO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CETEMIN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "COLORADO SCHOOL OF MINES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "COLORADO STATE UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "COLUMBIA UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "COMPANIA MINERA ARES S.A.C:",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CONTINENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "CURTIN UNIVERSITY - SCHOOL OF MINES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "DDDDDDD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "EALDE BUSINESS SCHOOL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ECAM EPMI",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ESAN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ESCUELA DE ADMINISTRACION DE NEGOCIOS PARA GRADUADOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ESCUELA DE INGENIERIA MINERA E INDUSTRIAL DE ALMADEN - UNIVERSIDAD CASTILLA LA MANCHA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ESCUELA DE MINAS DE NANCY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ESCUELA MILITAR DE CHORRILLOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ESCUELA NACIONAL DE INGENIEROS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ESCUELA NAVAL DEL PERU",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ESCUELA TECNICA SUPERIOR DE INGENIEROS DE MINAS - ESPANA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ESCUELAS INTERNACIONALES DE NORTEAMERICA DE ESTADOS UNIDOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "FACULDADE DO NOROESTE DE MINAS GERAIS (FINOM)",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "FEDERAL UNIVERSITY OF OURO PRETO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "FLAVISUR",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "FORDHAM UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "GANNON UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "GRIFFITH UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "HELSINKI UNIVERSITY OF TECHNOLOGY (CURRENTLY NAMED AALTO UNIVERSITY)",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "HISPE SAC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "INICTEL - UNI",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ISCTE BUSINESS SCHOOL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "IST NORBERT WIENER",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "IST SANTA MARIA REYNA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "ITEP",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "JESUS OBRERO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "KYOTO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "LA TROBE UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "LA ULADESH",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "LAURENTIAN UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "LIMA CENTRO DE CONVENCIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "MARINA DE GUERRA DEL PERU (ESCUELA NAVAL DEL PERU)",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "MICHIGAN TECH UNIV. DEPT. GEOL ENGRG.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "NACIONAL MAYOR DE SAN MARCOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "NATIONAL UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "NO HAY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "OTRA UNIVERSIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "OTRA UNIVERSIDAD TEST",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "PAD UNIVERSIDAD DE PIURA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "PEDRO RUIZ GALLO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "PONTIFICIA UNIVERSIDAD CATOLICA DE ARGENTINA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "QUEEN'S UNIVERSITY GEOLOGY DEPT.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "RWTH AACHEN UNIVERSITY",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "SAN AGUSTIN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "SAN AGUSTIN AREQUIPA S.A.C.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "SAN LUIS GONZAGA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "SERVIC NAC DE ADIESTRAM EN TRABAJ INDUST",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "SIPAN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "STATE UNIVERSITY OF NEW YORK - BUFFALO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "TECHNISCHE UNIVERSITEIT EINDHOVEN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UCSM",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNAM",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIV. NAC. HERMILIO VALDIZAN HUANUCO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERCIDAD NACIONAL DEL ALTIPLANO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERIDAD ANDINA DEL CUSCO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSDIAD CATOLICA SAN PABLO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDA NACIONAL DE MOQUEGUA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD ALAS PERUANAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD ALAS PERUANAS S.A.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD ANDINA NESTOR CACERES VELASQUEZ",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD APEC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD AUTONOMA DE MEXICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CASTILLA-LA MANCHA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CATOLICA DE TRUJILLO BENEDICTO XVI6",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CATOLICA DEL NORTE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CATOLICA SAN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CATOLICA SAN PABLO (UCSP)",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CATOLICA SANTA MARIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CATOLICA SANTO TORIBIO DE MOGROVEJO - USAT",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CENTRAL DE CHILE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CENTRAL DE VENEZUELA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CESAR VALLEJO S.A.C.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CIENTIFICA DEL SUR S.A.C.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD CONTINENTAL SOCIEDAD ANONIMA CERRADA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE AMERICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE BRUSELAS - BELGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE BUENOS AIRES - CONICET",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE CARABOBO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE CASTILLA LA MANCHA _ EIMIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE CIENCIAS APLICADAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE CIENCIAS Y HUMANIDADES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE DENVER",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE GEORGETOWN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE HUANUCO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE INGENIERIA Y TECNOLOGIA - UTEC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE INGENIERIA Y TECNOLOGIA UTEC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE LA SERENA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE SANTIAGO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE SANTIAGO DE CHILE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DE VALPARAISO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD DEL CENTRO DEL PERU",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD FINISTERRA LA MAYOR",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD INCA GARCILASO DE LA VEGA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD JOSE CARLOS MARIATEGUI",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE CATAMARCA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE CUYO - ARGENTINA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE EDUCACION ENRIQUE GUZMAN Y VALLE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE INGENIERIA UNI",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE MOQUEGUA - UNAM",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE SAN AGUSTIN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE SAN AGUSTIN - AREQUIPA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE SAN ANTONIO ABAD DEL CUSCO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE SAN CRISTOBAL DE HUAMANGA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE SAN JUAN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DE TACNA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DEL ALTIPLANO PUNO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DEL ALTI´LANO PUNO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DEL ATIPLANO PUNO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DEL CUSCO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL FEDERICO VILLAREAL UNFV",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL JORGE BASADRE G.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL JORGE BASADRE GROHOMANN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL SAN LUIS GONZAGA DE ICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL TECNOLOGICA DE SUR DE LIMA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PARTICULAR SAN MARTIN DE PORRES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PEDAGOGICA Y TECNOLOGICA DE COLOMBIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PERUANA DE CIENCIAS APLICADAS S.A.C.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PERUANA DEL CENTRO DEL PERU",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD POLITECNICA DE MADRID",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PONTIFICIA BOLIVARIANA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PRIVADA BOLIVIANA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PRIVADA DEL NORTE SAC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PRIVADA NORBERT WIENER",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PRIVADA SAN JUAN BAUTISTA SOCIEDAD ANONIMA CERRADA - UPSJB SAC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PRIVADA SAN PEDRO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD PRIVADAD DE TACNA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD SAN IGNACIO DE LOYOLA S.A.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD SAN PEDRO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD SANTO TOMAS/CHILE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD SIMON BOLIVAR",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD TECNICA DE ORURO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD TECNOLOGICA DE LOS ANDES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD TECNOLOGICA DEL PERU S.A.C.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD TECNOLOGICA DEL PERU S.A.C. O UTP S.A.C.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSIDAD TECNOLOGICA DEL PERU S.A.C.-UTP",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSITY IF NEW SOUTH WHALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSITY OF ARIZONA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSITY OF BRITISH COLUMBIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVERSITY OF NEW SOUTH WALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNIVESIDAD NACIONAL DE MOQUEGUA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UNMSM",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UPC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UPCI",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UTEL UNIVERSIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "UVIVERSIDAD NACIONAL DEL ALTIPLANO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "VSDV",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "VSVAV",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "UNIVERSITY",
+      "normalizedValue": "XAXAXAXAXAX",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ABASTECIMIENTO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ABOGADO TRIBUTARISTA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMIN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION DE EMPRESAS CONSTRUCTORAS E INMOBILIARIAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION DE NEGOCIOS Y MARKETING",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION DE TURISMO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION ESTRATEGICA DE EMPRESAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION ESTRATEGICA DE NEGOCIOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION Y DIRECCCION DE EMPRESAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION Y GERENCIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION Y GESTION PUBLICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION Y MARKETING",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION Y NEGOCIOS INTERNACIONALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRACION- RECURSOS HUMANOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRADOR",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRADOR DE EMPRESAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ADMINISTRADORA DE EMPRESAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "AERONAUTICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "AGRONOMIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "AMBIENTAL - MINERO - RSC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ANALISTA DE DATOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ANTROPOLOGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "AREA COMERCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ARQ DE REDES DE TELECOM Y DE SYSTEMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ARQUITECTURA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ASOCIACIONES PUBLICO PRIVADAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "AYUDANTE DE OBRA CIVIL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BACHILLER DE ADMINISTRACION Y MARKETING",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BACHILLER EN ADMINISTRACION DE EMPRESAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BACHILLER EN CIENCIAS INGENIERIA PESQUERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BACHILLER EN DERECHO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BACHILLER EN INGENIERIA AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BIOINGENIERIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BIOLOGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BIOLOGIA (BIOTECNOLOGIA)",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BIOLOGIA - BIOTECNOLOGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "BRBERB",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CADENA DE SUMINISTROS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CAPITAN DE NAVIO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CARRERA DE INGENIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CARRERA PROFESIONAL DE CIENCIAS DE LA COMUNICACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CARRERA PROFESIONAL DE INGENIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CIENCIA POLITICA Y GOBIERNO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CIENCIAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CIENCIAS ADMINISTRATIVAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CIENCIAS AERONAUTICAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CIENCIAS AMBIENTALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CIENCIAS SOCIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CIVIL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CLIMATOLOGIA Y ECOLOGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMANDO GENERAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMERCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMERCIO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMERCIO EXTERIOR NEGOCIOS INTERNACIONALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMPUTACION E INFORMATICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMPUTACION INFORMATICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMPUTER SCIENCE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMUNICACION CORPORATIVA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMUNICACION E IMAGEN EMPRESARIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMUNICACION PARA EL DESARROLLO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMUNICACION SOCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMUNICACION Y PERIODISMO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COMUNICACION Y PUBLICIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CONTABILIDAD Y FINANZAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CONTROL DE PROCESOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CORPORATIVO - DERECHO MINERO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "COSTOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "CURSOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DATA ANALITICS , PERFORACION Y VOLADURA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DATA ANALYTICS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DE GESTION EMPRESARIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO (DERECHO MINERO)",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO CONSTITUCINAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO CONSTITUCIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO CORPORATIVO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO DEL TRABAJO Y SEGURIDAD SOCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO EMPRESARIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO INTERNACIONAL PRIVADO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO MINERO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO TRIBUTARIO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO Y CIENCIAS POLITICAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHO Y CUENCIAS POLITICAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DERECHOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DESARROLLO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DESARROLLO SOSTENIBLE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DESARROLLO TERRITORIAL - MINERIA SOSTEBIBLE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DIRECCION DE EMPRESAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "DOCTORADO EN INGENIERIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ECOLOGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ECOLOGIA Y MEDIO AMBIENTE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ECONOMIA Y FINANZAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ECONOMISTA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ELECTRICIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ELECTRICIDAD DOMICILIARIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ELECTRICIDAD INDUSTRIAL CON MENCION EN SISTEMAS ELECTRICOS DE POTENCIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ELECTRICISTA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ELECTRONICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ENERGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESCUELA DE INGENIERIA DE MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESCUELA DE INGENIERIA GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESCUELA PROFESIONAL DE INGENIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESCUELA PROFESIONAL DE INGENIERIA GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESCUELA PROFESIONAL DE INGENIERIA METALURGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESPECIALIZACION FINANZAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTADISTICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTRATEGIA Y OPERACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTRUCTURAL - ANTISISMICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTUDIANTE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTUDIANTE DE GESTION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTUDIANTE DE INGENIERIA AMBIENTAL Y DE RECURSOS NATURALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTUDIANTE DE INGENIERIA DE MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTUDIANTE DE INGENIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTUDIANTE DE INGENIERIA DE MINAS - NOVENO CICLO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTUDIANTE DE LA CARRERA DE INGENIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ESTUDIANTE- INGENIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "EXPLORACION Y GEOTECNIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "EXPLORACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "EXPLOTACION DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "EXPLOTACION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "FACULTAD DE INGENIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "FACULTAD DE PROCESOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "FARMACIA Y BIOQUIMICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "FIME - FACULUTAD DE INGENIERIA MECANICA ELECTRICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "FINANZAS CORPORATIVAS, QUANTUM FINANCE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "FINANZAS Y AUDITORIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOCIENCIAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOLGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOLOGA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOLOGIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOLOGIA DE MINAS / RECURSOS MINEROS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOLOGIA ECONOMICA CON MENCION EN EXPLORACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOLOGIA Y EXPLORACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOLOGIA, RECURSOS MINERALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOMECANICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOTECNIA MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GEOTECNIA Y ESTRUCTURAS.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GERENCIA DE OPERACIONES Y OPERACIONES Y LOGISTICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION AMBIENTAL MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION AMBIENTAL Y DE RECURSOS HIDRICOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION DE EMPRESAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION DE MANTENIMIENTO DE EQUIPO PESADO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION DE NEGOCIOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION DE PROYECTOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION DE PROYECTOS Y EFICIENCIA ENERGETICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION DE PROYECTOS, ESTRUCTURAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION DE RECURSOS HUMANOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION DE SEGURIDAD Y SALUD EN EL TRABAJO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION DE SEGURIDAD Y SALUD OCUPACIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION ESTRATEGICA DE MARKETING Y VENTAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION INTERNACIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION PUBLICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION PUBLICA PARA EL DESARROLLO SOCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION SOCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION Y ALTA DIRECCION - MENCION SOCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION Y ECONOMIA MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION Y MANTENIMIENTO DE MAQUINARIA PESADA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GESTION Y MANTENIMIENTO MAQUINARIA PESADA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GETSION EMPRESARIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "GNGENIERIA GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "HIDROGEOLOGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "HIDROGEOLOGIA - RECURSOS HIDRICOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "HIDROGEOLOGO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "HIGIENE Y SEGURIDAD INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "IING. GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "IN DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INDUSTRIAL / CIVIL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INEGENIERIA CIVIL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INEGENIERIA MECANICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INEGNIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INFATERIA DE MARINA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INFORMATICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING AGROINDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING CIVIL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING DE GESTION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING DE MINAS SEGURIDADES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING DE SEGURIDAD INDUSTRIAL Y MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING DE SISTEMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING ELECTRICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING GEOLOGO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING MECANICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING MECANICA ELECTRICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING METALURGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING METALURGICA Y DE MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING SISTEMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING-AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. AGRICOLA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. AMBIENTAL Y DE RRNN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. CIVIL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. DE GESTION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. ELECTRONICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. ELECTRONICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. GEOLOGICA - GEOTECNIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. GEOLOGO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. MECANICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. MECATRONICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. METALURGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. METALURGICA Y DE MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. QUIMICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING. TELECOMUNICACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING.AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING.AMBIENTAL Y FORESTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING.CIVIL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING.DE GESTION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING.DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ING.MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA COMERCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA DE GESTION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA DE MINA S",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA DE MINAS Y METALURGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA DE MINAS.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA METALURGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA PESQUERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENERIA QUIMICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIARIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIE DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA CIVL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA ELECTRICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA GEOLOGA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA METALURGIA Y DE MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA METALURGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERA QUIMICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERI DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA ACRICOLA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AGRICOLA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTA Y DE RECURSOS NATURALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTAL - FORESTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTAL CON MENCION EN GESTION AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTAL Y DE RECURSOS NATURALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTAL Y FORESTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTAL Y RECURSOS NATURALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTAL Y RRNN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTAL Y SANITARIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTAL Y SEGURIDAD INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA AMBIENTAL Y SOSTENIBLE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA BIOTECNOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA CIVIL - GEOTECNIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA CIVIL EN MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA CIVIL- TRANSITO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA COMERCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE CESAR VALLEJO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE COMPUTACION Y SISTEMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE ESTUDIOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE GESTION DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE GESTION EMPRESARIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE GESTION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE INDUSTRIAS ALIMENTARIAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE LA INFORMACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE LAS TELECOMUNICACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE METALURGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE METALURGIA Y MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE MIMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE MINA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE MINAS / PLANEAMIENTO LARGO PLAZO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE MINAS EN",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE MINAS Y ENERGETICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE MINAS.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE MINERIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE PROYECTOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE SEGURIDAD INDUSTRIAL Y MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE SISTEMAS COMPUTACIONALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE SISTEMAS DE INFORMACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA DE SISTEMAS E INFORMATICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA ECONOMICA Y ADMINISTRATIVA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA ELECTRICA Y DE POTENCIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA ELECTRONICA Y DE TELECOMUNICACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA ELETRICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA EMPRESARIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA EN ENERGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA EN GESTION AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA EN GESTION EMPRESARIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA EN INDUSTRIAS ALIMENTARIAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA EN MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA EN SEGURIDAD LABORAL Y AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA ENERGIA MECANCA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA FORESTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA GEOFISICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA GEOGRAFICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA GEOLOGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA GEOLOGICA - GEOTECNIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA GEOLOGICA - GEOTECNICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA GEOLOGICA GEOTECNIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA GEOLOGICA Y GEOTECNIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA GEOLOGICA – GEOTECNIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA GEOLOGICA-GEOTECNIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA HIDRAULICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA INDUSTRIAL Y COMERCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA INDUSTRIAL Y DE SISTEMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA INDUSTRIAL Y GESTION EMPRESARIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA INDUSTRIAL Y SISTEMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA INFORMATICA Y DE SISTEMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA MECANICA DE FLUIDOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA MECANICA ELECTRICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA MECANICA Y ELECTRICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA MELURGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA METALIURGICA Y DE MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA METALURGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA METALURGIA Y DE MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA METALURGIA Y MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA METALURGICA Y DE MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA METALURGICA Y MATERIALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA METALURGICA1",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA METEOROLOGICA Y GESTION DE RIESGOS CLIMATICOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA METLURGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA MINERA Y ENERGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA NAVAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA QUIMICO INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA SE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA TOPOGRAFICA Y AGRIMENSURA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIA Y GESTION AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIAS DE GESTION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIO DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERIO DE SOFTWARE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO AMBIENTAL Y DE RECURSOS NATURALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO AMBIENTAL Y RECURSOS NATURALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO CIVIL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO DE MINA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO DE PETROLEO Y GAS NATURAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO DE SISTEMAS E INFORMATICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO ELECTRICISTA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO ELECTRONICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO EN GESTION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO EN TELECOMUNICACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO FORESTAL Y AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO GEOGRAFO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO GEOLOGICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO GEOLOGO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO GEOOLOGO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO INDUSTRIAL Y COMERCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO MECANICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO MECANICO - ELECTRICISTA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO MECANICO DE FLUIDOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO MECANICO ELECTRICISTA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO METALURGICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO METALURGISTA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIERO QUIMICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIRIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENIRIA GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGENUERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGIERA GEOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGINGENIERIA METALURGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGINIERIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGNEIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INGNIERIA DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INNOVACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INTERESADA POR: PERFORACION Y VOLADURA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INVESTIGACION BIOTECNOLOGICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "INVESTIGACION Y DESARROLLLO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "IONGENIERIA QUIMICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "JAJAA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "LICENCIADA EN ADMINISTRACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "LIOCENCIADO EN ADMINISTRACION DE EMPRESAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "LITIGACION ORAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "LOGISTICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "LOGISTICA DE ALMACENES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "LOGISTICA INTERNACIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "M.A.SC. MINING AND PROCESS ENGINEERING",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MAESTRIA DE GESTION DE SEGURIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MAESTRIA EN EMPRENDIMIENTO Y NUEVOS NEGOCIOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MAESTRIA EN GESTION DE LA CALIDAD Y GERENCIA DE PROYECTOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MAESTRIA EN GESTION PUBLICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MAESTRIA EN INGENIERIA DE MINAS CON MENCION EN GESTION MINERA Y AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MAESTRO EN CIENCIAS CON MENCION EN GESTION AMBIENTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MAESTRO EN REGULACION, GESTION Y ECONOMIA MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MAGISTER EN GESTION EMPRESARIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MANTENIMIENTO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MANTENIMIENTO DE EQUIPO PESADO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MANTENIMIENTO DE EQUIPOS PESADOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MANTENIMIENTO DE MAQUINARIA PESADA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MANTENIMIENTO ELECTICO E INSTRUMENTACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MANTENIMIENTO ELECTRICO E INSTRUMENTACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MANTENIMIENTO EQUIPO PESADO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MANTENIMIENTO Y REPARACION DE EQUIPOS PESADOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MARKETING",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MARKETING B2B",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MASTER EN BUSINESS ADMINISTRATION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MASTER EN CALIDAD TOTAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MATEMATICAS Y FISICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MBA - INGENIERO DE SISTEMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MBA Y GESTION COMERCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECANICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECANICA AUTOMOTRIZ",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECANICA DE FLUIDOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECANICA DE MAQUINARIAS PESADAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECANICA DE ROCAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECANICA ELECTRICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECANICA INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECANICO ELECTRICISTA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECATRONICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MECATRONICA AUTOMOTRIZ",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MEDICINA VETERINARIA Y ZOOTECNIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MEDIO AMBIENTE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MEDIO AMBIENTE Y PERMISOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MEDIO AMBIENTE Y RECURSOS HIDRICOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MEDIOAMBIENTE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "METALMECANICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "METALURGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "METALURGIA EXTRACTIVA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "METALURGIA-GEOMETALURGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "METALURGICA FISICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "METALURGICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "METALURGISTA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MINE MANAGEMENT",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MINERIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MINERIA Y MEDIO AMBIENTE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MINERO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MINING & ROCK ENGINEERING",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "MINING ENGINEERING",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "N GDXSGFSSSSSSSSSS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "NINGUNA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OFICIAL EP",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERACION DE MAQUINARIA PESADA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERACION DE MAQUINARIAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERACION DE PLANTA DE PROCESAMIENTO DE MINERALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERACION DE PLANTAS DE PROCESAMIENTO DE MINERALES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERACIONES MINERAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERACIONES MINEROS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERACIONES Y PLANEAMIENTO MINA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERACIONES Y SEGURIDAD MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERADOR DE EQUIPOS T",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "OPERADOR DE RETROEXCAVADORA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PERFORACION VOLADURA SEGURIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PERFORACION Y VOLADURA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PERIODISMO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PERU",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PERUANO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PHD. DOCTORADO DE CIENCIAS DE LA INVESTIGACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PLANEAMIENTO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PLANEAMIENTO MINA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PLANEAMIENTO MINERO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PLANEAMIENTO Y OPERACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PMQ",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "POSTGRADO EN ADMINISTRACION, RECURSOS HUMANOS, LEADERSHIP, FINANZAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PRACTICANTE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PREGRADO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PREVENCION DE RIESGO, SEGURIDAD Y SALUD OCUPACIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PREVENCION DE RIESGOS SEGURIDAD Y SALUD OCUPACIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PREVENCION DE RIESGOS, SEGURIDAD Y SALUD OCUPACIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PREVENCION DE RIESGOS, SEGURIDAD Y SALUD OCUPACIONAL.",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PROCESOS METALURGICOS Y QUIMICOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PROCESOS METAURGICOS Y QUIMICOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PROCESOS QUIMICOS Y METALURGICOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PRODUCCION AGROPECUARIO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PRODUCCION MUSICAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PROPIEDAD MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PROYECTOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PROYECTOS, TECNOLOGIA Y TRANSFORMACION DIGITAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PSICOLOGA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PSICOLOGA ORGANIZACIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PSICOLOGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PSICOLOGIA ORGANIZACIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PSICOLOGIA Y MARKETING",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "PUBLICIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "QUIMICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "RECURSOS HUMANOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "REGULAR",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "RELACIONES PUBLICAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "RELACIONES PUBLICAS, PUBLICIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "ROBOTICA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SCACASCSA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SECRETARIA ADMINISTRATIVA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SEGURIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SEGURIDAD INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SEGURIDAD MINERA E INDUSTRIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SEGURIDAD Y SALUD OCUPACIONAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SEGURIDAD, SALUD OCUPACIONAL Y FORMALIZACION MINERA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SIN ESPECIALIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SISTEMAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SISTEMAS MECATRONICOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SOCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SOCIOLOGIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SOFTWARE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SOLUCION DE CONFLICTOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SOSTENIBILIDAD",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SOSTENIBILIDAD Y ECONOMIA CIRCULAR",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SPORTS MANAGEMENT",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SSOMA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SSOMA / PLANEAMIENTO MINERO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SSSSS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SST / PROCESOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "SUPPLY CHAIN MANAGEMENT",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TECNICA EN MANTENIMIENTO EQUIPO PESADO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TECNICO CIVIL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TECNICO EN COMPUTACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TECNICO EN EXPLOTACION DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TECNICO EN MEDIO AMBIENTE",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TECNICO MANTENIMIENTO ELECTRICO E INSTRUMETACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TECNOLOGIA DE LA INFORMACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TECNOLOGIA DIGITAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TECNOLOGIAS DE LA INFORMACION Y OPERACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TELECOMUNICACIONES",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TEST ESPEC",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TOPOGRAFIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TOPOGRAFIA Y DIBUJO TECNICO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TRABAJO SOCIAL",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TURI",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TURISMO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "TURISMO Y HOTELERIA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "UNIVERSIDAD NACIOANAL MAYOR DE SAN MARCOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL DEL CALLAO",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL MAYOR DE SAN MARCOS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "UNIVERSIDAD NACIONAL SAN LUIS GONZAGA",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "VENTILACION",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "VENTILACION DE MINAS",
+      "action": "CREATE_VALID"
+    },
+    {
+      "catalogType": "SPECIALTY",
+      "normalizedValue": "VSVSAVCA",
+      "action": "CREATE_VALID"
+    }
+  ]
+}

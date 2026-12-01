@@ -40,10 +40,10 @@ variable "public_subnet_cidr" {
   default     = "10.20.0.0/24"
 }
 
-variable "qa_postgres_allowed_cidr" {
-  description = "CIDR autorizado para acceso directo TCP/5432 a PostgreSQL QA (vacío = deshabilitado). Cambiar a una IP /32 cuando se disponga de una estable."
-  type        = string
-  default     = "38.236.105.0/24"
+variable "qa_postgres_allowed_cidrs" {
+  description = "CIDRs autorizados para acceso directo TCP/5432 a PostgreSQL QA (vacío = deshabilitado). Mantener cada entrada acotada (IPs individuales en /32)."
+  type        = list(string)
+  default     = ["38.236.105.0/24", "200.37.185.4/32"]
 }
 
 variable "availability_zone" {
@@ -110,6 +110,17 @@ variable "stop_schedule" {
   description = "Expresión de parada (L-V 20:00 America/Lima)."
   type        = string
   default     = "cron(0 1 ? * TUE-SUN *)"
+}
+
+variable "stop_schedule_state" {
+  description = "Estado del schedule de parada QA. DISABLED = sin apagado automático (QA 24/7)."
+  type        = string
+  default     = "DISABLED"
+
+  validation {
+    condition     = contains(["ENABLED", "DISABLED"], var.stop_schedule_state)
+    error_message = "stop_schedule_state debe ser ENABLED o DISABLED."
+  }
 }
 
 # --- SNS (SMS) ---

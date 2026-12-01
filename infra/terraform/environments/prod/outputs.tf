@@ -82,3 +82,13 @@ output "ssm_secure_parameter_names" {
   description = "Nombres de parámetros SecureString esperados (creados fuera de Terraform)."
   value       = module.ssm.secure_parameter_names
 }
+
+output "pgproxy_public_ip" {
+  description = "IP pública estable del proxy TCP PostgreSQL (para pgAdmin)."
+  value       = module.pgproxy.public_ip
+}
+
+output "pgproxy_port" {
+  description = "Puerto de escucha del proxy TCP PostgreSQL."
+  value       = module.pgproxy.port
+}
