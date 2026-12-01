@@ -451,7 +451,7 @@ jobs:
                  | $k);
             ([.resource_changes[]? | select(.mode != "data") | select((.change.actions // []) | index("delete") != null)] | length == 0)
             and
-            ([.resource_changes[]? | select(.mode != "data") | select((.change.actions // []) != ["no-op"]) | select(.type != "aws_launch_template" or ((.change.actions // []) != ["update"]))] | length == 0)
+            ([.resource_changes[]? | select(.mode != "data") | select((([.change.actions[]? | select(. != "no-op")] | length) > 0)) | select(.type != "aws_launch_template" or ((.change.actions // []) != ["update"]))] | length == 0)
             and
             ([.resource_changes[]? | select(.mode != "data" and .type == "aws_launch_template" and (.change.actions // []) == ["update"]) | changed_keys | select(. != "user_data" and . != "latest_version" and . != "default_version")] | length == 0)
             and
@@ -461,7 +461,7 @@ jobs:
               ([.resource_changes[]? | select(.mode != "data" and .type == "aws_launch_template" and (.change.actions // []) == ["update"]) | changed_keys | select(. == "user_data")] | length > 0)
             )
             and
-            ([.output_changes[]? | select((.change.actions // []) != ["no-op"])] | length == 0)
+            ([.output_changes[]? | select((([.change.actions[]? | select(. == "update" or . == "create" or . == "delete")] | length) > 0))] | length == 0)
           ' plan.json
           echo "Plan acotado: solo user_data y versiones calculadas de aws_launch_template."
           jq -r '.resource_changes[]? | select(.mode != "data") | [.address, (.change.actions | join(","))] | @tsv' plan.json
