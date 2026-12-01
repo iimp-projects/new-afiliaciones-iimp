@@ -94,6 +94,13 @@ jobs:
       - name: Setup Buildx para inspect de manifiesto
         uses: docker/setup-buildx-action@v3
 
+      - name: Configurar AWS para lectura de infraestructura
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.PROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: afiliaciones-prod-prepare-infra-${{ github.run_id }}
+
       - name: Resolver imagen, digest, procedencia y estado actual
         id: image
         env:
