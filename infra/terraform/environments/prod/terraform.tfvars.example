@@ -48,4 +48,26 @@ waf_rate_limit        = 1000
 # Parámetros no sensibles adicionales
 non_secret_parameters = {}
 
+# Wallet PROD: completar y descomentar solo cuando se autorice el despliegue.
+# Los secretos NO van aqui; se cargan en SSM SecureString.
+# non_secret_parameters = {
+#   CARD_GOOGLE_WALLET_ENABLED   = "false"
+#   CARD_APPLE_WALLET_ENABLED    = "false"
+#   CARD_GOOGLE_WALLET_MODE      = "REAL"
+#   CARD_APPLE_WALLET_MODE       = "REAL"
+#   CARD_WALLET_LOCAL_SIMULATION = "false"
+#   CARD_WALLET_SYNC_ENABLED     = "false"
+#   GOOGLE_WALLET_ISSUER_ID      = "<PROD_ISSUER_ID>"
+#   GOOGLE_WALLET_CLASS_ID       = "<PROD_CLASS_ID>"
+#   GOOGLE_WALLET_OBJECT_PREFIX  = "<PROD_OBJECT_PREFIX>"
+#   GOOGLE_WALLET_CLASS_AUTO_CREATE = "false"
+#   APPLE_WALLET_TEAM_ID         = "<APPLE_TEAM_ID>"
+#   APPLE_WALLET_PASS_TYPE_ID    = "<APPLE_PASS_TYPE_ID>"
+#   APPLE_WALLET_ORGANIZATION_NAME = "Instituto de Ingenieros de Minas del Peru"
+#   APPLE_WALLET_UPDATES_ENABLED = "true"
+#   APPLE_WALLET_WEB_SERVICE_URL = "https://<PROD_HOST>/api/afiliaciones/carnet/wallet/apple"
+#   APPLE_WALLET_APNS_KEY_ID     = "<APPLE_APNS_KEY_ID>"
+#   APPLE_WALLET_APNS_TEAM_ID    = "<APPLE_TEAM_ID>"
+# }
+
 additional_tags = {}
