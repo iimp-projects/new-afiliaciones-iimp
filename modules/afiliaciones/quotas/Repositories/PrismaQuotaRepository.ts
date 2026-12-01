@@ -5,6 +5,7 @@ import type { AssociateQuotaRecord, NormalizedQuota, QuotaSyncWriteResult, Quota
 import type { ApplySuccessfulSyncInput, IQuotaRepository, QuotaTransaction } from "./Interfaces/IQuotaRepository";
 import { toDatabaseDate, toIsoDate, toQuotaRecord } from "./quotaRepositoryMappers";
 import { planQuotaUpsert } from "../Services/QuotaUpsertPlanner";
+import { syncQuotaMembershipCategory } from "../Services/QuotaMembershipCategorySync";
 
 export class PrismaQuotaRepository implements IQuotaRepository {
   constructor(private readonly db: PrismaClient = prisma) {}
@@ -33,6 +34,15 @@ export class PrismaQuotaRepository implements IQuotaRepository {
           data: { isPresentInLastSuccessfulSync: false },
         });
         markedNotPresent = result.count;
+
+        // Reincorporaciones: si una cuota vigente pagada indica Activo o
+        // Estudiante, promover el registro SIE local que aún esté en una
+        // categoría no vigente (X/R/U/F). Es idempotente y no degrada.
+        await syncQuotaMembershipCategory(tx, {
+          personId: input.personId,
+          quotas: input.quotas,
+          syncedAt: input.syncedAt,
+        });
       }
 
       return { inserted, updated, unchanged, markedNotPresent };
