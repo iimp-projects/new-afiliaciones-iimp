@@ -5,7 +5,7 @@ import { shouldShowEvaluationContext } from "@/modules/shared/Components/SmartCa
 describe("AsociadosMapper", () => {
   it("mantiene filas compactas para un asociado activo", () => {
     const card = AsociadosMapper.toCardData({ id: 9, status: "ACTIVE", updatedAt: new Date("2026-09-03T10:00:00.000Z"), role: { slug: "ASOCIADO_ACTIVO" }, person: { firstName: "Andrea", paternalLastName: "Paredes", documentNumber: "41000057", contacts: [{ email: "andrea@example.com", phoneNumber: "999999999", isPrimary: true }], professionalExperiences: [{ company: { name: "Minera IIMP" }, isCurrent: true }], applications: [{ status: "COMPLETED", updatedAt: new Date("2026-08-07T10:00:00.000Z"), history: [{ newStatus: "COMPLETED", createdAt: new Date("2026-08-07T10:00:00.000Z") }], payments: [{ status: "PAID", totalAmount: "300", gateway: "NIUBIZ", paymentChannel: "web" }] }] } });
-    expect(card.atomicValidations?.map((item) => item.label)).toEqual(["Código", "Miembro desde", "Empresa", "Inscripción"]);
+    expect(card.atomicValidations?.map((item) => item.label)).toEqual(["Código SIE", "Miembro desde", "Inscripción"]);
     expect(card.identity.email).toBe("andrea@example.com");
     expect(card.identity.phone).toBe("999999999");
     expect(card.hideContactDetails).toBe(true);
@@ -15,7 +15,7 @@ describe("AsociadosMapper", () => {
   it("muestra Institución para estudiantes y admite nombres largos", () => {
     const institution = "Universidad Nacional Mayor de San Marcos";
     const card = AsociadosMapper.toCardData({ id: 10, status: "ACTIVE", updatedAt: new Date(), role: { slug: "ASOCIADO_ESTUDIANTE" }, person: { firstName: "Ana", paternalLastName: "Ríos", documentNumber: "70000001", academicInfos: [{ university: { name: institution } }], applications: [{ status: "COMPLETED", history: [], payments: [] }] } });
-    expect(card.atomicValidations?.map((item) => item.label)).toEqual(["Código", "Miembro desde", "Institución", "Inscripción"]);
+    expect(card.atomicValidations?.map((item) => item.label)).toEqual(["Código SIE", "Miembro desde", "Institución", "Inscripción"]);
     expect(card.atomicValidations?.[2].statusLabel).toBe(institution);
     expect(card.atomicValidations?.at(-1)?.statusLabel).toBe("Gratuita");
     expect(card.atomicValidations?.at(-1)?.assignee).toBeUndefined();
@@ -26,26 +26,26 @@ describe("AsociadosMapper", () => {
     const card = AsociadosMapper.toCardData({ id: 9, status: "ACTIVE", updatedAt: new Date(), role: { slug: "ASOCIADO_ACTIVO" }, person: { firstName: "Andrea", paternalLastName: "Paredes", documentNumber: "41000057", contacts: [], professionalExperiences: [], applications: [{ status: "COMPLETED", history: [], payments: [] }] } });
     expect(card.primaryBadge).toMatchObject({ label: "Asociado Activo", icon: "person", colorClass: "bg-[#FFF4DE] text-[#9A6A1F]" });
     expect(card.primaryBadge?.colorClass).not.toContain("border");
-    expect(card.subStatus).toBe("Membresía activa");
+    expect(card.subStatus).toBe("Cuenta: activa");
     expect(card.topBorderColorClass).toBe("bg-[#B58B35]");
   });
 
   it("asociado activo inactivo no muestra el subtítulo 'Membresía activa'", () => {
     const card = AsociadosMapper.toCardData({ id: 11, status: "INACTIVE", updatedAt: new Date(), role: { slug: "ASOCIADO_ACTIVO" }, person: { firstName: "Luis", paternalLastName: "Pérez", documentNumber: "41000058", contacts: [], professionalExperiences: [], applications: [{ status: "COMPLETED", history: [], payments: [] }] } });
-    expect(card.subStatus).toBe("Membresía inactiva");
+    expect(card.subStatus).toBe("Cuenta: inactiva");
   });
 
   it("asociado estudiante usa etiqueta azul índigo sin borde y línea superior índigo", () => {
     const card = AsociadosMapper.toCardData({ id: 12, status: "ACTIVE", updatedAt: new Date(), role: { slug: "ASOCIADO_ESTUDIANTE" }, person: { firstName: "Ana", paternalLastName: "Ríos", documentNumber: "70000002", contacts: [], academicInfos: [], applications: [{ status: "COMPLETED", history: [], payments: [] }] } });
     expect(card.primaryBadge).toMatchObject({ label: "Asociado Estudiante", icon: "graduation", colorClass: "bg-[#EEF2FF] text-[#4F46B8]" });
     expect(card.primaryBadge?.colorClass).not.toContain("border");
-    expect(card.subStatus).toBe("Membresía estudiantil");
+    expect(card.subStatus).toBe("Cuenta: activa");
     expect(card.topBorderColorClass).toBe("bg-[#4F6BD8]");
   });
 
   it("conserva la etiqueta real de una membresía no activa", () => {
     const card = AsociadosMapper.toCardData({ id: 13, status: "BLOCKED", updatedAt: new Date(), role: { slug: "ASOCIADO_ACTIVO" }, person: { firstName: "María", paternalLastName: "Soto", documentNumber: "41000059", contacts: [], professionalExperiences: [], applications: [{ status: "COMPLETED", history: [], payments: [] }] } });
-    expect(card.subStatus).toBe("Membresía suspendida");
+    expect(card.subStatus).toBe("Cuenta: suspendida");
   });
 
   it("usa la actualización más reciente entre el asociado y su expediente", () => {
@@ -97,20 +97,25 @@ describe("AsociadosMapper", () => {
     expect(card.identity.subtitle).toBe("Documento P11219869");
   });
 
-  it("muestra el código institucional confirmado y 'No disponible' cuando no existe", () => {
+  it("muestra el código institucional confirmado y 'Pendiente de vinculación' cuando no existe", () => {
     const withoutCode = AsociadosMapper.toCardData(user("DNI", "41000057"));
-    expect(withoutCode.atomicValidations?.[0].statusLabel).toBe("No disponible");
+    expect(withoutCode.atomicValidations?.[0].label).toBe("Código SIE");
+    expect(withoutCode.atomicValidations?.[0].statusLabel).toBe("Pendiente de vinculación");
 
     const withCode = AsociadosMapper.toCardData({ ...user("DNI", "41000057"), institutionalCode: "12345" });
     expect(withCode.atomicValidations?.[0].statusLabel).toBe("12345");
     expect(withCode.atomicValidations?.[0].assignee?.name).toBe("SIE");
   });
 
-  it("muestra el código correlativo almacenado del asociado", () => {
+  it("distingue el código interno almacenado del código institucional", () => {
     const base = user("DNI", "41000057");
     const card = AsociadosMapper.toCardData({ ...base, person: { ...base.person, id: 41, associateCode: "A-00041" } });
-    expect(card.atomicValidations?.[0].statusLabel).toBe("A-00041");
-    expect(card.atomicValidations?.[0].assignee?.name).toBe("IIMP");
+    const institutional = card.atomicValidations?.find((item) => item.label === "Código SIE");
+    const internal = card.atomicValidations?.find((item) => item.label === "Código interno");
+
+    expect(institutional?.statusLabel).toBe("Pendiente de vinculación");
+    expect(internal?.statusLabel).toBe("A-00041");
+    expect(internal?.assignee?.name).toBe("IIMP");
   });
 
   it("reconoce un asociado histórico SIE sin expediente como COMPLETADO con origen y código visible", () => {
@@ -218,5 +223,21 @@ describe("AsociadosMapper", () => {
     const inscription = card.atomicValidations?.find((item) => item.label === "Inscripción");
     expect(inscription?.statusLabel).toBe("Pagada · SIE");
     expect(inscription?.assignee).toBeUndefined();
+  });
+
+  it("usa una etiqueta corta de cuotas para no truncar la tarjeta", () => {
+    const year = new Date().getUTCFullYear();
+    const card = AsociadosMapper.toCardData({
+      id: 908, status: "ACTIVE", updatedAt: new Date(), role: { slug: "ASOCIADO_ACTIVO" },
+      person: {
+        firstName: "Ana", paternalLastName: "Perez", documentType: "DNI", documentNumber: "10000026",
+        contacts: [], professionalExperiences: [], applications: [{ status: "COMPLETED", history: [], payments: [] }],
+        quotas: [{ concept: "CUOTA", quotaNumber: 1, year, periodStart: new Date(`${year}-01-01T00:00:00.000Z`), periodEnd: new Date(`${year}-12-31T00:00:00.000Z`), paidAt: null, amount: "150.00", currency: "S/", accountingStatus: "PENDIENTE", isPresentInLastSuccessfulSync: true, lastSeenAt: new Date() }],
+      },
+    });
+
+    const row = card.atomicValidations?.find((item) => item.label === "Cuotas");
+    expect(row?.statusLabel).toBe("1 pendiente");
+    expect(card.atomicValidations?.some((item) => item.label === "Cuotas pendientes")).toBe(false);
   });
 });

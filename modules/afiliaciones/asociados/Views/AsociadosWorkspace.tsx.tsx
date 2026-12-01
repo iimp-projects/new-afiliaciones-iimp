@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the existing shared drawer payload is intentionally untyped. */
 
 import { useState } from "react";
-import { Download, FolderDown, Pencil, ShieldCheck, UsersRound } from "lucide-react";
+import { AlertCircle, Download, FolderDown, Pencil, ShieldCheck, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { formatAssociateCode, resolveAssociateCode } from "@/modules/shared/Utils/associateCode";
 import { SmartCaseCard } from "@/modules/shared/Components/SmartCaseCard/SmartCaseCard";
@@ -18,6 +18,7 @@ import { AssociateAccessDialog } from "../Components/AssociateAccessDialog";
 import { AdminCarnetDialog } from "@/modules/afiliaciones/carnet/Views/AdminCarnetDialog";
 import { AsociadosFilterBar } from "../Components/AsociadosFilterBar";
 import { AsociadosPagination } from "../Components/AsociadosPagination";
+import { QuotaCreationModal } from "@/modules/afiliaciones/quotas/Components/QuotaCreationModal";
 
 interface AsociadosWorkspaceProps {
   initialData: any[];
@@ -30,13 +31,29 @@ interface AsociadosWorkspaceProps {
   canReadMemberships: boolean;
   canUpdateAssociateData: boolean;
   canReadCards: boolean;
+  canExport: boolean;
+  canCreateQuota: boolean;
+  canReadInstitutionalLink: boolean;
+  canWriteInstitutionalLink: boolean;
+  institutionalLinkEnabled: boolean;
+  loadError?: string | null;
 }
 
-function buildExportParams(query: string, membershipType: string, sort: string): URLSearchParams {
-  const params = new URLSearchParams();
-  if (query) params.set("q", query);
-  if (membershipType && membershipType !== "ALL") params.set("type", membershipType);
-  if (sort) params.set("sort", sort);
+/**
+ * Copia todos los filtros activos de la URL (no solo q/type/sort) para que la
+ * exportacion devuelva exactamente el conjunto visible. Se descarta la pagina.
+ */
+export function buildExportParams(
+  current: URLSearchParams,
+  query: string,
+  membershipType: string,
+  sort: string,
+): URLSearchParams {
+  const params = new URLSearchParams(current.toString());
+  params.delete("page");
+  if (query && !params.has("q")) params.set("q", query);
+  if (membershipType && membershipType !== "ALL" && !params.has("type")) params.set("type", membershipType);
+  if (sort && !params.has("sort")) params.set("sort", sort);
   return params;
 }
 
@@ -62,6 +79,12 @@ export function AsociadosWorkspace({
   canReadMemberships,
   canUpdateAssociateData,
   canReadCards,
+  canExport,
+  canCreateQuota,
+  canReadInstitutionalLink,
+  canWriteInstitutionalLink,
+  institutionalLinkEnabled,
+  loadError,
 }: AsociadosWorkspaceProps) {
   const [viewMode] = useState<"grid" | "list">("grid");
   const [selectedUser, setSelectedUser] = useState<any>(null);
@@ -70,10 +93,10 @@ export function AsociadosWorkspace({
   const [carnetTarget, setCarnetTarget] = useState<number | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [quotaTarget, setQuotaTarget] = useState<number | null>(null);
   const [isDownloadingDocuments, setIsDownloadingDocuments] = useState(false);
   const [downloadDocumentsProgress, setDownloadDocumentsProgress] = useState(0);
   const [showDownloadAllModal, setShowDownloadAllModal] = useState(false);
-
   const handleGenerateCode = (user: any) => {
     const personId = Number(user?.person?.id ?? (user?.source === "SIE_HISTORICAL" ? user?.id : 0));
     let code = resolveAssociateCode(user?.person);
@@ -85,11 +108,11 @@ export function AsociadosWorkspace({
       }
     }
     if (!code) {
-      toast.error("No se pudo generar el código.", { description: "El asociado no tiene un identificador de persona válido." });
+      toast.error("No se pudo obtener el código interno.", { description: "El asociado no tiene un identificador de persona válido." });
       return;
     }
     void navigator.clipboard?.writeText(code).catch(() => undefined);
-    toast.success(`Código generado: ${code}`, { description: "Se copió al portapapeles." });
+    toast.success(`Código interno: ${code}`, { description: "Se copió al portapapeles. No es un código institucional SIE." });
   };
 
   const startProgress = (setter: React.Dispatch<React.SetStateAction<number>>) => {
@@ -127,7 +150,7 @@ export function AsociadosWorkspace({
     setIsExporting(true);
     const stopProgress = startProgress(setExportProgress);
     try {
-      const params = buildExportParams(query, membershipType, sort);
+      const params = buildExportParams(new URLSearchParams(window.location.search), query, membershipType, sort);
       const response = await fetch(`/api/afiliaciones/asociados/export?${params.toString()}`);
       if (!response.ok) {
         const result = await response.json().catch(() => null);
@@ -151,7 +174,7 @@ export function AsociadosWorkspace({
     setIsDownloadingDocuments(true);
     const stopProgress = startProgress(setDownloadDocumentsProgress);
     try {
-      const params = buildExportParams(query, membershipType, sort);
+      const params = buildExportParams(new URLSearchParams(window.location.search), query, membershipType, sort);
       const response = await fetch(
         `/api/afiliaciones/asociados/export/documents?${params.toString()}`,
       );
@@ -209,27 +232,33 @@ export function AsociadosWorkspace({
               Personas con membresía institucional y proceso de afiliación completado.
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              onClick={handleExportPadron}
-              disabled={isExporting}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 text-xs font-bold text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Download size={14} strokeWidth={2.5} />
-              {isExporting ? exportProgressLabel(exportProgress) : "Exportar padrón"}
-            </button>
-            <button
-              onClick={() => setShowDownloadAllModal(true)}
-              disabled={isDownloadingDocuments}
-              title="Descargar en ZIP los asociados filtrados y sus documentos"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-4 text-xs font-bold text-sky-700 shadow-sm transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <FolderDown size={14} strokeWidth={2.5} />
-              {isDownloadingDocuments
-                ? documentsProgressLabel(downloadDocumentsProgress)
-                : "Descargar todo"}
-            </button>
-          </div>
+          {canExport && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {canExport && (
+                <>
+                  <button
+                    onClick={handleExportPadron}
+                    disabled={isExporting}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 text-xs font-bold text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Download size={14} strokeWidth={2.5} />
+                    {isExporting ? exportProgressLabel(exportProgress) : "Exportar padrón"}
+                  </button>
+                  <button
+                    onClick={() => setShowDownloadAllModal(true)}
+                    disabled={isDownloadingDocuments}
+                    title="Descargar en ZIP los asociados filtrados y sus documentos"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-4 text-xs font-bold text-sky-700 shadow-sm transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <FolderDown size={14} strokeWidth={2.5} />
+                    {isDownloadingDocuments
+                      ? documentsProgressLabel(downloadDocumentsProgress)
+                      : "Descargar todo"}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
         <AsociadosFilterBar
           total={total}
@@ -242,12 +271,12 @@ export function AsociadosWorkspace({
       <div className="relative z-10 min-h-[300px]">
         {initialData.length === 0 ? (
           <div className="mt-4 flex flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white p-16 text-center shadow-sm">
-            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50">
-              <ShieldCheck className="h-8 w-8 text-slate-300" />
+            <div className={`mb-4 flex h-16 w-16 items-center justify-center rounded-full ${loadError ? "bg-red-50" : "bg-slate-50"}`}>
+              {loadError ? <AlertCircle className="h-8 w-8 text-red-300" /> : <ShieldCheck className="h-8 w-8 text-slate-300" />}
             </div>
-            <h3 className="text-lg font-bold text-slate-700">No hay asociados</h3>
+            <h3 className="text-lg font-bold text-slate-700">{loadError ? "No se pudo cargar el directorio" : "No hay asociados"}</h3>
             <p className="mt-2 max-w-md text-sm text-slate-500">
-              No se encontraron miembros que coincidan con los filtros aplicados.
+              {loadError ?? "No se encontraron miembros que coincidan con los filtros aplicados."}
             </p>
           </div>
         ) : viewMode === "grid" ? (
@@ -260,6 +289,7 @@ export function AsociadosWorkspace({
                 onEdit={canUpdateAssociateData ? () => setEditUser(user) : undefined}
                 onViewCarnet={canReadCards && Number(user.person?.id) > 0 ? () => setCarnetTarget(Number(user.person.id)) : undefined}
                 onGenerateCode={!user.institutionalCode && Number(user.person?.id) > 0 ? () => handleGenerateCode(user) : undefined}
+                onCreateQuota={canCreateQuota && Number(user.person?.id) > 0 && user.institutionalCode ? () => setQuotaTarget(Number(user.person.id)) : undefined}
                 onManageAccess={canUpdateAssociateData ? () => {
                   const applications = user.person?.applications ?? user.applications ?? [];
                   const completed = Array.isArray(applications) ? applications.find((application: any) => application.status === "COMPLETED") : null;
@@ -311,6 +341,9 @@ export function AsociadosWorkspace({
             user={payload}
             canResetSandboxPayments={canResetSandboxPayments}
             canReadMemberships={canReadMemberships}
+            canReadInstitutionalLink={canReadInstitutionalLink}
+            canWriteInstitutionalLink={canWriteInstitutionalLink}
+            institutionalLinkEnabled={institutionalLinkEnabled}
             onSelectTab={selectTab}
           />
         )}
@@ -338,6 +371,14 @@ export function AsociadosWorkspace({
         <AdminCarnetDialog personId={carnetTarget} open onClose={() => setCarnetTarget(null)} />
       )}
 
+      {quotaTarget !== null && (
+        <QuotaCreationModal
+          personId={quotaTarget}
+          onClose={() => setQuotaTarget(null)}
+          onCreated={() => setQuotaTarget(null)}
+        />
+      )}
+
       <DownloadAllDocumentsModal
         open={showDownloadAllModal}
         totalResults={total}
@@ -351,6 +392,7 @@ export function AsociadosWorkspace({
         }}
         onConfirm={handleDownloadAllDocuments}
       />
+
     </div>
   );
 }

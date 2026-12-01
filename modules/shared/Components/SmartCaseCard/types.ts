@@ -113,6 +113,7 @@ export interface SmartCaseCardProps {
   onViewCarnet?: () => void;
   onManualPayment?: () => void;
   onViewAvales?: () => void;
+  onCreateQuota?: () => void;
   onNotifyCommittee?: () => void;
   onSendPaymentMethods?: () => void;
   canManageNotifications?: boolean;

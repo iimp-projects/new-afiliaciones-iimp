@@ -55,14 +55,23 @@ const ESTADOS_CUENTA = [
   { value: "BLOCKED", label: "Bloqueado" },
 ];
 
+const CUOTA_PENDIENTE = [
+  { value: "Todos", label: "Todas" },
+  { value: "si", label: "Con cuota pendiente" },
+  { value: "no", label: "Sin cuota pendiente" },
+];
+
 const ADVANCED_DEFAULTS = {
   gender: "Todos",
   country: "Todos",
   university: "Todos",
   company: "Todos",
   status: "Todos",
+  pendiente: "Todos",
   from: "",
   to: "",
+  finDesde: "",
+  finHasta: "",
 };
 
 type AdvancedKey = keyof typeof ADVANCED_DEFAULTS;
@@ -73,7 +82,7 @@ const ADVANCED_KEYS = Object.keys(ADVANCED_DEFAULTS) as AdvancedKey[];
 const ADVANCED_TABS: { id: AdvancedTabId; label: string; description: string; icon: LucideIcon; keys: AdvancedKey[] }[] = [
   { id: "persona", label: "Persona", description: "Sexo y país de residencia.", icon: UserRound, keys: ["gender", "country"] },
   { id: "formacion", label: "Formación y trabajo", description: "Universidad y empresa del asociado.", icon: GraduationCap, keys: ["university", "company"] },
-  { id: "membresia", label: "Membresía", description: "Estado de la cuenta de acceso.", icon: ShieldCheck, keys: ["status"] },
+  { id: "membresia", label: "Membresía", description: "Estado de la cuenta, cuotas pendientes y fin de membresía.", icon: ShieldCheck, keys: ["status", "pendiente", "finDesde", "finHasta"] },
   { id: "fechas", label: "Fechas", description: "Rango de última actualización.", icon: CalendarDays, keys: ["from", "to"] },
 ];
 
@@ -190,8 +199,11 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
     university: searchParams.get("university") ?? ADVANCED_DEFAULTS.university,
     company: searchParams.get("company") ?? ADVANCED_DEFAULTS.company,
     status: searchParams.get("status") ?? ADVANCED_DEFAULTS.status,
+    pendiente: searchParams.get("pendiente") ?? ADVANCED_DEFAULTS.pendiente,
     from: searchParams.get("from") ?? ADVANCED_DEFAULTS.from,
     to: searchParams.get("to") ?? ADVANCED_DEFAULTS.to,
+    finDesde: searchParams.get("finDesde") ?? ADVANCED_DEFAULTS.finDesde,
+    finHasta: searchParams.get("finHasta") ?? ADVANCED_DEFAULTS.finHasta,
   });
 
   const openAdvanced = () => {
@@ -258,8 +270,11 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
     { key: "university" as AdvancedKey, label: "Universidad", options: universityOptions },
     { key: "company" as AdvancedKey, label: "Empresa", options: companyOptions },
     { key: "status" as AdvancedKey, label: "Estado", options: ESTADOS_CUENTA },
+    { key: "pendiente" as AdvancedKey, label: "Cuota", options: CUOTA_PENDIENTE },
     { key: "from" as AdvancedKey, label: "Desde", options: [] as { value: string; label: string }[] },
     { key: "to" as AdvancedKey, label: "Hasta", options: [] as { value: string; label: string }[] },
+    { key: "finDesde" as AdvancedKey, label: "Fin desde", options: [] as { value: string; label: string }[] },
+    { key: "finHasta" as AdvancedKey, label: "Fin hasta", options: [] as { value: string; label: string }[] },
   ])
     .filter((chip) => isActiveValue(draft[chip.key]))
     .map((chip) => ({ ...chip, display: chip.options.find((option) => option.value === draft[chip.key])?.label ?? draft[chip.key] }));
@@ -273,7 +288,8 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
           <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Buscar por DNI, Nombre o Correo..."
+            placeholder="Documento, nombre, correo o código"
+            aria-label="Buscar asociados por documento, nombre, correo o código"
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
             className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-12 pr-10 text-sm font-medium transition-all placeholder:text-slate-400 focus:border-[#C5A059] focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
@@ -414,6 +430,9 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
                   {activeTab === "membresia" && (
                     <div className="grid max-w-3xl grid-cols-1 gap-5 sm:grid-cols-2">
                       <AppSelect label="Estado de cuenta" value={draft.status} options={toSelectOptions(ESTADOS_CUENTA)} onChange={(value) => setAdvanced("status", value)} searchable portal />
+                      <AppSelect label="Cuota pendiente" value={draft.pendiente} options={toSelectOptions(CUOTA_PENDIENTE)} onChange={(value) => setAdvanced("pendiente", value)} searchable portal />
+                      <DateField label="Fin de membresía desde" value={draft.finDesde} onChange={(value) => setAdvanced("finDesde", value)} />
+                      <DateField label="Fin de membresía hasta" value={draft.finHasta} onChange={(value) => setAdvanced("finHasta", value)} />
                       <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
                         <input type="checkbox" checked={includeInactive} onChange={(event) => setIncludeInactive(event.target.checked)} className="mt-0.5 h-4 w-4" />
                         <span>

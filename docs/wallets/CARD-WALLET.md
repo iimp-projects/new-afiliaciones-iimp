@@ -129,20 +129,54 @@ Google Wallet antes de producción.
 ```env
 APPLE_WALLET_TEAM_ID=
 APPLE_WALLET_PASS_TYPE_ID=
+APPLE_WALLET_ORGANIZATION_NAME=Instituto de Ingenieros de Minas del Perú
+
+# Capacidad de actualización (default true para QA/PROD).
+# false = pase estático: sin webServiceURL, sin authenticationToken y sin APNs.
+APPLE_WALLET_UPDATES_ENABLED=true
 APPLE_WALLET_WEB_SERVICE_URL=https://<host>/api/afiliaciones/carnet/wallet/apple
+
+# Credenciales. Precedencia: _B64 > _PEM > _FILE.
+# Solo se permiten varias fuentes si el contenido PEM es idéntico.
 APPLE_WALLET_PASS_CERT_B64=        # certificado del pase (PEM en base64)
 APPLE_WALLET_PASS_KEY_B64=         # clave privada (PEM en base64)
 APPLE_WALLET_WWDR_CERT_B64=        # Apple WWDR G4 (PEM en base64)
-CARD_WALLET_PASS_AUTH_SECRET=      # >= 32 caracteres, exclusivo de Wallet
+# APPLE_WALLET_PASS_CERT_FILE=C:/iimp/secrets/apple-wallet/iimp-membership-local.pem
+# APPLE_WALLET_PASS_KEY_FILE=C:/iimp/secrets/apple-wallet/iimp-membership-local.key
+# APPLE_WALLET_WWDR_CERT_FILE=C:/iimp/secrets/apple-wallet/AppleWWDRCAG4.pem
+
+# Passphrase de la clave cifrada (solo servidor). Se envía con `-passin env:`,
+# nunca por argumentos ni logs.
+APPLE_WALLET_PASS_KEY_PASSPHRASE=
+# Ruta explícita al binario openssl (si se omite, se resuelve por PATH).
+APPLE_WALLET_OPENSSL_PATH=
+
+CARD_WALLET_PASS_AUTH_SECRET=      # >= 32 caracteres, exclusivo de Wallet (solo updates ON)
 CARD_WALLET_PASS_AUTH_SECRET_VERSION=1
 CARD_WALLET_PASS_AUTH_SECRET_PREVIOUS=      # opcional durante rotación
 CARD_WALLET_PASS_AUTH_SECRET_PREVIOUS_VERSION=  # opcional
-APPLE_WALLET_ORGANIZATION_NAME=Instituto de Ingenieros de Minas del Perú
-# Opcional para APNs:
+# Opcional para APNs (requiere updates ON):
 APPLE_WALLET_APNS_KEY_ID=
 APPLE_WALLET_APNS_TEAM_ID=
 APPLE_WALLET_APNS_KEY_B64=         # llave .p8 en base64
 ```
+
+**Precedencia y capacidades.**
+
+- Fuentes de credenciales por PEM: `*_B64` > `*_PEM` > `*_FILE`. Configurar
+  varias fuentes con contenido distinto se rechaza con `ConfigurationError`
+  (solo se nombran variables, nunca valores). Un archivo inexistente, ilegible o
+  sin PEM produce un error diferenciado.
+- `APPLE_WALLET_UPDATES_ENABLED` (default `true`): con `true` se exige
+  `APPLE_WALLET_WEB_SERVICE_URL` HTTPS y `CARD_WALLET_PASS_AUTH_SECRET`; el pase
+  incluye `webServiceURL`/`authenticationToken` y se envían APNs. Con `false`
+  (LOCAL) el pase es estático: omite URL/token, no envía APNs y no se marca
+  como sincronizado.
+- Clave privada cifrada: `OpenSslPassSigner` pasa la passphrase a OpenSSL vía
+  `-passin env:<VAR>` en un proceso hijo con entorno mínimo (allowlist) y sin
+  shell. La passphrase no aparece en argumentos, logs ni mensajes de error.
+- `openssl` se resuelve por PATH salvo que `APPLE_WALLET_OPENSSL_PATH` fije una
+  ruta absoluta; soporta rutas con espacios en Windows y Linux.
 
 ### Procesador de sincronización
 
@@ -161,9 +195,10 @@ defecto. `CARD_WALLET_SYNC_ENABLED=false` detiene el procesamiento automático, 
 los trabajos quedan persistidos y el reintento manual sigue disponible.
 
 La firma PKCS#7 se ejecuta con el binario `openssl` del contenedor de producción
-(`node:22-bookworm-slim` ya lo incluye). En Windows local sin `openssl` la generación
-de `.pkpass` responde con error controlado; las pruebas unitarias usan un firmador
-simulado.
+(`node:22-bookworm-slim` ya lo incluye) o el indicado por `APPLE_WALLET_OPENSSL_PATH`.
+En Windows local sin `openssl` en PATH la generación de `.pkpass` responde con error
+controlado (`PROVIDER_NOT_CONFIGURED`); las pruebas unitarias usan un firmador
+simulado y pruebas de integración opcionales con `openssl` real.
 
 ## 7. Seguridad
 

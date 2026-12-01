@@ -35,7 +35,7 @@ describe("buildAssociateExecutiveSummary", () => {
       { id: 10, status: "PAID", createdAt: new Date("2026-09-16T10:00:00.000Z") },
     ]);
 
-    expect(summary.membershipStatus).toBe("HÁBIL");
+    expect(summary.accountStatus).toBe("Activa");
     expect(summary.category).toBe("Asociado Activo");
     expect(summary.verifiedMemberSince).toEqual(application.history[1].createdAt);
     expect(summary.registration).toMatchObject({ label: "Inscripción pagada", tone: "success" });
@@ -46,7 +46,7 @@ describe("buildAssociateExecutiveSummary", () => {
   it("no infiere cuotas ni fecha de incorporación sin fuentes locales verificables", () => {
     const summary = buildAssociateExecutiveSummary({ ...user, status: "BLOCKED" }, { ...application, history: [] }, undefined, []);
 
-    expect(summary.membershipStatus).toBe("Blocked");
+    expect(summary.accountStatus).toBe("Suspendida");
     expect(summary.verifiedMemberSince).toBeNull();
     expect(summary.membershipAge).toBeNull();
     expect(summary.registration).toEqual({ label: "Sin registro local", detail: "No permite inferir cuotas", tone: "neutral" });
