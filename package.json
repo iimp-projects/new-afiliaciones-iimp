@@ -20,9 +20,22 @@
     "sie-ubigeo:forensics": "tsx scripts/sie-ubigeo-forensics.ts",
     "sie-historical:migrate": "tsx scripts/sie-historical-migrate.ts",
     "sie-account:reconcile": "tsx scripts/sie-account-reconciliation.ts",
+    "sie-category:reconcile": "tsx scripts/sie-membership-category-reconciliation.ts",
     "sie-user:provision": "tsx scripts/sie-user-provision.ts",
     "sie-legacy-credential": "tsx scripts/sie-legacy-credential.ts",
-    "sie-active-code-sync": "tsx scripts/sie-active-code-sync.ts"
+    "sie-active-code-sync": "tsx scripts/sie-active-code-sync.ts",
+    "wallet:sync": "tsx scripts/process-card-wallet-jobs.ts",
+    "wallet:sync:watch": "tsx scripts/process-card-wallet-jobs-watch.ts",
+    "wallet:google:doctor": "tsx scripts/wallet-google-doctor.ts",
+    "wallet:google:branding": "tsx scripts/wallet-google-branding.ts",
+    "wallet:google:refresh-objects": "tsx scripts/wallet-google-refresh-objects.ts",
+    "wallet:google:refine": "tsx scripts/wallet-google-refine-preview.ts",
+    "wallet:apple:static": "tsx scripts/wallet-apple-generate-static-pass.ts",
+    "wallet:sync:retry": "tsx scripts/wallet-sync-retry.ts",
+    "quotas:sync": "tsx scripts/quotas-sync.ts",
+    "quotas:padron": "tsx scripts/quotas-padron.ts",
+    "quotas:export": "tsx scripts/quotas-export.ts",
+    "quotas:import": "tsx scripts/quotas-import.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
@@ -41,6 +54,7 @@
     "d3": "^7.9.0",
     "exceljs": "^4.4.0",
     "jsonwebtoken": "^9.0.3",
+    "jszip": "^3.10.2",
     "lucide-react": "^1.25.0",
     "next": "16.4.3",
     "next-auth": "^5.0.0-beta.32",
@@ -86,6 +100,6 @@
     "next-auth": {
       "nodemailer": "$nodemailer"
     },
-    "follow-redirects": "1.16.1"
+    "follow-redirects": "1.16.2"
   }
 }

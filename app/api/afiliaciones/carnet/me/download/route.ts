@@ -5,7 +5,7 @@ import { getAppBaseUrl } from "@/lib/config/env";
 import { getCard, resolveCardData } from "@/modules/afiliaciones/carnet/Services/cardData";
 import { generateCardPdf } from "@/modules/afiliaciones/carnet/Services/cardPdf";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const user = await contextService.requireAffiliate();
     const account = await prisma.user.findUnique({ where: { id: user.id }, select: { personId: true } });
@@ -14,6 +14,12 @@ export async function GET() {
     }
 
     const data = await resolveCardData(account.personId);
+    if (data.notFound || !data.eligible) {
+      return NextResponse.json(
+        { success: false, code: "NOT_ELIGIBLE", message: data.reason ?? "El carnet no está disponible." },
+        { status: 422 },
+      );
+    }
     const card = await getCard(account.personId);
     if (!card.generated || card.status !== "ISSUED" || !card.verificationToken) {
       return NextResponse.json({ success: false, message: "El carnet no está disponible." }, { status: 404 });
@@ -28,11 +34,12 @@ export async function GET() {
       verificationUrl: `${baseUrl}/verificar-carnet/${card.verificationToken}`,
     });
 
+    const inline = new URL(request.url).searchParams.get("mode") === "print";
     return new NextResponse(new Uint8Array(pdf), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": 'attachment; filename="Carnet_IIMP.pdf"',
+        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="Carnet_IIMP.pdf"`,
         "Cache-Control": "no-store",
       },
     });

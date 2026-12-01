@@ -1,23 +1,28 @@
-name: Deploy PROD
+﻿name: Deploy PROD
 
 on:
   workflow_dispatch:
     inputs:
-      build_publish:
-        description: "Build and publish the image to ECR (no deploy)"
+      release_sha:
+        description: "SHA completo de 40 caracteres, ya integrado en origin/master"
         required: true
-        default: false
-        type: boolean
-      deploy:
-        description: "Deploy to PROD (terraform apply + instance refresh). Requires prior build."
+        type: string
+      mode:
+        description: "build: solo construir/publicar | deploy: usar imagen existente | build-and-deploy"
         required: true
-        default: false
-        type: boolean
+        default: deploy
+        type: choice
+        options:
+          - deploy
+          - build
+          - build-and-deploy
 
 permissions:
   contents: read
+  actions: read
   id-token: write
 
+# Un solo despliegue PROD a la vez. No cancelar un apply/refresh en curso.
 concurrency:
   group: deploy-prod
   cancel-in-progress: false
@@ -25,34 +30,221 @@ concurrency:
 env:
   AWS_REGION: us-east-2
   ECR_REPOSITORY: afiliaciones-prod-app
-  AUTHORIZED_COMMIT_SHA: a6289b46b282857148ed657c993c0e34b15ae5eb
   PROD_DOMAIN_NAME: afiliaciones.iimp.org.pe
   HOSTED_ZONE_ID: Z2EVMBK8QMV35W
   PROD_BASE_URL: https://afiliaciones.iimp.org.pe
+  ASG_NAME: afiliaciones-prod-asg
+  LAUNCH_TEMPLATE_NAME: afiliaciones-prod-lt-20261002165621212700000001
+  TARGET_GROUP_NAME: afprd-20261002175051248800000001
 
 jobs:
-  build-and-publish:
+  prepare:
+    name: Resolver y validar artefacto
+    runs-on: ubuntu-latest
+    environment: prod
+    timeout-minutes: 15
+    outputs:
+      commit_sha: ${{ steps.image.outputs.commit_sha }}
+      image_tag: ${{ steps.image.outputs.image_tag }}
+      image_uri: ${{ steps.image.outputs.image_uri }}
+      image_digest: ${{ steps.image.outputs.image_digest }}
+      image_exists: ${{ steps.image.outputs.image_exists }}
+      image_evidence: ${{ steps.image.outputs.image_evidence }}
+      current_image_tag: ${{ steps.image.outputs.current_image_tag }}
+      scan_status: ${{ steps.image.outputs.scan_status }}
+    steps:
+      - name: Checkout master con historial
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validar SHA, existencia y pertenencia a master
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::release_sha debe ser un SHA completo de 40 caracteres hexadecimales."
+            exit 1
+          fi
+          git fetch origin master --no-tags
+          if ! git cat-file -e "${RELEASE_SHA}^{commit}" 2>/dev/null; then
+            echo "::error::El commit $RELEASE_SHA no existe en el historial disponible."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$RELEASE_SHA" origin/master; then
+            echo "::error::El commit $RELEASE_SHA no pertenece a origin/master."
+            exit 1
+          fi
+          git show -s --format='SHA autorizado: %H%nCommit: %s' "$RELEASE_SHA"
+
+      - name: Configurar AWS para lectura de ECR
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.PROD_PUBLISH_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: afiliaciones-prod-prepare-${{ github.run_id }}
+
+      - name: Login ECR para inspect de imagen
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Setup Buildx para inspect de manifiesto
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configurar AWS para lectura de infraestructura
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.PROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: afiliaciones-prod-prepare-infra-${{ github.run_id }}
+
+      - name: Resolver imagen, digest, procedencia y estado actual
+        id: image
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          MODE: ${{ inputs.mode }}
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+        run: |
+          set -euo pipefail
+          image_tag="prod-${RELEASE_SHA}"
+          image_uri="${ECR_REGISTRY}/${ECR_REPOSITORY}:${image_tag}"
+          image_digest=""
+          image_exists="false"
+          image_evidence="none"
+          scan_status="not-scanned"
+          label_tests=""
+          label_security=""
+          current_image_tag=""
+
+          lt_version="$(aws ec2 describe-launch-templates \
+            --region "$AWS_REGION" \
+            --launch-template-names "$LAUNCH_TEMPLATE_NAME" \
+            --query 'LaunchTemplates[0].LatestVersionNumber' \
+            --output text 2>/dev/null || true)"
+          if [ -n "$lt_version" ] && [ "$lt_version" != "None" ]; then
+            user_data="$(aws ec2 describe-launch-template-versions \
+              --region "$AWS_REGION" \
+              --launch-template-name "$LAUNCH_TEMPLATE_NAME" \
+              --versions "$lt_version" \
+              --query 'LaunchTemplateVersions[0].LaunchTemplateData.UserData' \
+              --output text 2>/dev/null | base64 -d 2>/dev/null || true)"
+            current_image_tag="$(printf '%s' "$user_data" | grep -oE 'prod-[0-9a-f]{40}' | head -1 || true)"
+          fi
+          echo "current_image_tag=$current_image_tag image_tag=$image_tag"
+
+          set +e
+          aws ecr describe-images \
+            --region "$AWS_REGION" \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=$image_tag" \
+            --query 'imageDetails[0].{digest:imageDigest,pushedAt:imagePushedAt,tags:imageTags}' \
+            --output json > /tmp/image.json 2> /tmp/image.err
+          image_code=$?
+          set -e
+          if [ "$image_code" -eq 0 ]; then
+            image_exists="true"
+            image_digest="$(jq -r '.digest' /tmp/image.json)"
+            echo "Imagen existente: $image_uri ($image_digest)"
+            if [ "$(jq -r '.pushedAt // empty' /tmp/image.json)" != "" ]; then
+              echo "Publicada: $(jq -r '.pushedAt' /tmp/image.json)"
+            fi
+            labels_json="$(docker buildx imagetools inspect "$image_uri" --format '{{json .Image}}' 2>/tmp/imagetools.err || true)"
+            label_revision="$(printf '%s' "$labels_json" | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' 2>/dev/null || true)"
+            label_tests="$(printf '%s' "$labels_json" | jq -r '.config.Labels["com.iimp.validation.tests"] // empty' 2>/dev/null || true)"
+            label_security="$(printf '%s' "$labels_json" | jq -r '.config.Labels["com.iimp.validation.security"] // empty' 2>/dev/null || true)"
+            if [ -n "$label_revision" ]; then
+              if [ "$label_revision" != "$RELEASE_SHA" ]; then
+                echo "::error::La imagen $image_tag tiene label de revisión distinto: $label_revision"
+                exit 1
+              fi
+              if [ "$label_tests" != "pass" ] || [ "$label_security" != "pass" ]; then
+                echo "::error::La imagen $image_tag no acredita pruebas y seguridad aprobadas."
+                exit 1
+              fi
+              image_evidence="oci"
+            elif [ "$current_image_tag" = "$image_tag" ]; then
+              image_evidence="current-deployed"
+              echo "::warning::Imagen legada sin label OCI, pero es la imagen actualmente desplegada."
+            else
+              echo "::error::La imagen $image_tag no tiene evidencia OCI y no es la imagen actualmente desplegada."
+              exit 1
+            fi
+            scan_json="$(aws ecr describe-image-scan-findings \
+              --region "$AWS_REGION" \
+              --repository-name "$ECR_REPOSITORY" \
+              --image-id imageDigest="$image_digest" \
+              --query 'imageScanFindings.{status:imageScanStatus.status,counts:findingSeverityCounts}' \
+              --output json 2>/dev/null || echo '{}')"
+            scan_status="$(printf '%s' "$scan_json" | jq -r '.status // "not-scanned"')"
+            critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // 0')"
+            if [ "$scan_status" != "COMPLETE" ]; then
+              if [ "$image_evidence" = "current-deployed" ]; then
+                echo "::warning::Escaneo no disponible para la imagen legacy actual; se permite solo no-op."
+              else
+                echo "::error::El escaneo ECR no está COMPLETE ($scan_status); no se considera aprobado."
+                exit 1
+              fi
+            elif [ "$critical" != "0" ]; then
+              echo "::error::La imagen tiene $critical hallazgos CRITICAL."
+              exit 1
+            fi
+          else
+            if grep -q 'ImageNotFound' /tmp/image.err; then
+              echo "Imagen no publicada: $image_uri"
+            else
+              cat /tmp/image.err
+              exit 1
+            fi
+          fi
+
+          if [ "$MODE" = "deploy" ] && [ "$image_exists" != "true" ]; then
+            echo "::error::Modo deploy exige una imagen existente para $RELEASE_SHA."
+            exit 1
+          fi
+          if [ "$image_exists" = "true" ] && [ "$image_evidence" = "none" ]; then
+            echo "::error::Artefacto sin evidencia de validación."
+            exit 1
+          fi
+
+          {
+            echo "commit_sha=$RELEASE_SHA"
+            echo "image_tag=$image_tag"
+            echo "image_uri=$image_uri"
+            echo "image_digest=$image_digest"
+            echo "image_exists=$image_exists"
+            echo "image_evidence=$image_evidence"
+            echo "current_image_tag=$current_image_tag"
+            echo "scan_status=$scan_status"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
     name: Build, test and publish
-    if: inputs.build_publish
+    needs: prepare
+    if: ${{ needs.prepare.result == 'success' && needs.prepare.outputs.image_exists == 'false' && (inputs.mode == 'build' || inputs.mode == 'build-and-deploy') }}
     runs-on: ubuntu-latest
     environment: prod
     timeout-minutes: 45
     env:
       DATABASE_URL: postgresql://ci@127.0.0.1:1/ci?schema=public
+    outputs:
+      image_tag: ${{ steps.image.outputs.tag }}
+      image_uri: ${{ steps.image.outputs.uri }}
+      image_digest: ${{ steps.build.outputs.digest }}
     steps:
-      - name: Checkout authorized commit
+      - name: Checkout release SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ env.AUTHORIZED_COMMIT_SHA }}
+          ref: ${{ inputs.release_sha }}
+          fetch-depth: 1
           persist-credentials: false
 
-      - name: Verify authorized commit SHA
-        run: |
-          actual="$(git rev-parse HEAD)"
-          test "$actual" = "$AUTHORIZED_COMMIT_SHA" || {
-            echo "Commit no autorizado. Esperado: $AUTHORIZED_COMMIT_SHA, obtenido: $actual"
-            exit 1
-          }
+      - name: Verificar commit exacto
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -75,9 +267,6 @@ jobs:
       - name: Typecheck, lint and test
         run: npm run check
 
-      - name: Build application
-        run: npm run build
-
       - name: Configure AWS credentials through OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -97,10 +286,8 @@ jobs:
         env:
           ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
         run: |
-          image_tag="prod-${AUTHORIZED_COMMIT_SHA}"
-          image_uri="${ECR_REGISTRY}/${ECR_REPOSITORY}:${image_tag}"
-          echo "tag=${image_tag}" >> "$GITHUB_OUTPUT"
-          echo "uri=${image_uri}" >> "$GITHUB_OUTPUT"
+          echo "tag=prod-${{ inputs.release_sha }}" >> "$GITHUB_OUTPUT"
+          echo "uri=${ECR_REGISTRY}/${ECR_REPOSITORY}:prod-${{ inputs.release_sha }}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push immutable image (linux/amd64)
         id: build
@@ -110,6 +297,17 @@ jobs:
           push: true
           platforms: linux/amd64
           tags: ${{ steps.image.outputs.uri }}
+          labels: |
+            org.opencontainers.image.revision=${{ inputs.release_sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ inputs.release_sha }}
+            org.opencontainers.image.title=Afiliaciones IIMP
+            com.iimp.validation.tests=pass
+            com.iimp.validation.security=pass
+            com.iimp.validation.run-id=${{ github.run_id }}
+            com.iimp.validation.workflow=prod-deploy
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           provenance: false
 
       - name: Verify image digest in ECR
@@ -124,67 +322,91 @@ jobs:
             --query 'imageDetails[0].imageDigest' \
             --output text)"
           test "$actual" = "$EXPECTED_DIGEST" || {
-            echo "Digest mismatch: ECR=$actual build=$EXPECTED_DIGEST"
+            echo "::error::Digest mismatch: ECR=$actual build=$EXPECTED_DIGEST"
             exit 1
           }
           echo "Published digest: $actual"
 
-    outputs:
-      image_tag: ${{ steps.image.outputs.tag }}
+      - name: Wait for ECR scan and reject CRITICAL findings
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          for attempt in $(seq 1 60); do
+            scan_json="$(aws ecr describe-image-scan-findings \
+              --region "$AWS_REGION" \
+              --repository-name "$ECR_REPOSITORY" \
+              --image-id imageDigest="$IMAGE_DIGEST" \
+              --query 'imageScanFindings.{status:imageScanStatus.status,counts:findingSeverityCounts}' \
+              --output json 2>/dev/null || echo '{}')"
+            status="$(printf '%s' "$scan_json" | jq -r '.status // "not-scanned"')"
+            critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // 0')"
+            echo "scan=$status critical=$critical attempt=$attempt/60"
+            if [ "$status" = "COMPLETE" ]; then
+              test "$critical" = "0" || {
+                echo "::error::La imagen tiene $critical hallazgos CRITICAL."
+                exit 1
+              }
+              exit 0
+            fi
+            if [ "$status" = "FAILED" ]; then
+              echo "::error::El escaneo ECR falló."
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "::error::El escaneo ECR no terminó en 10 minutos."
+          exit 1
 
-  deploy-prod:
+  deploy:
     name: Deploy to PROD
-    if: inputs.deploy
+    needs: [prepare, build]
+    if: ${{ always() && needs.prepare.result == 'success' && (inputs.mode == 'deploy' || inputs.mode == 'build-and-deploy') && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.prepare.outputs.image_exists == 'true' || needs.build.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: prod
     env:
-      AWS_REGION: us-east-2
-      ECR_REPOSITORY: afiliaciones-prod-app
-      AUTHORIZED_COMMIT_SHA: a6289b46b282857148ed657c993c0e34b15ae5eb
-      IMAGE_TAG: prod-a6289b46b282857148ed657c993c0e34b15ae5eb
-      PROD_DOMAIN_NAME: afiliaciones.iimp.org.pe
-      HOSTED_ZONE_ID: Z2EVMBK8QMV35W
-      PROD_BASE_URL: https://afiliaciones.iimp.org.pe
+      IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+      IMAGE_URI: ${{ needs.build.result == 'success' && needs.build.outputs.image_uri || needs.prepare.outputs.image_uri }}
+      IMAGE_DIGEST: ${{ needs.build.result == 'success' && needs.build.outputs.image_digest || needs.prepare.outputs.image_digest }}
+      CURRENT_IMAGE_TAG: ${{ needs.prepare.outputs.current_image_tag }}
+      IMAGE_EVIDENCE: ${{ needs.prepare.outputs.image_evidence }}
     steps:
-      - name: Checkout authorized commit
+      - name: Checkout release SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ env.AUTHORIZED_COMMIT_SHA }}
+          ref: ${{ inputs.release_sha }}
+          fetch-depth: 1
           persist-credentials: false
 
-      - name: Configure AWS credentials through OIDC
+      - name: Configurar AWS para deploy
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.PROD_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: afiliaciones-prod-deploy-${{ github.run_id }}
 
-      - name: Verify published image and resolve digest
-        id: verify-image
+      - name: Verificar artefacto y digest en ECR
         run: |
-          digest="$(aws ecr describe-images \
+          set -euo pipefail
+          actual="$(aws ecr describe-images \
             --region "$AWS_REGION" \
             --repository-name "$ECR_REPOSITORY" \
             --image-ids "imageTag=$IMAGE_TAG" \
             --query 'imageDetails[0].imageDigest' \
             --output text)"
-          test -n "$digest" || { echo "Imagen no encontrada: $IMAGE_TAG"; exit 1; }
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          echo "Image $IMAGE_TAG digest $digest"
+          test "$actual" = "$IMAGE_DIGEST" || {
+            echo "::error::Digest no coincide: ECR=$actual esperado=$IMAGE_DIGEST"
+            exit 1
+          }
+          echo "Artefacto verificado: $IMAGE_URI ($IMAGE_DIGEST)"
 
       - name: Confirm current launch template and ASG state
         run: |
           aws autoscaling describe-auto-scaling-groups \
             --region "$AWS_REGION" \
-            --auto-scaling-group-names afiliaciones-prod-asg \
+            --auto-scaling-group-names "$ASG_NAME" \
             --query 'AutoScalingGroups[0].{name:AutoScalingGroupName,min:MinSize,max:MaxSize,desired:DesiredCapacity}'
-          current="$(aws ec2 describe-launch-template-versions \
-            --region "$AWS_REGION" \
-            --launch-template-name afiliaciones-prod-lt-20261002165621212700000001 \
-            --query 'LaunchTemplateVersions[0].LaunchTemplateData.UserData' \
-            --output text | base64 -d | grep '^IMAGE=' || true)"
-          echo "Current image: $current"
+          echo "Imagen actual declarada: $CURRENT_IMAGE_TAG"
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
@@ -195,7 +417,7 @@ jobs:
         working-directory: infra/terraform/environments/prod
         run: terraform init -input=false
 
-      - name: Terraform plan (only app_image_tag)
+      - name: Terraform plan (solo app_image_tag)
         id: plan
         working-directory: infra/terraform/environments/prod
         env:
@@ -210,77 +432,151 @@ jobs:
           terraform plan -input=false -refresh=false -out=prod.tfplan -detailed-exitcode
           code=$?
           set -e
-          if [ "$code" = "1" ]; then exit 1; fi
-          # code 0 = sin cambios; code 2 = cambios (esperado).
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" = "1" ]; then
+            echo "::error::Terraform plan falló."
+            exit 1
+          fi
 
-      - name: Verify plan scope (sin destroy/replace, solo imagen)
+      - name: Verify plan scope mediante JSON
         working-directory: infra/terraform/environments/prod
         run: |
-          terraform show -no-color prod.tfplan > plan.txt
-          if grep -Eq "will be destroyed|must be replaced" plan.txt; then
-            echo "PLAN CONTIENE ACCIONES DESTRUCTIVAS:"; cat plan.txt; exit 1
-          fi
-          if ! grep -Eq "aws_launch_template" plan.txt; then
-            echo "PLAN NO LIMITADO AL LAUNCH TEMPLATE:"; cat plan.txt; exit 1
-          fi
-          cat plan.txt
+          set -euo pipefail
+          terraform show -json prod.tfplan > plan.json
+          jq -e '
+            def changed_keys:
+              . as $rc
+              | (((($rc.change.before // {}) + ($rc.change.after // {})) | keys[]) as $k
+                 | select(($rc.change.before[$k] // null) != ($rc.change.after[$k] // null))
+                 | $k);
+            ([.resource_changes[]? | select(.mode != "data") | select((.change.actions // []) | index("delete") != null)] | length == 0)
+            and
+            ([.resource_changes[]? | select(.mode != "data") | select((([.change.actions[]? | select(. != "no-op")] | length) > 0)) | select(.type != "aws_launch_template" or ((.change.actions // []) != ["update"]))] | length == 0)
+            and
+            ([.resource_changes[]? | select(.mode != "data" and .type == "aws_launch_template" and (.change.actions // []) == ["update"]) | changed_keys | select(. != "user_data" and . != "latest_version" and . != "default_version")] | length == 0)
+            and
+            (
+              ([.resource_changes[]? | select(.mode != "data" and .type == "aws_launch_template" and (.change.actions // []) == ["update"])] | length) == 0
+              or
+              ([.resource_changes[]? | select(.mode != "data" and .type == "aws_launch_template" and (.change.actions // []) == ["update"]) | changed_keys | select(. == "user_data")] | length > 0)
+            )
+            and
+            ([.output_changes[]? | select((([.change.actions[]? | select(. == "update" or . == "create" or . == "delete")] | length) > 0))] | length == 0)
+          ' plan.json
+          echo "Plan acotado: solo user_data y versiones calculadas de aws_launch_template."
+          jq -r '.resource_changes[]? | select(.mode != "data") | [.address, (.change.actions | join(","))] | @tsv' plan.json
+
+      - name: Block legacy artifact if plan has changes
+        if: ${{ env.IMAGE_EVIDENCE == 'current-deployed' }}
+        run: |
+          test "${{ steps.plan.outputs.exitcode }}" = "0" || {
+            echo "::error::La imagen legacy solo puede usarse en un no-op; el plan contiene cambios."
+            exit 1
+          }
+
+      - name: Verify no-op image
+        if: ${{ steps.plan.outputs.exitcode == '0' }}
+        run: |
+          test "$CURRENT_IMAGE_TAG" = "$IMAGE_TAG" || {
+            echo "::error::Plan sin cambios, pero la imagen actual ($CURRENT_IMAGE_TAG) no coincide con $IMAGE_TAG"
+            exit 1
+          }
+          echo "No-op verificado: $IMAGE_TAG ya está desplegada."
 
       - name: Terraform apply
+        if: ${{ steps.plan.outputs.exitcode == '2' }}
         working-directory: infra/terraform/environments/prod
-        env:
-          TF_VAR_app_image_tag: ${{ env.IMAGE_TAG }}
-          TF_VAR_origin_protect_header_value: ${{ secrets.ORIGIN_PROTECT_HEADER_VALUE }}
-          TF_VAR_create_dns: "true"
-          TF_VAR_prod_domain_name: ${{ env.PROD_DOMAIN_NAME }}
-          TF_VAR_hosted_zone_id: ${{ env.HOSTED_ZONE_ID }}
-          TF_VAR_enable_sns_publish: "true"
         run: terraform apply -input=false prod.tfplan
 
       - name: Temporarily increase ASG max to 2 (blue/green)
+        if: ${{ steps.plan.outputs.exitcode == '2' }}
         run: |
           aws autoscaling update-auto-scaling-group \
             --region "$AWS_REGION" \
-            --auto-scaling-group-name afiliaciones-prod-asg \
+            --auto-scaling-group-name "$ASG_NAME" \
             --max-size 2
 
       - name: Instance refresh (blue/green, keep one healthy)
+        if: ${{ steps.plan.outputs.exitcode == '2' }}
         run: |
           aws autoscaling start-instance-refresh \
             --region "$AWS_REGION" \
-            --auto-scaling-group-name afiliaciones-prod-asg \
+            --auto-scaling-group-name "$ASG_NAME" \
             --preferences '{"MinHealthyPercentage":100,"MaxHealthyPercentage":200,"InstanceWarmup":60}'
 
       - name: Wait for instance refresh completion
+        if: ${{ steps.plan.outputs.exitcode == '2' }}
         run: |
           for attempt in $(seq 1 180); do
             status="$(aws autoscaling describe-instance-refreshes \
               --region "$AWS_REGION" \
-              --auto-scaling-group-name afiliaciones-prod-asg \
+              --auto-scaling-group-name "$ASG_NAME" \
               --query 'InstanceRefreshes[0].Status' \
               --output text 2>/dev/null || true)"
             case "$status" in
               Successful) exit 0 ;;
               Failed|Cancelled|Cancelling)
-                echo "Instance refresh fallo: $status"; exit 1 ;;
+                echo "::error::Instance refresh falló: $status"
+                exit 1 ;;
             esac
             sleep 5
           done
-          echo "Instance refresh no termino en 15 minutos."; exit 1
+          echo "::error::Instance refresh no terminó en 15 minutos."
+          exit 1
 
       - name: Restore ASG max to 1
+        if: ${{ always() && steps.plan.outputs.exitcode == '2' }}
         run: |
-          aws autoscaling update-auto-scaling-group \
-            --region "$AWS_REGION" \
-            --auto-scaling-group-name afiliaciones-prod-asg \
-            --max-size 1
+          restored="false"
+          for attempt in 1 2 3 4 5; do
+            if aws autoscaling update-auto-scaling-group \
+              --region "$AWS_REGION" \
+              --auto-scaling-group-name "$ASG_NAME" \
+              --max-size 1; then
+              restored="true"
+              break
+            fi
+            echo "Reintentando restauración de ASG max ($attempt/5)"
+            sleep 5
+          done
+          test "$restored" = "true" || {
+            echo "::error::No se pudo restaurar ASG max=1"
+            exit 1
+          }
 
-      - name: Verify ASG capacity (min=1, max=1, desired=1)
+      - name: Verify ASG capacity
+        if: ${{ always() && steps.plan.outputs.exitcode == '2' }}
         run: |
-          aws autoscaling describe-auto-scaling-groups \
+          values="$(aws autoscaling describe-auto-scaling-groups \
             --region "$AWS_REGION" \
-            --auto-scaling-group-name afiliaciones-prod-asg \
-            --query 'AutoScalingGroups[0].{min:MinSize,max:MaxSize,desired:DesiredCapacity}' \
-            --output json
+            --auto-scaling-group-names "$ASG_NAME" \
+            --query 'AutoScalingGroups[0].[MinSize,MaxSize,DesiredCapacity]' \
+            --output text)"
+          set -- $values
+          test "$1" = "1" && test "$2" = "1" && test "$3" = "1" || {
+            echo "::error::ASG fuera de capacidad esperada: $values"
+            exit 1
+          }
+          echo "ASG capacity OK: min=$1 max=$2 desired=$3"
+
+      - name: Verify deployed image tag
+        run: |
+          lt_version="$(aws ec2 describe-launch-templates \
+            --region "$AWS_REGION" \
+            --launch-template-names "$LAUNCH_TEMPLATE_NAME" \
+            --query 'LaunchTemplates[0].LatestVersionNumber' \
+            --output text)"
+          current="$(aws ec2 describe-launch-template-versions \
+            --region "$AWS_REGION" \
+            --launch-template-name "$LAUNCH_TEMPLATE_NAME" \
+            --versions "$lt_version" \
+            --query 'LaunchTemplateVersions[0].LaunchTemplateData.UserData' \
+            --output text | base64 -d | grep -oE 'prod-[0-9a-f]{40}' | head -1 || true)"
+          test "$current" = "$IMAGE_TAG" || {
+            echo "::error::Launch Template usa $current, esperado $IMAGE_TAG"
+            exit 1
+          }
+          echo "Launch Template image OK: $current"
 
       - name: Verify health (live + ready)
         run: |
@@ -294,4 +590,5 @@ jobs:
             fi
             sleep 5
           done
-          echo "Health checks no pasaron."; exit 1
+          echo "::error::Health checks no pasaron."
+          exit 1

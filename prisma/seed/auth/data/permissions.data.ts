@@ -104,12 +104,29 @@ export const permissionsData: Prisma.PermissionCreateManyInput[] = [
   // ASSOCIATES (directorio)
   // ===========================================================================
   { action: "read", subject: "associates", description: "Consultar el directorio de asociados." },
+  { action: "update", subject: "associates", description: "Actualizar datos de contacto y dirección de asociados." },
+
+  // ===========================================================================
+  // QUOTAS (cuotas SIE)
+  // ===========================================================================
+  { action: "read", subject: "quotas", description: "Consultar cuotas de asociados." },
+  { action: "export", subject: "quotas", description: "Exportar cuotas de asociados." },
+  { action: "sync", subject: "quotas", description: "Ejecutar sincronizaciones de cuotas." },
+  { action: "create", subject: "quotas", description: "Generar cuotas individuales en SIE." },
 
   // ===========================================================================
   // CARDS (carnet virtual)
   // ===========================================================================
   { action: "read", subject: "cards", description: "Consultar carnets virtuales." },
   { action: "revoke", subject: "cards", description: "Revocar o regenerar carnets virtuales." },
+
+  // ===========================================================================
+  // ACCESS CONTROL (control de accesos)
+  // ===========================================================================
+  { action: "read", subject: "access_control", description: "Consultar sedes, presencia y movimientos de control de accesos." },
+  { action: "operate", subject: "access_control", description: "Validar credenciales y registrar ingresos/salidas." },
+  { action: "manage", subject: "access_control", description: "Administrar sedes, puntos, políticas y operadores." },
+  { action: "export", subject: "access_control", description: "Exportar reportes de control de accesos." },
 
   // ===========================================================================
   // CATALOGS

@@ -3,6 +3,11 @@ import { AffiliateType, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveAffiliatePhoto } from "@/modules/shared/Services/AffiliatePhotoResolver";
 import { S3StorageService } from "@/modules/shared/Services/S3StorageService";
+import { resolveAssociateCode } from "@/modules/shared/Utils/associateCode";
+import { currentQuotaYear } from "@/modules/afiliaciones/quotas/Services/quotaPendingScope";
+import { MAX_PENDING_QUOTAS } from "../Models/cardRules";
+
+export { MAX_PENDING_QUOTAS };
 
 type Database = PrismaClient | Prisma.TransactionClient;
 
@@ -19,12 +24,13 @@ export type CardData = {
   source: CardSource | null;
 };
 
-export type CardEligibility = { eligible: boolean; reason: string | null };
+export type CardEligibility = { eligible: boolean; reason: string | null; pendingQuotaCount?: number };
 
 export type ExistingCard = {
   generated: boolean;
   status: "ISSUED" | "REVOKED" | null;
   verificationToken: string | null;
+  issuedAt: Date | null;
   revokedAt: Date | null;
   revokedReason: string | null;
 };
@@ -59,6 +65,7 @@ type PersonWithCardSources = {
   firstName: string;
   paternalLastName: string;
   maternalLastName: string | null;
+  associateCode: string | null;
   user: { image: string | null } | null;
   applications: Array<{
     status: string;
@@ -76,7 +83,10 @@ async function resolvePhotoUrl(person: PersonWithCardSources): Promise<string | 
   const photo = await resolveAffiliatePhoto(person.applications as never);
   if (photo) return photo;
   const avatar = person.user?.image ?? null;
-  if (avatar) return await new S3StorageService().getPresignedAvatarUrl(avatar);
+  if (avatar) {
+    if (avatar.startsWith("/")) return avatar;
+    return await new S3StorageService().getPresignedAvatarUrl(avatar);
+  }
   return null;
 }
 
@@ -84,6 +94,7 @@ function eligibility(
   person: PersonWithCardSources,
   migrated: PersonWithCardSources["sieAssociateRecords"][number] | undefined,
   completed: PersonWithCardSources["applications"][number] | undefined,
+  pendingQuotaCount: number,
 ): CardEligibility {
   // TODO: Reactivar validaciones de elegibilidad institucional/SIE en una siguiente fase.
   // ===========================================================================
@@ -97,26 +108,53 @@ function eligibility(
   //   if (hasCompletedApplication) return { eligible: false, reason: "El código institucional aún no fue confirmado por SIE." };
   //   return { eligible: false, reason: "No se encontró una membresía institucional elegible." };
   // ===========================================================================
-  void migrated;
-  void completed;
-
   const completedApplication = person.applications.find((application) => application.status === "COMPLETED");
-  if (completedApplication) {
-    if (completedApplication.affiliateType === AffiliateType.ACTIVE || completedApplication.affiliateType === AffiliateType.STUDENT) {
-      return { eligible: true, reason: null };
-    }
-    return { eligible: false, reason: "La categoría del asociado no es elegible para el carnet." };
+  const completedType = completedApplication?.affiliateType;
+  const migratedType = migrated?.category?.mappedAffiliateType;
+  const hasEligibleCompleted = completedType === AffiliateType.ACTIVE || completedType === AffiliateType.STUDENT;
+  const hasEligibleMigrated = migratedType === AffiliateType.ACTIVE || migratedType === AffiliateType.STUDENT;
+  if (!hasEligibleCompleted && !hasEligibleMigrated) {
+    return { eligible: false, reason: "No se encontró una membresía institucional elegible.", pendingQuotaCount };
   }
-  return { eligible: false, reason: "La postulación no está completada." };
+  if (pendingQuotaCount > MAX_PENDING_QUOTAS) {
+    return {
+      eligible: false,
+      reason: `La membresía registra ${pendingQuotaCount} cuotas pendientes (máximo permitido: ${MAX_PENDING_QUOTAS}). Queda restringida.`,
+      pendingQuotaCount,
+    };
+  }
+  return { eligible: true, reason: null, pendingQuotaCount };
+}
+
+/**
+ * Cuenta las cuotas de membresía pendientes y exigibles (excluye años futuros,
+ * que son la próxima cuota a pagar) según la tabla local sincronizada desde SIE.
+ */
+async function countPendingQuotas(personId: number, db: Database): Promise<number> {
+  return db.associateQuota.count({
+    where: {
+      personId,
+      concept: "CUOTA",
+      accountingStatus: "PENDIENTE",
+      year: { lte: currentQuotaYear() },
+      isPresentInLastSuccessfulSync: true,
+    },
+  });
 }
 
 /**
  * Resuelve los datos institucionales del carnet y su elegibilidad. Es
  * estrictamente de solo lectura: nunca crea registros ni consulta SIE.
  */
+export interface ResolveCardDataOptions {
+  /** Evita resolver la foto (y sus URLs firmadas) cuando solo se requiere el estado institucional. */
+  readonly includePhoto?: boolean;
+}
+
 export async function resolveCardData(
   personId: number,
   db: Database = prisma,
+  options: ResolveCardDataOptions = {},
 ): Promise<CardData & CardEligibility & { notFound: boolean }> {
   const person = await db.person.findUnique({
     where: { id: personId, deletedAt: null },
@@ -142,7 +180,7 @@ export async function resolveCardData(
     return {
       firstName: "", paternalLastName: "", maternalLastName: null, name: "",
       code: null, category: null, photoUrl: null, source: null,
-      eligible: false, reason: "Asociado no encontrado.", notFound: true,
+      eligible: false, reason: "Asociado no encontrado.", pendingQuotaCount: 0, notFound: true,
     };
   }
 
@@ -159,21 +197,27 @@ export async function resolveCardData(
   // TODO: Reactivar validaciones de elegibilidad institucional/SIE en una siguiente fase.
   // REGLA SIMPLIFICADA TEMPORAL: categoría (ACTIVE/STUDENT) + postulación COMPLETED.
   const completedApplication = person.applications.find((application) => application.status === "COMPLETED");
-  const affiliateType = completedApplication?.affiliateType ?? null;
+  const affiliateType = completedApplication?.affiliateType ?? migrated?.category?.mappedAffiliateType ?? null;
   const isActiveOrStudent = affiliateType === AffiliateType.ACTIVE || affiliateType === AffiliateType.STUDENT;
 
-  const source: CardSource | null = completedApplication && isActiveOrStudent ? "NEW" : null;
-  // Código institucional SIE: se conserva solo para presentación (puede ser null;
-  // la UI/PDF mostrarán "Pendiente de sincronización SIE"). Ya no condiciona la elegibilidad.
-  const code = migrated
-    ? migrated.externalCode.trim()
-    : completed
-      ? String(completed.associateIntegration!.externalAssociateCode)
+  const source: CardSource | null = completedApplication && isActiveOrStudent
+    ? "NEW"
+    : migrated && isActiveOrStudent
+      ? "MIGRATED"
       : null;
+  // Código institucional SIE: se conserva solo para presentación. Si aún no existe,
+  // el carnet usa el mismo código local A-<personId> que muestra la ficha del asociado.
+  const code = resolveAssociateCode(person)
+    ?? (migrated
+      ? migrated.externalCode.trim()
+      : completed
+        ? String(completed.associateIntegration!.externalAssociateCode)
+        : null);
   const category = affiliateType ? affiliateTypeLabel(affiliateType) : null;
 
-  const { eligible, reason } = eligibility(person, migrated, completed);
-  const photoUrl = await resolvePhotoUrl(person);
+  const pendingQuotaCount = await countPendingQuotas(personId, db);
+  const { eligible, reason } = eligibility(person, migrated, completed, pendingQuotaCount);
+  const photoUrl = options.includePhoto === false ? null : await resolvePhotoUrl(person);
 
   return {
     firstName: person.firstName,
@@ -186,6 +230,7 @@ export async function resolveCardData(
     source,
     eligible,
     reason,
+    pendingQuotaCount,
     notFound: false,
   };
 }
@@ -196,13 +241,41 @@ export function newVerificationToken(): string {
 
 export async function getCard(personId: number, db: Database = prisma): Promise<ExistingCard> {
   const card = await db.associateCard.findUnique({ where: { personId } });
-  if (!card) return { generated: false, status: null, verificationToken: null, revokedAt: null, revokedReason: null };
+  if (!card) return { generated: false, status: null, verificationToken: null, issuedAt: null, revokedAt: null, revokedReason: null };
   return {
     generated: true,
     status: card.status,
     verificationToken: card.verificationToken,
+    issuedAt: card.createdAt,
     revokedAt: card.revokedAt,
     revokedReason: card.revokedReason,
+  };
+}
+
+export type CardRecord = {
+  id: string;
+  personId: number;
+  verificationToken: string;
+  status: "ISSUED" | "REVOKED";
+  issuedAt: Date;
+  revokedAt: Date | null;
+  revokedReason: string | null;
+  updatedAt: Date;
+};
+
+/** Registro institucional del carné; único por persona. */
+export async function getCardRecord(personId: number, db: Database = prisma): Promise<CardRecord | null> {
+  const card = await db.associateCard.findUnique({ where: { personId } });
+  if (!card) return null;
+  return {
+    id: card.id,
+    personId: card.personId,
+    verificationToken: card.verificationToken,
+    status: card.status,
+    issuedAt: card.createdAt,
+    revokedAt: card.revokedAt,
+    revokedReason: card.revokedReason,
+    updatedAt: card.updatedAt,
   };
 }
 
@@ -210,21 +283,23 @@ export async function getCard(personId: number, db: Database = prisma): Promise<
  * Crea la credencial si no existe. Idempotente ante solicitudes simultáneas
  * (único por persona + P2002). Nunca reactiva automáticamente una revocada.
  */
+export type IssuedCard = { verificationToken: string; status: "ISSUED"; created: boolean };
+
 export async function issueCard(
   personId: number,
   db: Database = prisma,
-): Promise<{ verificationToken: string; status: "ISSUED" }> {
+): Promise<IssuedCard> {
   const existing = await db.associateCard.findUnique({ where: { personId } });
-  if (existing?.status === "ISSUED") return { verificationToken: existing.verificationToken, status: "ISSUED" };
+  if (existing?.status === "ISSUED") return { verificationToken: existing.verificationToken, status: "ISSUED", created: false };
   if (existing?.status === "REVOKED") throw new CardError("Credencial revocada. Solicite la regeneración administrativa.", "REVOKED");
 
   try {
     const created = await db.associateCard.create({ data: { personId, verificationToken: newVerificationToken() } });
-    return { verificationToken: created.verificationToken, status: "ISSUED" };
+    return { verificationToken: created.verificationToken, status: "ISSUED", created: true };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const raced = await db.associateCard.findUnique({ where: { personId } });
-      if (raced?.status === "ISSUED") return { verificationToken: raced.verificationToken, status: "ISSUED" };
+      if (raced?.status === "ISSUED") return { verificationToken: raced.verificationToken, status: "ISSUED", created: false };
     }
     throw error;
   }

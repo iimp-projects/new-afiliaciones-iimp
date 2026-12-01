@@ -1,10 +1,18 @@
-"use server";
+﻿"use server";
 /* eslint-disable @typescript-eslint/no-explicit-any -- legacy action contract is consumed by the shared drawer. */
 
 import { prisma } from "@/lib/prisma";
 import { contextService } from "@/modules/auth/context/service";
 import { resolveAffiliatePhoto } from "@/modules/shared/Services/AffiliatePhotoResolver";
-import { ApplicationStatus, Prisma, SieLinkStatus } from "@prisma/client";
+import { S3StorageService } from "@/modules/shared/Services/S3StorageService";
+import {
+  buildHistoricalWhere,
+  buildV2Where,
+  dedupeByPersonId,
+  paginateAssociateEntries,
+  resolveInstitutionalCode,
+} from "../Services/asociadosQuery";
+import { resolveAssociateAdvancedFilters } from "../Services/asociadosDirectoryFilters";
 
 interface FetchAsociadosParams {
   page?: number;
@@ -12,73 +20,43 @@ interface FetchAsociadosParams {
   search?: string;
   membershipType?: string;
   sort?: string;
+  gender?: string;
+  country?: string;
+  university?: string;
+  company?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+  inactivos?: string;
+  pendiente?: string;
+  finDesde?: string;
+  finHasta?: string;
+}
+
+function toPlain<T>(value: T): T {
+  if (value === null || value === undefined) return value;
+  if (typeof value === "bigint") return Number(value) as T;
+  if (Array.isArray(value)) return value.map((item) => toPlain(item)) as T;
+  if (typeof value === "object") {
+    const candidate = value as unknown as { toNumber?: unknown; toFixed?: unknown; getTime?: unknown };
+    if (typeof candidate.toNumber === "function" && typeof candidate.toFixed === "function") return Number(value) as T;
+    if (value instanceof Date) return value;
+    const plain: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) plain[key] = toPlain(item);
+    return plain as T;
+  }
+  return value;
 }
 
 export type AssociateSource = "POSTULACION" | "SIE_HISTORICAL";
 
-function resolveInstitutionalCode(person: any): string | null {
-  const sieRecord = person?.sieAssociateRecords?.find(
-    (record: any) =>
-      record.externalCode?.trim() &&
-      (record.category?.mappedAffiliateType === "ACTIVE" || record.category?.mappedAffiliateType === "STUDENT"),
-  );
-  if (sieRecord) return sieRecord.externalCode.trim();
-  const application = person?.applications?.[0];
-  if (
-    application?.status === "COMPLETED" &&
-    application?.associateIntegration?.status === "SYNCED" &&
-    application.associateIntegration.externalAssociateCode != null
-  ) {
-    return String(application.associateIntegration.externalAssociateCode);
+async function resolveUserAvatar(image: string | null | undefined): Promise<string | null> {
+  if (!image) return null;
+  try {
+    return await new S3StorageService().getPresignedAvatarUrl(image);
+  } catch {
+    return null;
   }
-  return null;
-}
-
-function buildV2Where(search?: string, membershipType?: string): Prisma.MembershipApplicationWhereInput {
-  const baseWhere: Prisma.MembershipApplicationWhereInput = {
-    status: ApplicationStatus.COMPLETED,
-    deletedAt: null,
-  };
-  if (search) {
-    baseWhere.OR = [
-      { email: { contains: search, mode: "insensitive" } },
-      { documentNumber: { contains: search } },
-      { person: { firstName: { contains: search, mode: "insensitive" } } },
-      { person: { paternalLastName: { contains: search, mode: "insensitive" } } },
-      { person: { maternalLastName: { contains: search, mode: "insensitive" } } },
-    ];
-  }
-  if (membershipType && membershipType !== "ALL") {
-    baseWhere.affiliateType = membershipType === "ACTIVE" ? "ACTIVE" : "STUDENT";
-  }
-  return baseWhere;
-}
-
-function buildHistoricalWhere(search?: string, membershipType?: string): Prisma.SieAssociateRecordWhereInput {
-  const where: Prisma.SieAssociateRecordWhereInput = {
-    provider: "SIE",
-    linkStatus: SieLinkStatus.LINKED,
-    category: { mappedAffiliateType: { not: null } },
-    person: {
-      deletedAt: null,
-      applications: { none: { status: ApplicationStatus.COMPLETED, deletedAt: null } },
-    },
-  };
-  if (search) {
-    // La búsqueda debe poder coincidir con el código institucional O con
-    // cualquier campo de la persona; nunca combinarse con AND.
-    where.OR = [
-      { externalCode: { contains: search } },
-      { person: { documentNumber: { contains: search } } },
-      { person: { firstName: { contains: search, mode: "insensitive" } } },
-      { person: { paternalLastName: { contains: search, mode: "insensitive" } } },
-      { person: { maternalLastName: { contains: search, mode: "insensitive" } } },
-    ];
-  }
-  if (membershipType && membershipType !== "ALL") {
-    where.category = { mappedAffiliateType: membershipType === "ACTIVE" ? "ACTIVE" : "STUDENT" };
-  }
-  return where;
 }
 
 function roleForHistorical(affiliateType: string | null | undefined) {
@@ -91,31 +69,36 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
   try {
     await contextService.requirePermission("read", "associates");
 
-    const { page = 1, pageSize = 12, search, membershipType, sort = "desc" } = params;
-    const skip = (page - 1) * pageSize;
+    const { page = 1, pageSize = 8, search, membershipType, sort = "desc" } = params;
     const orderByConfig = sort === "desc" ? ({ updatedAt: "desc" } as const) : ({ updatedAt: "asc" } as const);
+    const advanced = await resolveAssociateAdvancedFilters(params);
 
-    const v2Where = buildV2Where(search, membershipType);
-    const histWhere = buildHistoricalWhere(search, membershipType);
+    const v2Where = buildV2Where(search, membershipType, advanced);
+    const histWhere = buildHistoricalWhere(search, membershipType, advanced);
 
-    const [v2Total, histTotal] = await Promise.all([
+    const [v2Total, v2Light, histLight] = await Promise.all([
       prisma.membershipApplication.count({ where: v2Where }),
-      prisma.sieAssociateRecord.count({ where: histWhere }),
-    ]);
-
-    const [v2Light, histLight] = await Promise.all([
       prisma.membershipApplication.findMany({ where: v2Where, select: { id: true, updatedAt: true }, orderBy: orderByConfig }),
-      prisma.sieAssociateRecord.findMany({ where: histWhere, select: { id: true, updatedAt: true }, orderBy: orderByConfig }),
+      prisma.sieAssociateRecord.findMany({
+        where: histWhere,
+        select: { id: true, personId: true, updatedAt: true },
+        orderBy: orderByConfig,
+      }),
     ]);
+    // Un solo registro institucional por persona (el mas reciente): evita
+    // tarjetas repetidas si un historico tiene mas de un codigo vinculado.
+    const uniqueHistorical = dedupeByPersonId(histLight);
+    const histTotal = uniqueHistorical.length;
 
     const merged = [
       ...v2Light.map((item) => ({ source: "POSTULACION" as const, id: item.id, updatedAt: item.updatedAt })),
-      ...histLight.map((item) => ({ source: "SIE_HISTORICAL" as const, id: item.id, updatedAt: item.updatedAt })),
+      ...uniqueHistorical.map((item) => ({ source: "SIE_HISTORICAL" as const, id: item.id, updatedAt: item.updatedAt })),
     ].sort((left, right) =>
       sort === "desc" ? right.updatedAt.getTime() - left.updatedAt.getTime() : left.updatedAt.getTime() - right.updatedAt.getTime()
     );
 
-    const pageEntries = merged.slice(skip, skip + pageSize);
+    const pagination = paginateAssociateEntries(merged, page, pageSize);
+    const pageEntries = pagination.entries;
     const v2Ids = pageEntries.filter((entry) => entry.source === "POSTULACION").map((entry) => entry.id);
     const histIds = pageEntries.filter((entry) => entry.source === "SIE_HISTORICAL").map((entry) => entry.id);
 
@@ -135,6 +118,21 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
                   employmentInfos: { orderBy: { updatedAt: "desc" }, include: { company: true, position: true } },
                   professionalExperiences: { orderBy: [{ isCurrent: "desc" }, { updatedAt: "desc" }], include: { company: true, position: true } },
                   sieAssociateRecords: { where: { linkStatus: "LINKED" }, include: { category: true } },
+                  quotas: {
+                    select: {
+                      concept: true,
+                      quotaNumber: true,
+                      year: true,
+                      periodStart: true,
+                      periodEnd: true,
+                      paidAt: true,
+                      amount: true,
+                      currency: true,
+                      accountingStatus: true,
+                      isPresentInLastSuccessfulSync: true,
+                      lastSeenAt: true,
+                    },
+                  },
                   applications: {
                     where: { deletedAt: null },
                     orderBy: { updatedAt: "desc" },
@@ -162,6 +160,21 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
                   academicInfos: { include: { specialty: true, university: true, degree: true } },
                   employmentInfos: { orderBy: { updatedAt: "desc" }, include: { company: true, position: true } },
                   professionalExperiences: { orderBy: [{ isCurrent: "desc" }, { updatedAt: "desc" }], include: { company: true, position: true } },
+                  quotas: {
+                    select: {
+                      concept: true,
+                      quotaNumber: true,
+                      year: true,
+                      periodStart: true,
+                      periodEnd: true,
+                      paidAt: true,
+                      amount: true,
+                      currency: true,
+                      accountingStatus: true,
+                      isPresentInLastSuccessfulSync: true,
+                      lastSeenAt: true,
+                    },
+                  },
                   user: { include: { role: true } },
                 },
               },
@@ -189,13 +202,14 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
           email: person?.user?.email ?? application.email,
           image: person?.user?.image ?? null,
           role: person?.user?.role ?? { slug: application.affiliateType === "STUDENT" ? "ASOCIADO_ESTUDIANTE" : "ASOCIADO_ACTIVO", name: application.affiliateType === "STUDENT" ? "Asociado Estudiante" : "Asociado Activo" },
+          membershipCategory: { code: application.affiliateType === "STUDENT" ? "E" : "A", name: application.affiliateType === "STUDENT" ? "Estudiante" : "Activo" },
           createdAt: person?.user?.createdAt ?? application.createdAt,
           updatedAt: application.updatedAt,
           lastLoginAt: person?.user?.lastLoginAt ?? null,
           systemUser: null,
           person: person ? { ...person, applications: [safeApplicationData] } : null,
           institutionalCode: person ? resolveInstitutionalCode(person) : null,
-          affiliateAvatarUrl: await resolveAffiliatePhoto(person?.applications ?? []),
+          affiliateAvatarUrl: (await resolveUserAvatar(person?.user?.image)) ?? (await resolveAffiliatePhoto(person?.applications ?? [])),
           sieCode: null,
           sieSourceType: null,
           sieSourceDescription: null,
@@ -203,9 +217,9 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
       })
     );
 
-    const histMapped = histRows
+    const histMapped = await Promise.all(histRows
       .filter((record) => record.person !== null)
-      .map((record) => {
+      .map(async (record) => {
         const person = record.person!;
         const affiliateType = record.category?.mappedAffiliateType ?? null;
         return {
@@ -215,18 +229,19 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
           email: person.user?.email ?? null,
           image: person.user?.image ?? null,
           role: person.user?.role ?? roleForHistorical(affiliateType),
+          membershipCategory: record.category ? { code: record.category.code, name: record.category.name } : null,
           createdAt: person.createdAt,
           updatedAt: record.updatedAt,
           lastLoginAt: person.user?.lastLoginAt ?? null,
           systemUser: null,
           person: { ...person, applications: [] },
           institutionalCode: record.externalCode,
-          affiliateAvatarUrl: null,
+          affiliateAvatarUrl: await resolveUserAvatar(person.user?.image),
           sieCode: record.externalCode,
           sieSourceType: record.sourceType,
           sieSourceDescription: record.sourceDescription,
         };
-      });
+      }));
 
     const data = [...v2Mapped, ...histMapped].sort((left, right) =>
       sort === "desc"
@@ -234,7 +249,13 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
         : new Date(left.updatedAt).getTime() - new Date(right.updatedAt).getTime()
     );
 
-    return { success: true, data, total: v2Total + histTotal, page, pageSize };
+    return {
+      success: true,
+      data: toPlain(data),
+      total: v2Total + histTotal,
+      page: pagination.page,
+      pageSize: pagination.pageSize,
+    };
   } catch (error: any) {
     console.error("[Fetch Asociados Error]:", error);
     return { success: false, message: "Error al obtener la lista de asociados.", data: [], total: 0 };

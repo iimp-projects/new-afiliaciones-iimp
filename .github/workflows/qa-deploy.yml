@@ -139,6 +139,33 @@ jobs:
           cache-to: type=gha,mode=max,scope=qa-web-image
           provenance: false
 
+      - name: Build and push QA wallet worker image
+        id: worker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: wallet-sync
+          push: true
+          tags: ${{ steps.ecr-login.outputs.registry }}/${{ env.ECR_REPOSITORY }}:qa-wallet-sync-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ env.QA_BASE_URL }}
+          cache-from: type=gha,scope=qa-web-image
+          cache-to: type=gha,mode=max,scope=qa-wallet-worker
+          provenance: false
+
+      - name: Verify QA wallet worker image is available in ECR
+        env:
+          EXPECTED_DIGEST: ${{ steps.worker.outputs.digest }}
+          WORKER_TAG: qa-wallet-sync-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          actual_digest="$(aws ecr describe-images \
+            --region "$AWS_REGION" \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=$WORKER_TAG" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text)"
+          test "$actual_digest" = "$EXPECTED_DIGEST"
+
       - name: Verify image is available in ECR
         env:
           EXPECTED_DIGEST: ${{ steps.build.outputs.digest }}

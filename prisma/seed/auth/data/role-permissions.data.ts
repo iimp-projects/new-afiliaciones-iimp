@@ -46,12 +46,27 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["read", "reports"],
     ["export", "reports"],
 
+    ["read", "quotas"],
+    ["export", "quotas"],
+    ["sync", "quotas"],
+    ["create", "quotas"],
+
     ["read", "audit"],
+
+    ["read", "access_control"],
+    ["operate", "access_control"],
+    ["manage", "access_control"],
+    ["export", "access_control"],
 
     ["send", "notifications"],
 
     ["read", "configuration"],
     ["update", "configuration"],
+  ],
+
+  GERENCIA_GENERAL: [
+    ["read", "quotas"],
+    ["export", "quotas"],
   ],
 
   COMITE_EVALUADOR: [
@@ -79,21 +94,35 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["refund", "payments"],
     ["read", "reports"],
     ["export", "reports"],
+    ["read", "quotas"],
+    ["export", "quotas"],
+    ["sync", "quotas"],
+    ["create", "quotas"],
   ],
 
   CONTABILIDAD: [
     ["read", "payments"],
     ["export", "payments"],
     ["read", "reports"],
+    ["read", "quotas"],
+    ["export", "quotas"],
   ],
 
   CAJA: [
     ["create", "payments"],
     ["read", "payments"],
     ["validate", "payments"],
+    ["read", "quotas"],
   ],
 
   ATENCION_ASOCIADO: [
+    ["create", "users"],
+    ["read", "users"],
+    ["update", "users"],
+    ["delete", "users"],
+    ["block", "users"],
+    ["unlock", "users"],
+    ["assign-role", "users"],
     ["read", "applications"],
     ["update", "applications"],
     ["observe", "applications"],
@@ -103,8 +132,15 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["upload", "documents"],
     ["read", "documents"],
     ["read", "memberships"],
+    ["update", "memberships"],
     ["read", "associates"],
+    ["update", "associates"],
+    ["read", "cards"],
+    ["revoke", "cards"],
+    ["read", "access_control"],
+    ["operate", "access_control"],
     ["read", "alerts"],
+    ["read", "quotas"],
   ],
 
   LOGISTICA: [
@@ -118,6 +154,13 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["validate", "documents"],
     ["read", "memberships"],
     ["read", "associates"],
+    ["read", "access_control"],
+    ["operate", "access_control"],
+  ],
+
+  OPERACIONES: [
+    ["read", "access_control"],
+    ["operate", "access_control"],
   ],
 
   MESA_PARTES: [
@@ -129,6 +172,10 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["read", "audit"],
     ["export", "audit"],
     ["read", "reports"],
+    ["read", "quotas"],
+    ["export", "quotas"],
+    ["read", "access_control"],
+    ["export", "access_control"],
   ],
 
   POSTULANTE: [
