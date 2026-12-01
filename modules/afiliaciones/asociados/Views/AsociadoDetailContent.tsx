@@ -15,7 +15,14 @@ import { paymentOriginLabel } from "@/modules/afiliaciones/payments/Models/Payme
 import { formatCalendarDate, formatPeruDate, formatPeruDateTime } from "@/modules/shared/Utils/formatPeruDateTime";
 import { documentTypeLabel } from "@/modules/shared/Utils/documentType";
 import { AsociadosMapper } from "../Mappers/AsociadosMapper";
+import { InstitutionalIdentitySection } from "../Components/InstitutionalIdentitySection";
 import { AdminCarnetPanel } from "@/modules/afiliaciones/carnet/Views/AdminCarnetPanel";
+import {
+  resolveInstitutionalCodeView,
+  resolveInternalCode,
+  resolveMembershipEnd,
+  resolvePendingQuotaSummary,
+} from "../Services/associateInstitutionalSummary";
 
 const formatDate = (value: string | Date | null | undefined, withTime = false) => value ? (withTime ? formatPeruDateTime(value) : formatPeruDate(value)) : "No registrado";
 const formatBirthDate = (value: string | Date | null | undefined) => value ? formatCalendarDate(value) : "No registrado";
@@ -26,7 +33,6 @@ type AssociateSummaryEvent = { id: string; date: string | Date; title: string; d
 
 export function buildAssociateExecutiveSummary(user: any, application: any, completion: any, payments: any[], isHistorical = false) {
   const category = user.role?.name ?? (application?.affiliateType === "STUDENT" ? "Asociado Estudiante" : "Asociado Activo");
-  const membershipStatus = isHistorical ? "COMPLETADO" : user.status === "ACTIVE" ? "HÁBIL" : label(user.status ?? "INACTIVO");
   const verifiedMemberSince = completion?.createdAt ?? null;
   const paidPayment = payments.find((payment: any) => payment.status === "PAID");
   const latestPayment = payments[0];
@@ -50,9 +56,31 @@ export function buildAssociateExecutiveSummary(user: any, application: any, comp
     .sort((left: AssociateSummaryEvent, right: AssociateSummaryEvent) => new Date(right.date).getTime() - new Date(left.date).getTime())
     .slice(0, 3);
 
+  const institutional = resolveInstitutionalCodeView(user);
+  const internalCode = resolveInternalCode(user);
+  const pendingQuota = resolvePendingQuotaSummary(user.person?.quotas);
+  const membershipEnd = resolveMembershipEnd(user.person?.quotas);
+  const rawAccountStatus = user?.person?.user?.status ?? (isHistorical ? null : user?.status ?? null);
+  const accountStatus = rawAccountStatus === "ACTIVE"
+    ? "Activa"
+    : rawAccountStatus === "INACTIVE"
+      ? "Inactiva"
+      : rawAccountStatus === "BLOCKED"
+        ? "Suspendida"
+        : rawAccountStatus === "PENDING"
+          ? "Pendiente"
+          : rawAccountStatus
+            ? label(rawAccountStatus)
+            : "Sin cuenta";
+
   return {
     category,
-    membershipStatus,
+    accountStatus,
+    institutionalCode: institutional.code,
+    institutionalCodeStatus: institutional.status,
+    internalCode,
+    pendingQuota,
+    membershipEnd,
     verifiedMemberSince,
     membershipAge: verifiedMemberSince ? elapsed(verifiedMemberSince) : null,
     registration,
@@ -95,7 +123,7 @@ function useAssociateSieProfile(lookup: { id: number; type: "application" | "per
   return { state, refresh: () => { if (!requestRef.current) void load(true); } };
 }
 
-export function AsociadoDetailContent({ tab, user, canResetSandboxPayments = false, canReadMemberships = false, onSelectTab }: { tab: string; user: any; canResetSandboxPayments?: boolean; canReadMemberships?: boolean; onSelectTab?: (tab: string) => void }) {
+export function AsociadoDetailContent({ tab, user, canResetSandboxPayments = false, canReadMemberships = false, canReadInstitutionalLink = false, canWriteInstitutionalLink = false, institutionalLinkEnabled = false, onSelectTab }: { tab: string; user: any; canResetSandboxPayments?: boolean; canReadMemberships?: boolean; canReadInstitutionalLink?: boolean; canWriteInstitutionalLink?: boolean; institutionalLinkEnabled?: boolean; onSelectTab?: (tab: string) => void }) {
   const isHistorical = user.source === "SIE_HISTORICAL";
   const sieLookup = isHistorical ? { id: user.person?.id as number, type: "person" as const } : { id: user.id as number, type: "application" as const };
   const { state: sieState } = useAssociateSieProfile(sieLookup, tab === "membresia-pagos", canReadMemberships);
@@ -111,7 +139,21 @@ export function AsociadoDetailContent({ tab, user, canResetSandboxPayments = fal
   const employment = person.employmentInfos?.[0];
   const isStudentMember = user.membershipCategory?.code === "E" || user.role?.slug === "ASOCIADO_ESTUDIANTE" || application?.affiliateType === "STUDENT";
 
-  if (tab === "resumen") return <AssociateExecutiveSummary user={user} application={application} completion={completion} payments={payments} isHistorical={isHistorical}/>;
+  if (tab === "resumen") return (
+    <div className="space-y-5">
+      <AssociateExecutiveSummary user={user} application={application} completion={completion} payments={payments} isHistorical={isHistorical}/>
+      <InstitutionalIdentitySection
+        personId={Number(person.id)}
+        internalCode={person.associateCode ?? null}
+        institutionalCode={user.institutionalCode ?? null}
+        documentType={String(person.documentType ?? "")}
+        documentNumber={String(person.documentNumber ?? "")}
+        canRead={canReadInstitutionalLink}
+        canWrite={canWriteInstitutionalLink}
+        enabled={institutionalLinkEnabled}
+      />
+    </div>
+  );
   if (tab === "informacion") return <div className="space-y-5"><Section icon={<User/>} title="Datos personales"><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{isHistorical && <Field label="Código institucional" value={user.sieCode}/>}<Field label="Nombres" value={person.firstName}/><Field label="Apellido paterno" value={person.paternalLastName}/><Field label="Apellido materno" value={person.maternalLastName}/><Field label="Documento" value={person.documentType ? `${documentTypeLabel(person.documentType)} ${person.documentNumber}` : person.documentNumber}/><Field label="Fecha de nacimiento" value={formatBirthDate(person.birthDate)}/><Field label="Nacionalidad" value={person.nationality?.name}/><Field label="Correo principal" value={contact?.email ?? user.email}/><Field label="Teléfono" value={contact?.phoneNumber}/><Field label="Dirección" value={address?.street} full/><Field label="País" value={address?.country?.name}/><Field label="Departamento" value={address?.district?.province?.department?.name}/><Field label="Provincia" value={address?.district?.province?.name}/><Field label="Distrito" value={address?.district?.name}/></div></Section><Section icon={<GraduationCap/>} title="Formación académica"><div className="grid gap-5 sm:grid-cols-2"><Field label="Universidad" value={academic?.university?.name}/><Field label="Carrera o especialidad" value={academic?.specialty?.name}/><Field label="Grado" value={academic?.degree?.name ?? academic?.degreeTitle}/><Field label="Ciclo" value={academic?.termOrSemester}/><Field label="Año de egreso" value={academic?.graduationYear}/><Field label="Colegiatura" value={academic?.professionalAssociation}/><Field label="Número de colegiatura" value={academic?.licenseNumber}/></div></Section>{!isStudentMember && <Section icon={<Briefcase/>} title="Información laboral"><div className="grid gap-5 sm:grid-cols-2"><Field label="Empresa actual" value={employment?.company?.name}/><Field label="Cargo" value={employment?.position?.name}/><Field label="Área" value={employment?.area}/><Field label="Correo corporativo" value={employment?.workEmail}/><Field label="Teléfono de trabajo" value={employment?.workPhone}/><Field label="Dirección laboral" value={employment?.workingAddress}/></div></Section>}</div>;
   if (tab === "membresia-pagos") return <MembershipPaymentsTab payments={payments} sieState={sieState} canResetSandboxPayments={canResetSandboxPayments}/>;
   if (tab === "cuenta") { const account = person.user; return <div className="space-y-5">{isHistorical ? (account ? <Section icon={<User/>} title="Cuenta y acceso"><div className="grid gap-5 sm:grid-cols-2"><Field label="Estado de cuenta" value={label(account.status ?? "PENDING")}/><Field label="Usuario" value={account.email}/><Field label="Creada" value={formatDate(account.createdAt)}/><Field label="Último acceso" value={formatDate(account.lastLoginAt, true)}/><Field label="Rol" value={account.role?.name ?? account.role?.slug}/></div></Section> : <Empty text="Este asociado no tiene una cuenta de acceso en el sistema."/>) : <Section icon={<User/>} title="Cuenta y acceso"><div className="grid gap-5 sm:grid-cols-2"><Field label="Estado de cuenta" value={label(user.status ?? "PENDING")}/><Field label="Usuario" value={user.email}/><Field label="Creada" value={formatDate(user.createdAt)}/><Field label="Último acceso" value={formatDate(user.lastLoginAt, true)}/><Field label="Rol" value={user.role?.name ?? user.role?.slug}/></div></Section>}{typeof person.id === "number" && <AssociateAccessActions personId={person.id} applicationId={application?.status === "COMPLETED" && application?.id ? Number(application.id) : undefined} hasPaidPayment={payments.some((payment: any) => payment.status === "PAID")} />}</div>; }
@@ -276,6 +318,14 @@ function AssociateExecutiveSummary({ user, application, completion, payments, is
   const header = AsociadosMapper.toCardData(user);
   const validations = header.atomicValidations ?? [];
   const memberSince = completion?.createdAt ?? application?.updatedAt ?? null;
+  const institutionalLabel = summary.institutionalCodeStatus === "CONFIRMED"
+    ? summary.institutionalCode ?? "No disponible"
+    : summary.institutionalCodeStatus === "PENDING"
+      ? "Pendiente de vinculación"
+      : "No disponible";
+  const pendingLabel = summary.pendingQuota
+    ? `${summary.pendingQuota.count === 0 ? "Sin pendientes" : `${summary.pendingQuota.count} pendiente${summary.pendingQuota.count === 1 ? "" : "s"}`}${summary.pendingQuota.snapshotAt ? ` · SIE ${formatDate(summary.pendingQuota.snapshotAt)}` : ""}`
+    : "Sin datos SIE";
 
   return <div className="space-y-6 sm:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
     {application?.id != null && <PortalAccessCard applicationId={application.id} completed={application.status === "COMPLETED"} />}
@@ -310,20 +360,32 @@ function AssociateExecutiveSummary({ user, application, completion, payments, is
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <dl className="space-y-4">
           <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
-            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Categoría</dt>
+            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Tipo de membresía</dt>
             <dd className="text-sm font-bold text-slate-800">{summary.category}</dd>
+          </div>
+          <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
+            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Código institucional (SIE)</dt>
+            <dd className="text-sm font-black text-[#C5A059]">{institutionalLabel}</dd>
+          </div>
+          <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
+            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Código interno</dt>
+            <dd className="text-sm font-bold text-slate-700">{summary.internalCode ?? "No registrado"}</dd>
           </div>
           <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
             <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Fecha de afiliación</dt>
             <dd className="text-sm font-bold text-slate-800">{memberSince ? formatDate(memberSince) : "No registrada"}</dd>
           </div>
           <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
-            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Estado de membresía</dt>
-            <dd className="text-sm font-bold capitalize text-slate-800">{summary.membershipStatus}</dd>
+            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Estado de cuenta</dt>
+            <dd className="text-sm font-bold capitalize text-slate-800">{summary.accountStatus}</dd>
+          </div>
+          <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
+            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Fin de membresía (SIE)</dt>
+            <dd className="text-sm font-bold text-slate-800">{summary.membershipEnd ? formatDate(summary.membershipEnd) : "Sin datos SIE"}</dd>
           </div>
           <div className="flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
-            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Código de asociado</dt>
-            <dd className="text-sm font-black text-[#C5A059]">{user.person?.associateCode ?? user.institutionalCode ?? user.person?.documentNumber ?? "No disponible"}</dd>
+            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Cuotas pendientes (SIE)</dt>
+            <dd className="text-sm font-bold text-slate-800">{pendingLabel}</dd>
           </div>
         </dl>
       </div>

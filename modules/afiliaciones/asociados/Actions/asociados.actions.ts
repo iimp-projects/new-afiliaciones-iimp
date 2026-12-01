@@ -1,12 +1,18 @@
 ﻿"use server";
 /* eslint-disable @typescript-eslint/no-explicit-any -- legacy action contract is consumed by the shared drawer. */
 
-import { Gender, UserStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { contextService } from "@/modules/auth/context/service";
 import { resolveAffiliatePhoto } from "@/modules/shared/Services/AffiliatePhotoResolver";
 import { S3StorageService } from "@/modules/shared/Services/S3StorageService";
-import { buildHistoricalWhere, buildV2Where, resolveInstitutionalCode, type AssociateAdvancedFilters } from "../Services/asociadosQuery";
+import {
+  buildHistoricalWhere,
+  buildV2Where,
+  dedupeByPersonId,
+  paginateAssociateEntries,
+  resolveInstitutionalCode,
+} from "../Services/asociadosQuery";
+import { resolveAssociateAdvancedFilters } from "../Services/asociadosDirectoryFilters";
 
 interface FetchAsociadosParams {
   page?: number;
@@ -22,20 +28,9 @@ interface FetchAsociadosParams {
   from?: string;
   to?: string;
   inactivos?: string;
-}
-
-const GENDER_VALUES = Object.values(Gender) as string[];
-const USER_STATUS_VALUES = Object.values(UserStatus) as string[];
-
-function positiveInt(value?: string): number | undefined {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
-
-function dateBound(value: string | undefined, endOfDay: boolean): Date | undefined {
-  if (!value) return undefined;
-  const date = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}`);
-  return Number.isNaN(date.getTime()) ? undefined : date;
+  pendiente?: string;
+  finDesde?: string;
+  finHasta?: string;
 }
 
 function toPlain<T>(value: T): T {
@@ -51,19 +46,6 @@ function toPlain<T>(value: T): T {
     return plain as T;
   }
   return value;
-}
-
-function resolveAdvanced(params: FetchAsociadosParams): AssociateAdvancedFilters {
-  return {
-    gender: params.gender && GENDER_VALUES.includes(params.gender) ? (params.gender as Gender) : undefined,
-    countryId: positiveInt(params.country),
-    universityId: positiveInt(params.university),
-    companyId: positiveInt(params.company),
-    accountStatus: params.status && USER_STATUS_VALUES.includes(params.status) ? (params.status as UserStatus) : undefined,
-    dateFrom: dateBound(params.from, false),
-    dateTo: dateBound(params.to, true),
-    includeInactive: params.inactivos === "1",
-  };
 }
 
 export type AssociateSource = "POSTULACION" | "SIE_HISTORICAL";
@@ -88,31 +70,35 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
     await contextService.requirePermission("read", "associates");
 
     const { page = 1, pageSize = 8, search, membershipType, sort = "desc" } = params;
-    const skip = (page - 1) * pageSize;
     const orderByConfig = sort === "desc" ? ({ updatedAt: "desc" } as const) : ({ updatedAt: "asc" } as const);
-    const advanced = resolveAdvanced(params);
+    const advanced = await resolveAssociateAdvancedFilters(params);
 
     const v2Where = buildV2Where(search, membershipType, advanced);
     const histWhere = buildHistoricalWhere(search, membershipType, advanced);
 
-    const [v2Total, histTotal] = await Promise.all([
+    const [v2Total, v2Light, histLight] = await Promise.all([
       prisma.membershipApplication.count({ where: v2Where }),
-      prisma.sieAssociateRecord.count({ where: histWhere }),
-    ]);
-
-    const [v2Light, histLight] = await Promise.all([
       prisma.membershipApplication.findMany({ where: v2Where, select: { id: true, updatedAt: true }, orderBy: orderByConfig }),
-      prisma.sieAssociateRecord.findMany({ where: histWhere, select: { id: true, updatedAt: true }, orderBy: orderByConfig }),
+      prisma.sieAssociateRecord.findMany({
+        where: histWhere,
+        select: { id: true, personId: true, updatedAt: true },
+        orderBy: orderByConfig,
+      }),
     ]);
+    // Un solo registro institucional por persona (el mas reciente): evita
+    // tarjetas repetidas si un historico tiene mas de un codigo vinculado.
+    const uniqueHistorical = dedupeByPersonId(histLight);
+    const histTotal = uniqueHistorical.length;
 
     const merged = [
       ...v2Light.map((item) => ({ source: "POSTULACION" as const, id: item.id, updatedAt: item.updatedAt })),
-      ...histLight.map((item) => ({ source: "SIE_HISTORICAL" as const, id: item.id, updatedAt: item.updatedAt })),
+      ...uniqueHistorical.map((item) => ({ source: "SIE_HISTORICAL" as const, id: item.id, updatedAt: item.updatedAt })),
     ].sort((left, right) =>
       sort === "desc" ? right.updatedAt.getTime() - left.updatedAt.getTime() : left.updatedAt.getTime() - right.updatedAt.getTime()
     );
 
-    const pageEntries = merged.slice(skip, skip + pageSize);
+    const pagination = paginateAssociateEntries(merged, page, pageSize);
+    const pageEntries = pagination.entries;
     const v2Ids = pageEntries.filter((entry) => entry.source === "POSTULACION").map((entry) => entry.id);
     const histIds = pageEntries.filter((entry) => entry.source === "SIE_HISTORICAL").map((entry) => entry.id);
 
@@ -132,7 +118,21 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
                   employmentInfos: { orderBy: { updatedAt: "desc" }, include: { company: true, position: true } },
                   professionalExperiences: { orderBy: [{ isCurrent: "desc" }, { updatedAt: "desc" }], include: { company: true, position: true } },
                   sieAssociateRecords: { where: { linkStatus: "LINKED" }, include: { category: true } },
-                  quotas: { select: { concept: true, quotaNumber: true, year: true, periodStart: true, paidAt: true, amount: true, currency: true } },
+                  quotas: {
+                    select: {
+                      concept: true,
+                      quotaNumber: true,
+                      year: true,
+                      periodStart: true,
+                      periodEnd: true,
+                      paidAt: true,
+                      amount: true,
+                      currency: true,
+                      accountingStatus: true,
+                      isPresentInLastSuccessfulSync: true,
+                      lastSeenAt: true,
+                    },
+                  },
                   applications: {
                     where: { deletedAt: null },
                     orderBy: { updatedAt: "desc" },
@@ -160,7 +160,21 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
                   academicInfos: { include: { specialty: true, university: true, degree: true } },
                   employmentInfos: { orderBy: { updatedAt: "desc" }, include: { company: true, position: true } },
                   professionalExperiences: { orderBy: [{ isCurrent: "desc" }, { updatedAt: "desc" }], include: { company: true, position: true } },
-                  quotas: { select: { concept: true, quotaNumber: true, year: true, periodStart: true, paidAt: true, amount: true, currency: true } },
+                  quotas: {
+                    select: {
+                      concept: true,
+                      quotaNumber: true,
+                      year: true,
+                      periodStart: true,
+                      periodEnd: true,
+                      paidAt: true,
+                      amount: true,
+                      currency: true,
+                      accountingStatus: true,
+                      isPresentInLastSuccessfulSync: true,
+                      lastSeenAt: true,
+                    },
+                  },
                   user: { include: { role: true } },
                 },
               },
@@ -235,7 +249,13 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
         : new Date(left.updatedAt).getTime() - new Date(right.updatedAt).getTime()
     );
 
-    return { success: true, data: toPlain(data), total: v2Total + histTotal, page, pageSize };
+    return {
+      success: true,
+      data: toPlain(data),
+      total: v2Total + histTotal,
+      page: pagination.page,
+      pageSize: pagination.pageSize,
+    };
   } catch (error: any) {
     console.error("[Fetch Asociados Error]:", error);
     return { success: false, message: "Error al obtener la lista de asociados.", data: [], total: 0 };

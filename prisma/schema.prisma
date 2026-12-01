@@ -48,6 +48,7 @@ model User {
   accessSessionsEnded        AccessSession[]               @relation("AccessSessionExitRegisteredBy")
   accessMovementsRegistered  AccessMovement[]              @relation("AccessMovementRegisteredBy")
   accessOperatorAssignments  AccessOperatorAssignment[]
+  siePersonLinksCreated      SiePersonLink[]               @relation("SiePersonLinkLinkedBy")
 
   @@index([email])
   @@index([status])
@@ -230,6 +231,7 @@ model Person {
   employmentInfos         EmploymentInfo[]
   professionalExperiences ProfessionalExperience[]
   sieAssociateRecords     SieAssociateRecord[]
+  siePersonLink           SiePersonLink?
   associateCards          AssociateCard[]
   quotas                  AssociateQuota[]
   quotaSyncItems          QuotaSyncItem[]
@@ -1681,6 +1683,23 @@ model SieAssociateRecord {
   @@index([linkStatus])
   @@index([categoryId])
   @@map("sie_associate_records")
+}
+
+model SiePersonLink {
+  id             Int       @id @default(autoincrement())
+  personId       Int       @unique @map("person_id")
+  epeCod         String    @unique @map("epe_cod") @db.VarChar(20)
+  linkedAt       DateTime  @default(now()) @map("linked_at")
+  lastVerifiedAt DateTime? @map("last_verified_at")
+  source         String    @db.VarChar(50)
+  linkedByUserId Int?      @map("linked_by_user_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  person         Person    @relation(fields: [personId], references: [id], onDelete: Restrict)
+  linkedBy       User?     @relation("SiePersonLinkLinkedBy", fields: [linkedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([linkedByUserId])
+  @@map("sie_person_links")
 }
 
 enum AssociateCardStatus {

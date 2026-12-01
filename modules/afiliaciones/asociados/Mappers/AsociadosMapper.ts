@@ -3,8 +3,12 @@ import { shouldShowEvaluationContext, type AtomicValidation, type AtomicValidati
 import { formatCalendarDate, formatPeruDate } from "@/modules/shared/Utils/formatPeruDateTime";
 import { documentTypeLabel } from "@/modules/shared/Utils/documentType";
 import { formatFullName } from "@/modules/shared/Utils/personName";
-import { resolveAssociateCode } from "@/modules/shared/Utils/associateCode";
 import { paymentOriginLabel } from "@/modules/afiliaciones/payments/Models/PaymentOrigin";
+import {
+  resolveInstitutionalCodeView,
+  resolveInternalCode,
+  resolvePendingQuotaSummary,
+} from "../Services/associateInstitutionalSummary";
 
 const MEMBERSHIP_PALETTE: Record<string, { border: string; badge: string }> = {
   A: { border: "bg-[#B58B35]", badge: "bg-[#FFF4DE] text-[#9A6A1F]" },
@@ -84,50 +88,79 @@ export class AsociadosMapper {
     const fullName = formatFullName(user.person?.firstName, user.person?.paternalLastName, user.person?.maternalLastName);
     const initials = `${user.person?.firstName?.charAt(0) ?? ""}${user.person?.paternalLastName?.charAt(0) ?? ""}`.toUpperCase();
     const documentNumber = user.person?.documentNumber ?? "No registrado";
-    const institutionalCode = user.institutionalCode ?? null;
-    const associateCode = resolveAssociateCode(user.person) ?? (typeof user.associateCode === "string" ? user.associateCode : null);
-    const displayCode = associateCode ?? institutionalCode;
-    const displayCodeSource = associateCode ? "IIMP" : institutionalCode ? "SIE" : undefined;
+    const institutional = resolveInstitutionalCodeView(user);
+    const institutionalCode = institutional.code;
+    const internalCode = resolveInternalCode(user);
+    const pendingQuota = resolvePendingQuotaSummary(user.person?.quotas);
     const code = isHistorical ? (institutionalCode ?? documentNumber) : documentNumber;
     const documentType = user.person?.documentType;
     const primaryContact = user.person?.contacts?.find((contact: any) => contact.isPrimary) ?? user.person?.contacts?.[0];
     const academicUniversity = user.person?.academicInfos?.[0]?.university?.name;
-    const company = user.person?.professionalExperiences?.[0]?.company?.name ?? user.person?.employmentInfos?.[0]?.company?.name;
     const badgeLabel = categoryName ? `Asociado ${categoryName}` : isStudent ? "Asociado Estudiante" : "Asociado Activo";
     const palette = MEMBERSHIP_PALETTE[categoryCode ?? (isStudent ? "E" : "A")] ?? MEMBERSHIP_PALETTE.A;
     const primaryBadge = { label: badgeLabel, icon: (isStudent ? "graduation" : "person") as PrimaryBadgeIcon, colorClass: palette.badge };
-    const validations: AtomicValidation[] = isHistorical
+    const institutionalLabel = institutional.status === "CONFIRMED"
+      ? institutional.code ?? "No disponible"
+      : institutional.status === "PENDING"
+        ? "Pendiente de vinculación"
+        : "No disponible";
+    const institutionalStatus: AtomicValidationStatus =
+      institutional.status === "CONFIRMED" ? "check" : institutional.status === "PENDING" ? "pending" : "dash";
+    const institutionalColor =
+      institutional.status === "CONFIRMED"
+        ? "bg-emerald-50 text-emerald-700"
+        : institutional.status === "PENDING"
+          ? "bg-amber-50 text-amber-700"
+          : "bg-slate-100 text-slate-600";
+    const showInternalCode = Boolean(internalCode && internalCode !== institutional.code);
+    const baseValidations: AtomicValidation[] = isHistorical
       ? [
-          cardLine("UserCheck", "Código", displayCode ?? "No disponible", displayCode ? "check" : "dash", displayCode ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", displayCodeSource),
+          cardLine("UserCheck", "Código SIE", institutionalLabel, institutionalStatus, institutionalColor, institutional.status === "CONFIRMED" ? "SIE" : undefined),
           cardLine("CalendarDays", "Miembro desde", memberSinceLabel ?? "No registrado", memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", "SIE"),
-          cardLine(isStudent ? "GraduationCap" : "BriefcaseBusiness", isStudent ? "Institución" : "Empresa", "No registrada", "dash", "bg-slate-100 text-slate-600"),
+          ...(isStudent ? [cardLine("GraduationCap", "Institución", "No registrada", "dash", "bg-slate-100 text-slate-600")] : []),
           cardLine("CreditCard", "Inscripción", inscriptionLabel, inscriptionStatus, inscriptionColor, inscriptionAmount),
         ]
       : [
-          cardLine("UserCheck", "Código", displayCode ?? "No disponible", displayCode ? "check" : "dash", displayCode ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", displayCodeSource),
+          cardLine("UserCheck", "Código SIE", institutionalLabel, institutionalStatus, institutionalColor, institutional.status === "CONFIRMED" ? "SIE" : undefined),
           cardLine("CalendarDays", "Miembro desde", memberSinceLabel ?? "No registrado", memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", memberSinceSource),
-          cardLine(isStudent ? "GraduationCap" : "BriefcaseBusiness", isStudent ? "Institución" : "Empresa", isStudent ? (academicUniversity ?? "No registrada") : (company ?? "No registrada"), isStudent ? (academicUniversity ? "check" : "dash") : (company ? "check" : "dash"), isStudent ? (academicUniversity ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600") : (company ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")),
+          ...(isStudent ? [cardLine("GraduationCap", "Institución", academicUniversity ?? "No registrada", academicUniversity ? "check" : "dash", academicUniversity ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")] : []),
           cardLine("CreditCard", "Inscripción", inscriptionLabel, inscriptionStatus, inscriptionColor, inscriptionAmount),
         ];
+    const extraValidations: AtomicValidation[] = [];
+    if (showInternalCode && internalCode) {
+      extraValidations.push(cardLine("Hash", "Código interno", internalCode, "dash", "bg-slate-100 text-slate-600", "IIMP"));
+    }
+    if (pendingQuota) {
+      extraValidations.push(
+        cardLine(
+          "CreditCard",
+          "Cuotas",
+          pendingQuota.count === 0 ? "Sin pendientes" : `${pendingQuota.count} pendiente${pendingQuota.count === 1 ? "" : "s"}`,
+          pendingQuota.count === 0 ? "check" : "pending",
+          pendingQuota.count === 0 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700",
+          "SIE",
+        ),
+      );
+    }
+    const validations: AtomicValidation[] = [...baseValidations, ...extraValidations];
     const latestUpdatedAt = [user.updatedAt, application?.updatedAt]
       .filter((value): value is string | Date => Boolean(value))
       .sort((left, right) => new Date(right).getTime() - new Date(left).getTime())[0];
     const subtitle = isHistorical
       ? `${documentTypeLabel(documentType)} ${documentNumber}`
       : `${documentTypeLabel(documentType)} ${code}`;
-    return { id: user.id, trackingCode: code, topBorderColorClass: palette.border, hideContactDetails: true, identity: { title: fullName, subtitle, email: primaryContact?.email ?? user.email ?? null, phone: primaryContact?.phoneNumber ?? null, avatarUrl: user.affiliateAvatarUrl ?? user.image ?? null, fallbackInitials: initials, categoryBadge: isHistorical ? { label: "SIE · Histórico", colorClass: "bg-sky-50 text-sky-700" } : undefined }, primaryBadge, subStatus: isHistorical ? "Membresía histórica SIE" : membershipSubtitle(isStudent, user.status), atomicValidations: validations, metadata: { priority: "low", lastUpdatedRelative: latestUpdatedAt ? `Actualizado: ${formatPeruDate(latestUpdatedAt)}` : "Actualizado: No registrado", showEvaluationContext: isHistorical ? false : shouldShowEvaluationContext(application?.status), assignedTo: { name: "IIMP", initial: "I" } }, allowedActions: ["view"], rawId: user.id, generalStatus: isHistorical ? "COMPLETED" : application?.status };
+    return { id: user.id, trackingCode: code, topBorderColorClass: palette.border, hideContactDetails: true, identity: { title: fullName, subtitle, email: primaryContact?.email ?? user.email ?? null, phone: primaryContact?.phoneNumber ?? null, avatarUrl: user.affiliateAvatarUrl ?? user.image ?? null, fallbackInitials: initials, categoryBadge: isHistorical ? { label: "SIE · Histórico", colorClass: "bg-sky-50 text-sky-700" } : undefined }, primaryBadge, subStatus: isHistorical ? "Membresía histórica SIE" : accountStatusSubtitle(user.status), atomicValidations: validations, metadata: { priority: "low", lastUpdatedRelative: latestUpdatedAt ? `Actualizado: ${formatPeruDate(latestUpdatedAt)}` : "Actualizado: No registrado", showEvaluationContext: isHistorical ? false : shouldShowEvaluationContext(application?.status), assignedTo: { name: "IIMP", initial: "I" } }, allowedActions: ["view"], rawId: user.id, generalStatus: isHistorical ? "COMPLETED" : application?.status };
   }
 }
 
 function cardLine(icon: string, label: string, statusLabel: string, status: AtomicValidationStatus, statusColorClass: string, assignee?: string): AtomicValidation { return { icon, label, status, statusLabel, statusColorClass, ...(assignee ? { assignee: { name: assignee, timeRelative: "" } } : {}) }; }
 
-function membershipSubtitle(isStudent: boolean, status: string | undefined): string {
-  if (isStudent) return "Membresía estudiantil";
+function accountStatusSubtitle(status: string | undefined): string {
   switch (status) {
-    case "ACTIVE": return "Membresía activa";
-    case "INACTIVE": return "Membresía inactiva";
-    case "BLOCKED": return "Membresía suspendida";
-    case "PENDING": return "Membresía pendiente";
-    default: return "Membresía";
+    case "ACTIVE": return "Cuenta: activa";
+    case "INACTIVE": return "Cuenta: inactiva";
+    case "BLOCKED": return "Cuenta: suspendida";
+    case "PENDING": return "Cuenta: pendiente";
+    default: return "Cuenta: sin estado";
   }
 }
