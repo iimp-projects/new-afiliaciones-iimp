@@ -27,7 +27,7 @@ locals {
   )
 }
 
-# --- Red: VPC + 2 subredes públicas + 2 subredes privadas de BD; sin NAT ---
+# --- Red: VPC + 2 subredes pÃƒÂºblicas + 2 subredes privadas de BD; sin NAT ---
 
 module "network" {
   source = "../../modules/network"
@@ -70,7 +70,7 @@ module "storage" {
   tags                      = local.common_tags
 }
 
-# --- ECR PROD (repositorio separado; imágenes inmutables) ---
+# --- ECR PROD (repositorio separado; imÃƒÂ¡genes inmutables) ---
 
 module "ecr" {
   source = "../../modules/ecr"
@@ -91,7 +91,7 @@ module "observability" {
   tags               = local.common_tags
 }
 
-# --- SSM: parámetros no sensibles + ARNs de SecureString (creados fuera de Terraform) ---
+# --- SSM: parÃƒÂ¡metros no sensibles + ARNs de SecureString (creados fuera de Terraform) ---
 
 module "ssm" {
   source = "../../modules/ssm"
@@ -154,8 +154,8 @@ resource "aws_acm_certificate" "alb" {
 }
 
 # Ambos certificados (ALB us-east-2 y CloudFront us-east-1) comparten el MISMO
-# token de validación DNS para afiliaciones.iimp.org.pe. Se usa un ÚNICO
-# aws_route53_record de validación (cloudfront_validation, ya gestionado en state).
+# token de validaciÃƒÂ³n DNS para afiliaciones.iimp.org.pe. Se usa un ÃƒÅ¡NICO
+# aws_route53_record de validaciÃƒÂ³n (cloudfront_validation, ya gestionado en state).
 resource "aws_acm_certificate_validation" "alb" {
   count                   = var.create_dns ? 1 : 0
   certificate_arn         = aws_acm_certificate.alb[0].arn
@@ -189,11 +189,11 @@ resource "aws_acm_certificate_validation" "cloudfront" {
   validation_record_fqdns = [aws_route53_record.cloudfront_validation[0].fqdn]
 }
 
-# --- ACM origin (us-east-2): hostname dedicado para el origen CloudFront → ALB ---
+# --- ACM origin (us-east-2): hostname dedicado para el origen CloudFront Ã¢â€ â€™ ALB ---
 # CloudFront valida el TLS del origen contra el hostname de origen. El ALB solo
 # presentaba un certificado para afiliaciones.iimp.org.pe, por lo que usar el DNS
-# nativo del ALB (*.elb.amazonaws.com) como origen producía mismatch TLS → 502.
-# Se crea origin-<dominio> con certificado propio (secundario, vía SNI) y se
+# nativo del ALB (*.elb.amazonaws.com) como origen producÃƒÂ­a mismatch TLS Ã¢â€ â€™ 502.
+# Se crea origin-<dominio> con certificado propio (secundario, vÃƒÂ­a SNI) y se
 # apunta a ese hostname desde CloudFront, manteniendo HTTPS end-to-end.
 
 resource "aws_acm_certificate" "alb_origin" {
@@ -226,7 +226,7 @@ resource "aws_lb_listener_certificate" "alb_origin" {
   certificate_arn = aws_acm_certificate.alb_origin[0].arn
 }
 
-# Registro DNS del hostname de origen → ALB.
+# Registro DNS del hostname de origen Ã¢â€ â€™ ALB.
 resource "aws_route53_record" "alb_origin" {
   count   = var.create_dns ? 1 : 0
   zone_id = var.hosted_zone_id
@@ -240,7 +240,7 @@ resource "aws_route53_record" "alb_origin" {
   }
 }
 
-# --- ALB + ACM + protección de origen (CloudFront) ---
+# --- ALB + ACM + protecciÃƒÂ³n de origen (CloudFront) ---
 
 module "alb" {
   source = "../../modules/alb"
@@ -319,6 +319,7 @@ module "autoscaling" {
     bucket              = module.storage.bucket_name
     ecr_repository_url  = module.ecr.repository_url
     image_tag           = var.app_image_tag
+    wallet_image        = var.wallet_image
     app_port            = 3000
     registry            = split("/", module.ecr.repository_url)[0]
   })
@@ -326,7 +327,7 @@ module "autoscaling" {
   tags = local.common_tags
 }
 
-# --- Registro DNS → CloudFront ---
+# --- Registro DNS Ã¢â€ â€™ CloudFront ---
 
 resource "aws_route53_record" "app" {
   count   = var.create_dns ? 1 : 0
@@ -341,7 +342,7 @@ resource "aws_route53_record" "app" {
   }
 }
 
-# --- Alarmas CloudWatch mínimas ---
+# --- Alarmas CloudWatch mÃƒÂ­nimas ---
 
 locals {
   alb_arn_suffix = element(split(":loadbalancer/", module.alb.alb_arn), 1)

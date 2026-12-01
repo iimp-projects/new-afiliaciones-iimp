@@ -1,0 +1,1 @@
+wallet_image = "564914947461.dkr.ecr.us-east-2.amazonaws.com/afiliaciones-prod-app:wallet-3a7dfbaa20db2b3c2847c365f01438bb8f0d66f6-security4@sha256:9b33fc6e5ac01ff4eaf6caf4ff95f79d5f0c064847531fdabb448056c3f37c2d"

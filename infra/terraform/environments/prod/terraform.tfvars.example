@@ -48,6 +48,9 @@ waf_rate_limit        = 1000
 # Parámetros no sensibles adicionales
 non_secret_parameters = {}
 
+# Imagen wallet-sync autorizada. Usar tag@sha256; null deja el worker sin instalar.
+# wallet_image = "564914947461.dkr.ecr.us-east-2.amazonaws.com/afiliaciones-prod-app:wallet-3a7dfbaa20db2b3c2847c365f01438bb8f0d66f6@sha256:67c5686d4286d7a9f2bb50d3c1c1b49a0ae7369e20703074d0e058fd1a7e642a"
+
 # Wallet PROD: completar y descomentar solo cuando se autorice el despliegue.
 # Los secretos NO van aqui; se cargan en SSM SecureString.
 # non_secret_parameters = {
