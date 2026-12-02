@@ -407,14 +407,27 @@ jobs:
               --output json 2>/dev/null || echo '{}')"
             status="$(printf '%s' "$scan_json" | jq -r '.status // "not-scanned"')"
             counts="$(printf '%s' "$scan_json" | jq -c '.counts // empty')"
-            critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // empty')"
-            high="$(printf '%s' "$scan_json" | jq -r '.counts.HIGH // empty')"
-            echo "scan=$status critical=$critical high=$high attempt=$attempt/90 tag_digest=$actual_digest"
+            counts_valid="$(printf '%s' "$scan_json" | jq -r 'if (.counts | type) == "object" then "true" else "false" end' 2>/dev/null || echo "false")"
+            critical="$(printf '%s' "$scan_json" | jq -r 'if (.counts | type) == "object" then (.counts.CRITICAL // 0) else "" end')"
+            high="$(printf '%s' "$scan_json" | jq -r 'if (.counts | type) == "object" then (.counts.HIGH // 0) else "" end')"
+            echo "scan=$status critical=$critical high=$high counts=$counts attempt=$attempt/90 tag_digest=$actual_digest"
             if [ "$status" = "COMPLETE" ] || [ "$status" = "ACTIVE" ]; then
-              if [ -z "$counts" ] || [ "$critical" = "" ]; then
+              if [ "$counts_valid" != "true" ] || [ -z "$counts" ]; then
                 echo "::error::El escaneo ECR no devolvió conteos verificables."
                 exit 1
               fi
+              case "$critical" in
+                ''|*[!0-9]*)
+                  echo "::error::El escaneo ECR devolvió un conteo CRITICAL inválido."
+                  exit 1
+                  ;;
+              esac
+              case "$high" in
+                ''|*[!0-9]*)
+                  echo "::error::El escaneo ECR devolvió un conteo HIGH inválido."
+                  exit 1
+                  ;;
+              esac
               test "$critical" = "0" || {
                 echo "::error::La imagen tiene $critical hallazgos CRITICAL."
                 exit 1
