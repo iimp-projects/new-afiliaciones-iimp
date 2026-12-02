@@ -94,6 +94,31 @@ jobs:
       - name: Setup Buildx para inspect de manifiesto
         uses: docker/setup-buildx-action@v3
 
+      - name: Leer labels con credenciales de publish
+        id: image-labels
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+        run: |
+          image_uri="${ECR_REGISTRY}/${ECR_REPOSITORY}:prod-${RELEASE_SHA}"
+          revision=""
+          tests=""
+          security=""
+          if aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY" >/dev/null 2>&1 && docker pull "$image_uri" >/dev/null 2>/tmp/label-pull.err; then
+            labels_json="$(docker inspect --format '{{json .Config.Labels}}' "$image_uri" 2>/dev/null || echo '{}')"
+            revision="$(printf '%s' "$labels_json" | jq -r '.["org.opencontainers.image.revision"] // empty' 2>/dev/null || true)"
+            tests="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.tests"] // empty' 2>/dev/null || true)"
+            security="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.security"] // empty' 2>/dev/null || true)"
+          else
+            echo "::warning::No se pudo leer labels de la imagen existente; se intentará resolver por el resto de evidencias."
+            cat /tmp/label-pull.err 2>/dev/null || true
+          fi
+          {
+            echo "revision=$revision"
+            echo "tests=$tests"
+            echo "security=$security"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Configurar AWS para lectura de infraestructura
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -151,23 +176,9 @@ jobs:
             if [ "$(jq -r '.pushedAt // empty' /tmp/image.json)" != "" ]; then
               echo "Publicada: $(jq -r '.pushedAt' /tmp/image.json)"
             fi
-            labels_json="$(docker buildx imagetools inspect "$image_uri" --format '{{json .Image}}' 2>/tmp/imagetools.err || true)"
-            label_revision="$(printf '%s' "$labels_json" | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' 2>/dev/null || true)"
-            label_tests="$(printf '%s' "$labels_json" | jq -r '.config.Labels["com.iimp.validation.tests"] // empty' 2>/dev/null || true)"
-            label_security="$(printf '%s' "$labels_json" | jq -r '.config.Labels["com.iimp.validation.security"] // empty' 2>/dev/null || true)"
-            if [ -z "$label_revision" ]; then
-              # Fallback acotado: buildx puede no devolver el config en algunos
-              # runners; se verifica el mismo tag/digest con Docker local.
-              if aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY" >/dev/null 2>&1 && docker pull "$image_uri" >/dev/null 2>/tmp/pull.err; then
-                labels_json="$(docker inspect --format '{{json .Config.Labels}}' "$image_uri" 2>/dev/null || true)"
-                label_revision="$(printf '%s' "$labels_json" | jq -r '.["org.opencontainers.image.revision"] // empty' 2>/dev/null || true)"
-                label_tests="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.tests"] // empty' 2>/dev/null || true)"
-                label_security="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.security"] // empty' 2>/dev/null || true)"
-              else
-                echo "::warning::No se pudo inspeccionar labels con Docker local."
-                cat /tmp/pull.err 2>/dev/null || true
-              fi
-            fi
+            label_revision="${{ steps.image-labels.outputs.revision }}"
+            label_tests="${{ steps.image-labels.outputs.tests }}"
+            label_security="${{ steps.image-labels.outputs.security }}"
             if [ -n "$label_revision" ]; then
               if [ "$label_revision" != "$RELEASE_SHA" ]; then
                 echo "::error::La imagen $image_tag tiene label de revisión distinto: $label_revision"
