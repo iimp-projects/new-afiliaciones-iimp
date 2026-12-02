@@ -324,4 +324,33 @@ describe("IncorporationPaymentRequestEmailService", () => {
     await expect(service.sendIfEligible(42)).resolves.toEqual({ sent: false, reason: "INVALID_EMAIL" });
     expect(mailService.sendMail).not.toHaveBeenCalled();
   });
+
+  it("expone un resumen de solo lectura con el saldo pendiente actualizado", async () => {
+    const { service, repository, mailService } = setup();
+    repository.findCandidate.mockResolvedValue({
+      ...baseCandidate,
+      payments: [{ status: PaymentStatus.PAID, registrationAmount: 150, membershipFeeAmount: null }],
+    });
+
+    await expect(service.preview(42)).resolves.toEqual({
+      ok: true,
+      preview: {
+        fullName: "Ana Pérez Gómez",
+        email: "postulante@example.com",
+        membershipTypeLabel: "Asociado Activo",
+        concepts: [{ label: "Primera cuota anual de membresía", amount: 150 }],
+        pendingAmount: 150,
+        currency: "PEN",
+      },
+    });
+    expect(mailService.sendMail).not.toHaveBeenCalled();
+  });
+
+  it("no presenta resumen cuando el expediente no está apto para pago", async () => {
+    const { service, repository, mailService } = setup();
+    repository.findCandidate.mockResolvedValue({ ...baseCandidate, status: ApplicationStatus.COMPLETED });
+
+    await expect(service.preview(42)).resolves.toEqual({ ok: false, reason: "NOT_READY_FOR_PAYMENT" });
+    expect(mailService.sendMail).not.toHaveBeenCalled();
+  });
 });

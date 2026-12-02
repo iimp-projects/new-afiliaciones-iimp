@@ -116,6 +116,7 @@ export interface SmartCaseCardProps {
   onCreateQuota?: () => void;
   onNotifyCommittee?: () => void;
   onSendPaymentMethods?: () => void;
+  onSendNiubizPayment?: () => void;
   canManageNotifications?: boolean;
   isComiteReady?: boolean;
 }
