@@ -1,4 +1,4 @@
-﻿# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1
 
 # =============================================================================
 # Afiliaciones IIMP - reproducible production artifact
@@ -64,6 +64,9 @@ RUN apk add --no-cache openssl ca-certificates
 RUN npm install --global prisma@${PRISMA_VERSION} \
     && npm cache clean --force
 
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
 COPY prisma ./prisma
 
 RUN addgroup -S -g 1001 nodejs \
@@ -90,7 +93,7 @@ COPY --from=builder /app/lib ./lib
 COPY --from=builder /app/modules ./modules
 COPY --from=builder /app/scripts ./scripts
 
-CMD ["npx", "tsx", "scripts/synchronize-alerts.ts"]
+CMD ["./node_modules/.bin/tsx", "scripts/synchronize-alerts.ts"]
 
 # -----------------------------------------------------------------------------
 # Stage: wallet-sync - one-shot processing of the persistent Wallet outbox.
@@ -109,7 +112,7 @@ COPY --from=builder /app/lib ./lib
 COPY --from=builder /app/modules ./modules
 COPY --from=builder /app/scripts ./scripts
 
-CMD ["npx", "tsx", "scripts/process-card-wallet-jobs.ts"]
+CMD ["./node_modules/.bin/tsx", "scripts/process-card-wallet-jobs.ts"]
 
 # -----------------------------------------------------------------------------
 # Stage: runner - minimal non-root runtime with stable Alpine Chromium.
@@ -133,6 +136,10 @@ RUN apk add --no-cache \
       ttf-liberation \
     && apk upgrade --no-cache
 
+# npm/npx are build-time only; removing them eliminates npm CLI advisories from runtime.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
 RUN addgroup -S -g 1001 nodejs \
     && adduser -S -u 1001 -G nodejs -h /home/nextjs nextjs
 
@@ -150,3 +157,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 ENTRYPOINT ["/sbin/tini", "--"]
 
 CMD ["node", "server.js"]
+
