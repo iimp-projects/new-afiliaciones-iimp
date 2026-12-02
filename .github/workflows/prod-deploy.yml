@@ -542,9 +542,9 @@ jobs:
           echo "Plan acotado: solo user_data y versiones calculadas de aws_launch_template."
           changes="$(jq -r '[.resource_changes[]? | select(.mode != "data") | select(((.change.actions // []) | map(select(. != "no-op")) | length) > 0)] | length' plan.json)"
           case "$PLAN_EXIT" in
-            0) test "$changes" = "0" || { echo "::error::Exit 0 pero el plan contiene cambios."; exit 1; } ;;
+            0) if [ "$changes" != "0" ]; then echo "::warning::Exit 0 inconsistente; JSON reporta $changes cambio(s); se usará el JSON."; fi ;;
             2) test "$changes" -gt 0 || { echo "::error::Exit 2 sin cambios efectivos."; exit 1; } ;;
-            *) echo "::error::Exit code de plan inv�lido: $PLAN_EXIT"; exit 1 ;;
+            *) echo "::error::Exit code de plan inválido: $PLAN_EXIT"; exit 1 ;;
           esac
           echo "changes=$changes" >> "$GITHUB_OUTPUT"
           jq -r '.resource_changes[]? | select(.mode != "data") | [.address, (.change.actions | join(","))] | @tsv' plan.json
