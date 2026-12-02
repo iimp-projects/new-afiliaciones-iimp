@@ -223,15 +223,16 @@ jobs:
               --output json 2>/dev/null || echo '{}')"
             scan_status="$(printf '%s' "$scan_json" | jq -r '.status // "not-scanned"')"
             scan_counts="$(printf '%s' "$scan_json" | jq -c '.counts // empty')"
-            critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // empty')"
-            if [ "$scan_status" != "COMPLETE" ] && [ "$scan_status" != "ACTIVE" ]; then
+            counts_valid="$(printf '%s' "$scan_json" | jq -r 'if (.counts | type) == "object" then "true" else "false" end' 2>/dev/null || echo "false")"
+            critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // 0')"
+            if [ "$scan_status" != "COMPLETE" ]; then
               if [ "$image_evidence" = "current-deployed" ]; then
                 echo "::warning::Escaneo no disponible para la imagen legacy actual; se permite solo no-op."
               else
-                echo "::error::El escaneo ECR no tiene estado COMPLETE/ACTIVE verificable ($scan_status); no se considera aprobado."
+                echo "::error::El escaneo ECR no tiene estado COMPLETE verificable ($scan_status); no se considera aprobado."
                 exit 1
               fi
-            elif [ -z "$scan_counts" ] || [ "$critical" = "" ]; then
+            elif [ "$counts_valid" != "true" ] || [ -z "$scan_counts" ]; then
               echo "::error::El escaneo ECR no devolvió conteos de severidad verificables."
               exit 1
             elif [ "$critical" != "0" ]; then
