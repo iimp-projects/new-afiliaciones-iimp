@@ -43,21 +43,36 @@ export interface IncorporationPaymentRequestAssets {
   qr?: Buffer;
 }
 
+export type IncorporationPaymentRequestReason =
+  | "NOT_FOUND"
+  | "DELETED"
+  | "NOT_READY_FOR_PAYMENT"
+  | "STUDENT_EXEMPT"
+  | "INVALID_EMAIL"
+  | "ALREADY_PAID"
+  | "NOTHING_TO_CHARGE"
+  | "AMOUNTS_UNAVAILABLE"
+  | "ASSETS_UNAVAILABLE"
+  | "DUPLICATE"
+  | "SEND_FAILED";
+
 export interface IncorporationPaymentRequestSendResult {
   sent: boolean;
-  reason?:
-    | "NOT_FOUND"
-    | "DELETED"
-    | "NOT_READY_FOR_PAYMENT"
-    | "STUDENT_EXEMPT"
-    | "INVALID_EMAIL"
-    | "ALREADY_PAID"
-    | "NOTHING_TO_CHARGE"
-    | "AMOUNTS_UNAVAILABLE"
-    | "ASSETS_UNAVAILABLE"
-    | "DUPLICATE"
-    | "SEND_FAILED";
+  reason?: IncorporationPaymentRequestReason;
 }
+
+export interface IncorporationPaymentRequestPreview {
+  fullName: string;
+  email: string;
+  membershipTypeLabel: string;
+  concepts: IncorporationPaymentRequestConcept[];
+  pendingAmount: number;
+  currency: string;
+}
+
+export type IncorporationPaymentRequestPreviewResult =
+  | { ok: true; preview: IncorporationPaymentRequestPreview }
+  | { ok: false; reason: IncorporationPaymentRequestReason };
 
 type MailSender = Pick<MailService, "sendMail">;
 type AmountResolver = Pick<PaymentAmountResolver, "resolve">;
@@ -130,6 +145,20 @@ function idempotencyKeyFor(applicationId: number, mode: IncorporationPaymentRequ
   return mode === "MANUAL_PAYMENT_METHODS"
     ? `manual-payment-methods:v1:${applicationId}`
     : `incorporation-payment-request:v1:${applicationId}`;
+}
+
+function pendingConcepts(
+  paid: { registration: boolean; membership: boolean },
+  amounts: { registrationAmount: number; membershipFeeAmount: number },
+): IncorporationPaymentRequestConcept[] {
+  const concepts: IncorporationPaymentRequestConcept[] = [];
+  if (!paid.registration && amounts.registrationAmount > 0) {
+    concepts.push({ label: "Derecho de inscripción", amount: amounts.registrationAmount });
+  }
+  if (!paid.membership && amounts.membershipFeeAmount > 0) {
+    concepts.push({ label: "Primera cuota anual de membresía", amount: amounts.membershipFeeAmount });
+  }
+  return concepts;
 }
 
 export class IncorporationPaymentRequestEmailService {
@@ -208,13 +237,7 @@ export class IncorporationPaymentRequestEmailService {
       return { sent: false, reason: "AMOUNTS_UNAVAILABLE" };
     }
 
-    const concepts: IncorporationPaymentRequestConcept[] = [];
-    if (!paid.registration && amounts.registrationAmount > 0) {
-      concepts.push({ label: "Derecho de inscripción", amount: amounts.registrationAmount });
-    }
-    if (!paid.membership && amounts.membershipFeeAmount > 0) {
-      concepts.push({ label: "Primera cuota anual de membresía", amount: amounts.membershipFeeAmount });
-    }
+    const concepts = pendingConcepts(paid, amounts);
     if (concepts.length === 0) return { sent: false, reason: "NOTHING_TO_CHARGE" };
 
     let paymentMethods: string[] = [];
@@ -353,6 +376,53 @@ export class IncorporationPaymentRequestEmailService {
       });
       return { sent: false, reason: "SEND_FAILED" };
     }
+  }
+
+  /**
+   * Resumen de solo lectura para el modal administrativo: reutiliza la misma
+   * elegibilidad y conceptos pendientes que el envío del correo, sin enviar ni
+   * modificar el expediente.
+   */
+  async preview(applicationId: number): Promise<IncorporationPaymentRequestPreviewResult> {
+    const candidate = await this.repository.findCandidate(applicationId);
+    if (!candidate) return { ok: false, reason: "NOT_FOUND" };
+    if (candidate.deletedAt) return { ok: false, reason: "DELETED" };
+    if (candidate.status !== ApplicationStatus.READY_FOR_PAYMENT) {
+      return { ok: false, reason: "NOT_READY_FOR_PAYMENT" };
+    }
+    if (candidate.affiliateType === AffiliateType.STUDENT) return { ok: false, reason: "STUDENT_EXEMPT" };
+
+    const recipient = candidate.email?.trim();
+    if (!recipient || !EMAIL_PATTERN.test(recipient)) return { ok: false, reason: "INVALID_EMAIL" };
+
+    const paid = paidConcepts(candidate.payments);
+    if (paid.registration && paid.membership) return { ok: false, reason: "ALREADY_PAID" };
+
+    let amounts: Awaited<ReturnType<AmountResolver["resolve"]>>;
+    try {
+      amounts = await this.amountResolver.resolve();
+    } catch (error) {
+      console.error("[INCORPORATION_PAYMENT_EMAIL] No se pudieron resolver los importes.", {
+        applicationId,
+        error: error instanceof Error ? error.message : "error desconocido",
+      });
+      return { ok: false, reason: "AMOUNTS_UNAVAILABLE" };
+    }
+
+    const concepts = pendingConcepts(paid, amounts);
+    if (concepts.length === 0) return { ok: false, reason: "NOTHING_TO_CHARGE" };
+
+    return {
+      ok: true,
+      preview: {
+        fullName: fullNameOf(candidate),
+        email: recipient,
+        membershipTypeLabel: membershipTypeLabelOf(candidate),
+        concepts,
+        pendingAmount: concepts.reduce((total, concept) => total + concept.amount, 0),
+        currency: amounts.currency,
+      },
+    };
   }
 }
 
