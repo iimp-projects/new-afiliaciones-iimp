@@ -51,6 +51,21 @@ Antes de modificar código Next.js, leer la guía aplicable de la versión insta
 - No instalar dependencias, hacer commits, push ni cambiar configuración Git salvo pedido explícito.
 - Documentar discrepancias relevantes entre código y documentación en vez de resolverlas silenciosamente.
 
+## Reglas operativas permanentes
+
+Aplicar las reglas globales de OpenCode y, en este repositorio, las siguientes precisiones:
+
+- **Mínima intervención:** resolver solo lo solicitado; no convertir un ajuste pequeño en auditoría, rediseño o nueva fase.
+- **Contexto:** leer solo archivos relevantes, usar búsquedas focalizadas y reutilizar evidencias de la sesión; no repetir diagnósticos.
+- **Tiempo:** agrupar lecturas independientes, evitar esperas arbitrarias y no consultar procesos externos indefinidamente; comunicar bloqueos concretos.
+- **Git:** preferir ramas/PR existentes, consolidar cambios relacionados y no crear una rama o worktree por cada defecto. Preservar `master`, `qa` y trabajo pendiente.
+- **CI/CD y Docker:** no modificar workflows sin un defecto demostrado; no reconstruir imágenes válidas; reutilizar SHA/digest; validar preflight antes de desplegar y no saltarse controles.
+- **AWS:** diagnóstico preferentemente de solo lectura; no modificar IAM, Terraform, RDS, SSM o infraestructura sin autorización; verificar cuenta, región y ambiente; no imprimir secretos.
+- **Pruebas:** priorizar pruebas focalizadas o una prueba manual autorizada. No investigar autenticación interna, generar sesiones artificiales, suplantar usuarios ni modificar cuentas reales. No emitir pagos, correos, carnets o pases sin autorización específica.
+- **Bloqueos:** identificar causa, proponer el mínimo cambio, resolver si está autorizado y solicitar únicamente la decisión faltante. No iniciar automáticamente nuevas cadenas de ramas, PR, auditorías o pipelines.
+- **Entrega:** reportar resultado, cambios, validaciones, bloqueantes y siguiente acción; evitar repetir contexto histórico.
+- **Finalización:** detener la ejecución al cumplir el objetivo; no buscar mejoras ni crear tareas no solicitadas.
+
 ## Pagos
 
 El dominio futuro es `modules/afiliaciones/payments`. No implementar Niubiz, payloads, endpoints, firmas ni credenciales sin documentación oficial y requerimientos aprobados. El diseño nuevo debe seguir UI → PaymentApi → Route Handler/Server Action → PaymentService → PaymentRepository → Prisma, aislando proveedores detrás de un contrato. Consultar `docs/PAYMENTS.md` antes de tocar este dominio.
