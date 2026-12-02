@@ -114,7 +114,17 @@ jobs:
             --output text 2>/tmp/labels.err)"
           manifest_code=$?
           set -e
-          if [ "$manifest_code" -eq 0 ] && [ -n "$manifest" ]; then
+          if [ "$manifest_code" -ne 0 ]; then
+            if grep -qi 'ImageNotFound' /tmp/labels.err 2>/dev/null; then
+              echo "Imagen inexistente confirmada por ECR; se validará la existencia en el paso de resolución."
+            else
+              echo "::error::Error de AWS al leer el manifiesto ECR."
+              cat /tmp/labels.err 2>/dev/null || true
+              exit 1
+            fi
+          elif [ "$manifest" = "None" ] || [ -z "$manifest" ]; then
+            echo "Manifiesto no disponible (None); se validará la existencia en el paso de resolución."
+          else
             config_digest="$(printf '%s' "$manifest" | jq -r '.config.digest // empty')"
             if [ -n "$config_digest" ]; then
               token="$(aws ecr get-login-password --region "$AWS_REGION")"
@@ -125,9 +135,6 @@ jobs:
               tests="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.tests"] // empty')"
               security="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.security"] // empty')"
             fi
-          else
-            echo "::warning::No se pudo leer el manifiesto ECR para labels; se resolverá por el resto de evidencias."
-            cat /tmp/labels.err 2>/dev/null || true
           fi
           {
             echo "revision=$revision"
