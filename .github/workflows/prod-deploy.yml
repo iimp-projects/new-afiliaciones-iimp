@@ -100,18 +100,34 @@ jobs:
           RELEASE_SHA: ${{ inputs.release_sha }}
           ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
         run: |
-          image_uri="${ECR_REGISTRY}/${ECR_REPOSITORY}:prod-${RELEASE_SHA}"
+          tag="prod-${RELEASE_SHA}"
           revision=""
           tests=""
           security=""
-          if aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY" >/dev/null 2>&1 && docker pull "$image_uri" >/dev/null 2>/tmp/label-pull.err; then
-            labels_json="$(docker inspect --format '{{json .Config.Labels}}' "$image_uri" 2>/dev/null || echo '{}')"
-            revision="$(printf '%s' "$labels_json" | jq -r '.["org.opencontainers.image.revision"] // empty' 2>/dev/null || true)"
-            tests="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.tests"] // empty' 2>/dev/null || true)"
-            security="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.security"] // empty' 2>/dev/null || true)"
+          set +e
+          manifest="$(aws ecr batch-get-image \
+            --region "$AWS_REGION" \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=$tag" \
+            --accepted-media-types application/vnd.oci.image.manifest.v1+json application/vnd.docker.distribution.manifest.v2+json \
+            --query 'images[0].imageManifest' \
+            --output text 2>/tmp/labels.err)"
+          manifest_code=$?
+          set -e
+          if [ "$manifest_code" -eq 0 ] && [ -n "$manifest" ]; then
+            config_digest="$(printf '%s' "$manifest" | jq -r '.config.digest // empty')"
+            if [ -n "$config_digest" ]; then
+              token="$(aws ecr get-login-password --region "$AWS_REGION")"
+              auth="$(printf 'AWS:%s' "$token" | base64 -w0)"
+              config_json="$(curl -fsSL -H "Authorization: Basic $auth" "https://${ECR_REGISTRY}/v2/${ECR_REPOSITORY}/blobs/${config_digest}")"
+              labels_json="$(printf '%s' "$config_json" | jq -c '.config.Labels // {}')"
+              revision="$(printf '%s' "$labels_json" | jq -r '.["org.opencontainers.image.revision"] // empty')"
+              tests="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.tests"] // empty')"
+              security="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.security"] // empty')"
+            fi
           else
-            echo "::warning::No se pudo leer labels de la imagen existente; se intentará resolver por el resto de evidencias."
-            cat /tmp/label-pull.err 2>/dev/null || true
+            echo "::warning::No se pudo leer el manifiesto ECR para labels; se resolverá por el resto de evidencias."
+            cat /tmp/labels.err 2>/dev/null || true
           fi
           {
             echo "revision=$revision"
