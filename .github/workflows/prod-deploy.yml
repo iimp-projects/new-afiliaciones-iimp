@@ -158,11 +158,14 @@ jobs:
             if [ -z "$label_revision" ]; then
               # Fallback acotado: buildx puede no devolver el config en algunos
               # runners; se verifica el mismo tag/digest con Docker local.
-              if docker pull "$image_uri" >/dev/null 2>&1; then
+              if aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY" >/dev/null 2>&1 && docker pull "$image_uri" >/dev/null 2>/tmp/pull.err; then
                 labels_json="$(docker inspect --format '{{json .Config.Labels}}' "$image_uri" 2>/dev/null || true)"
                 label_revision="$(printf '%s' "$labels_json" | jq -r '.["org.opencontainers.image.revision"] // empty' 2>/dev/null || true)"
                 label_tests="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.tests"] // empty' 2>/dev/null || true)"
                 label_security="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.security"] // empty' 2>/dev/null || true)"
+              else
+                echo "::warning::No se pudo inspeccionar labels con Docker local."
+                cat /tmp/pull.err 2>/dev/null || true
               fi
             fi
             if [ -n "$label_revision" ]; then
