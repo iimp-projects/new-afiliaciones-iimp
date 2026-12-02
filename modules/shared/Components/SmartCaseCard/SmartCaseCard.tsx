@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { 
     MoreVertical, CheckCircle2, Clock, XCircle, 
-    MinusCircle, AlertCircle, AlertTriangle, Eye, Users, Send, Mail, CreditCard, Coins, Phone, User, GraduationCap, KeyRound, Pencil, Hash, IdCard
+    MinusCircle, AlertCircle, AlertTriangle, Eye, Users, Send, Mail, CreditCard, Coins, Phone, User, GraduationCap, KeyRound, Pencil, Hash, IdCard, Wallet
 } from "lucide-react";
 import { canManagePortalAccess, type SmartCaseCardProps } from "./types";
 import { FallbackAvatar } from "./FallbackAvatar";
@@ -44,6 +44,7 @@ export function SmartCaseCard({
   onCreateQuota,
   onNotifyCommittee, 
   onSendPaymentMethods,
+  onSendNiubizPayment,
   canManageNotifications = false,
 }: SmartCaseCardProps) {
   const { identity, primaryBadge, atomicValidations, metadata, topBorderColorClass, subStatus, operationalAlerts, hideContactDetails } = data;
@@ -242,6 +243,23 @@ export function SmartCaseCard({
                       )}
                     </div>
                   </button>
+
+                  {/* 5. Enviar método de pago Niubiz */}
+                  {onSendNiubizPayment && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsMenuOpen(false);
+                        onSendNiubizPayment();
+                      }}
+                      className="w-full flex items-start gap-2.5 px-4 py-2.5 text-sm font-bold outline-none transition-colors text-slate-600 hover:bg-sky-50 hover:text-sky-700"
+                    >
+                      <Wallet size={15} className="mt-0.5 shrink-0" strokeWidth={2.5} />
+                      <div className="flex flex-col items-start text-left">
+                        <span>Enviar método de pago Niubiz</span>
+                      </div>
+                    </button>
+                  )}
 
                 </>
               )}

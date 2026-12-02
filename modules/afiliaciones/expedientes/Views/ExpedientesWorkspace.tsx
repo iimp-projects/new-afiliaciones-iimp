@@ -23,6 +23,7 @@ import { DownloadAllDocumentsModal } from "../Components/DownloadAllDocumentsMod
 import { UpdateStatusModal } from "../Components/Modals/UpdateStatusModal"; 
 import { ReplaceAvalModal } from "../Components/Modals/ReplaceAvalModal";
 import { ManualPaymentModal } from "../Components/Modals/ManualPaymentModal";
+import { SendNiubizPaymentModal } from "../Components/Modals/SendNiubizPaymentModal";
 import { AdminAssociateDataDialog } from "@/modules/afiliaciones/asociados/Components/AdminAssociateDataDialog";
 import { NavigationHeaderIcon } from "@/modules/layout/Components/NavigationHeaderIcon";
 
@@ -55,6 +56,7 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
 
   const [paymentMethodsTarget, setPaymentMethodsTarget] = useState<number | null>(null);
   const [isSendingPaymentMethods, setIsSendingPaymentMethods] = useState(false);
+  const [niubizPaymentTarget, setNiubizPaymentTarget] = useState<number | null>(null);
   const [manualPaymentApplicationId, setManualPaymentApplicationId] = useState<number | null>(null);
   const [editDialog, setEditDialog] = useState<{ applicationId: number; payload: any } | null>(null);
 
@@ -568,6 +570,11 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
                       ? () => setPaymentMethodsTarget(exp.rawId as number)
                       : undefined
                   }
+                  onSendNiubizPayment={
+                    canManageNotifications && exp.generalStatus === "READY_FOR_PAYMENT" && !isCardStudent
+                      ? () => setNiubizPaymentTarget(exp.rawId as number)
+                      : undefined
+                  }
                   onManualPayment={
                     canManageNotifications && exp.generalStatus === "READY_FOR_PAYMENT" && !isCardStudent
                       ? () => setManualPaymentApplicationId(Number(exp.rawId))
@@ -714,6 +721,16 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
           if (actualizado && drawerData && String(drawerData.caseId) === String(applicationId)) {
             await handleOpenDrawer(actualizado, "resumen");
           }
+        }}
+      />
+
+      <SendNiubizPaymentModal
+        open={niubizPaymentTarget !== null}
+        applicationId={niubizPaymentTarget}
+        onClose={() => setNiubizPaymentTarget(null)}
+        onSent={() => {
+          setNiubizPaymentTarget(null);
+          showToast("Se envió el correo de pago en línea Niubiz al postulante.", "success");
         }}
       />
 
