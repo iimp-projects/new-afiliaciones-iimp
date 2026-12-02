@@ -444,10 +444,10 @@ jobs:
       CURRENT_IMAGE_TAG: ${{ needs.prepare.outputs.current_image_tag }}
       IMAGE_EVIDENCE: ${{ needs.prepare.outputs.image_evidence }}
     steps:
-      - name: Checkout release SHA
+      - name: Checkout master para Terraform autorizado
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release_sha }}
+          ref: master
           fetch-depth: 1
           persist-credentials: false
 
@@ -505,15 +505,18 @@ jobs:
           terraform plan -input=false -refresh=false -out=prod.tfplan -detailed-exitcode
           code=$?
           set -e
+          echo "$code" > /tmp/plan-exitcode
           echo "exitcode=$code" >> "$GITHUB_OUTPUT"
-          if [ "$code" = "1" ]; then
-            echo "::error::Terraform plan falló."
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+            echo "::error::Terraform plan fall� (exit=$code)."
             exit 1
           fi
 
       - name: Verify plan scope mediante JSON
+        id: plancheck
         working-directory: infra/terraform/environments/prod
         run: |
+          PLAN_EXIT="$(cat /tmp/plan-exitcode)"
           set -euo pipefail
           terraform show -json prod.tfplan > plan.json
           jq -e '
@@ -537,18 +540,25 @@ jobs:
             ([.output_changes[]? | select((([.change.actions[]? | select(. == "update" or . == "create" or . == "delete")] | length) > 0))] | length == 0)
           ' plan.json
           echo "Plan acotado: solo user_data y versiones calculadas de aws_launch_template."
+          changes="$(jq -r '[.resource_changes[]? | select(.mode != "data") | select(((.change.actions // []) | map(select(. != "no-op")) | length) > 0)] | length' plan.json)"
+          case "$PLAN_EXIT" in
+            0) test "$changes" = "0" || { echo "::error::Exit 0 pero el plan contiene cambios."; exit 1; } ;;
+            2) test "$changes" -gt 0 || { echo "::error::Exit 2 sin cambios efectivos."; exit 1; } ;;
+            *) echo "::error::Exit code de plan inv�lido: $PLAN_EXIT"; exit 1 ;;
+          esac
+          echo "changes=$changes" >> "$GITHUB_OUTPUT"
           jq -r '.resource_changes[]? | select(.mode != "data") | [.address, (.change.actions | join(","))] | @tsv' plan.json
 
       - name: Block legacy artifact if plan has changes
         if: ${{ env.IMAGE_EVIDENCE == 'current-deployed' }}
         run: |
-          test "${{ steps.plan.outputs.exitcode }}" = "0" || {
+          test "${{ steps.plancheck.outputs.changes }}" = "0" || {
             echo "::error::La imagen legacy solo puede usarse en un no-op; el plan contiene cambios."
             exit 1
           }
 
       - name: Verify no-op image
-        if: ${{ steps.plan.outputs.exitcode == '0' }}
+        if: ${{ steps.plancheck.outputs.changes == '0' }}
         run: |
           test "$CURRENT_IMAGE_TAG" = "$IMAGE_TAG" || {
             echo "::error::Plan sin cambios, pero la imagen actual ($CURRENT_IMAGE_TAG) no coincide con $IMAGE_TAG"
@@ -557,12 +567,12 @@ jobs:
           echo "No-op verificado: $IMAGE_TAG ya está desplegada."
 
       - name: Terraform apply
-        if: ${{ steps.plan.outputs.exitcode == '2' }}
+        if: ${{ steps.plancheck.outputs.changes != '0' }}
         working-directory: infra/terraform/environments/prod
         run: terraform apply -input=false prod.tfplan
 
       - name: Temporarily increase ASG max to 2 (blue/green)
-        if: ${{ steps.plan.outputs.exitcode == '2' }}
+        if: ${{ steps.plancheck.outputs.changes != '0' }}
         run: |
           aws autoscaling update-auto-scaling-group \
             --region "$AWS_REGION" \
@@ -570,7 +580,7 @@ jobs:
             --max-size 2
 
       - name: Instance refresh (blue/green, keep one healthy)
-        if: ${{ steps.plan.outputs.exitcode == '2' }}
+        if: ${{ steps.plancheck.outputs.changes != '0' }}
         run: |
           aws autoscaling start-instance-refresh \
             --region "$AWS_REGION" \
@@ -578,7 +588,7 @@ jobs:
             --preferences '{"MinHealthyPercentage":100,"MaxHealthyPercentage":200,"InstanceWarmup":60}'
 
       - name: Wait for instance refresh completion
-        if: ${{ steps.plan.outputs.exitcode == '2' }}
+        if: ${{ steps.plancheck.outputs.changes != '0' }}
         run: |
           for attempt in $(seq 1 180); do
             status="$(aws autoscaling describe-instance-refreshes \
@@ -598,7 +608,7 @@ jobs:
           exit 1
 
       - name: Restore ASG max to 1
-        if: ${{ always() && steps.plan.outputs.exitcode == '2' }}
+        if: ${{ always() && steps.plancheck.outputs.changes != '0' }}
         run: |
           restored="false"
           for attempt in 1 2 3 4 5; do
@@ -618,7 +628,7 @@ jobs:
           }
 
       - name: Verify ASG capacity
-        if: ${{ always() && steps.plan.outputs.exitcode == '2' }}
+        if: ${{ always() && steps.plancheck.outputs.changes != '0' }}
         run: |
           values="$(aws autoscaling describe-auto-scaling-groups \
             --region "$AWS_REGION" \
