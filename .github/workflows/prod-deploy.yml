@@ -155,6 +155,16 @@ jobs:
             label_revision="$(printf '%s' "$labels_json" | jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' 2>/dev/null || true)"
             label_tests="$(printf '%s' "$labels_json" | jq -r '.config.Labels["com.iimp.validation.tests"] // empty' 2>/dev/null || true)"
             label_security="$(printf '%s' "$labels_json" | jq -r '.config.Labels["com.iimp.validation.security"] // empty' 2>/dev/null || true)"
+            if [ -z "$label_revision" ]; then
+              # Fallback acotado: buildx puede no devolver el config en algunos
+              # runners; se verifica el mismo tag/digest con Docker local.
+              if docker pull "$image_uri" >/dev/null 2>&1; then
+                labels_json="$(docker inspect --format '{{json .Config.Labels}}' "$image_uri" 2>/dev/null || true)"
+                label_revision="$(printf '%s' "$labels_json" | jq -r '.["org.opencontainers.image.revision"] // empty' 2>/dev/null || true)"
+                label_tests="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.tests"] // empty' 2>/dev/null || true)"
+                label_security="$(printf '%s' "$labels_json" | jq -r '.["com.iimp.validation.security"] // empty' 2>/dev/null || true)"
+              fi
+            fi
             if [ -n "$label_revision" ]; then
               if [ "$label_revision" != "$RELEASE_SHA" ]; then
                 echo "::error::La imagen $image_tag tiene label de revisión distinto: $label_revision"
