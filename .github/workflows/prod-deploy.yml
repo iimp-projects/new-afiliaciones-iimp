@@ -172,21 +172,28 @@ jobs:
               echo "::error::La imagen $image_tag no tiene evidencia OCI y no es la imagen actualmente desplegada."
               exit 1
             fi
+            # El digest ya fue resuelto desde este tag inmutable. Basic Scanning
+            # publica el estado en la consulta por tag; por digest puede devolver
+            # status=null aunque los findings ya existan.
             scan_json="$(aws ecr describe-image-scan-findings \
               --region "$AWS_REGION" \
               --repository-name "$ECR_REPOSITORY" \
-              --image-id imageDigest="$image_digest" \
+              --image-id imageTag="$image_tag" \
               --query '{status:imageScanStatus.status,counts:imageScanFindings.findingSeverityCounts}' \
               --output json 2>/dev/null || echo '{}')"
             scan_status="$(printf '%s' "$scan_json" | jq -r '.status // "not-scanned"')"
-            critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // 0')"
-            if [ "$scan_status" != "COMPLETE" ]; then
+            scan_counts="$(printf '%s' "$scan_json" | jq -c '.counts // empty')"
+            critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // empty')"
+            if [ "$scan_status" != "COMPLETE" ] && [ "$scan_status" != "ACTIVE" ]; then
               if [ "$image_evidence" = "current-deployed" ]; then
                 echo "::warning::Escaneo no disponible para la imagen legacy actual; se permite solo no-op."
               else
-                echo "::error::El escaneo ECR no está COMPLETE ($scan_status); no se considera aprobado."
+                echo "::error::El escaneo ECR no tiene estado COMPLETE/ACTIVE verificable ($scan_status); no se considera aprobado."
                 exit 1
               fi
+            elif [ -z "$scan_counts" ] || [ "$critical" = "" ]; then
+              echo "::error::El escaneo ECR no devolvió conteos de severidad verificables."
+              exit 1
             elif [ "$critical" != "0" ]; then
               echo "::error::La imagen tiene $critical hallazgos CRITICAL."
               exit 1
@@ -329,19 +336,37 @@ jobs:
 
       - name: Wait for ECR scan and reject CRITICAL findings
         env:
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          for attempt in $(seq 1 180); do
+          set -euo pipefail
+          actual_digest="$(aws ecr describe-images \
+            --region "$AWS_REGION" \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=$IMAGE_TAG" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text)"
+          test "$actual_digest" = "$IMAGE_DIGEST" || {
+            echo "::error::El tag $IMAGE_TAG resuelve a $actual_digest, esperado $IMAGE_DIGEST"
+            exit 1
+          }
+          for attempt in $(seq 1 90); do
             scan_json="$(aws ecr describe-image-scan-findings \
               --region "$AWS_REGION" \
               --repository-name "$ECR_REPOSITORY" \
-              --image-id imageDigest="$IMAGE_DIGEST" \
+              --image-id "imageTag=$IMAGE_TAG" \
               --query '{status:imageScanStatus.status,counts:imageScanFindings.findingSeverityCounts}' \
               --output json 2>/dev/null || echo '{}')"
             status="$(printf '%s' "$scan_json" | jq -r '.status // "not-scanned"')"
-            critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // 0')"
-            echo "scan=$status critical=$critical attempt=$attempt/180"
-            if [ "$status" = "COMPLETE" ]; then
+            counts="$(printf '%s' "$scan_json" | jq -c '.counts // empty')"
+            critical="$(printf '%s' "$scan_json" | jq -r '.counts.CRITICAL // empty')"
+            high="$(printf '%s' "$scan_json" | jq -r '.counts.HIGH // empty')"
+            echo "scan=$status critical=$critical high=$high attempt=$attempt/90 tag_digest=$actual_digest"
+            if [ "$status" = "COMPLETE" ] || [ "$status" = "ACTIVE" ]; then
+              if [ -z "$counts" ] || [ "$critical" = "" ]; then
+                echo "::error::El escaneo ECR no devolvió conteos verificables."
+                exit 1
+              fi
               test "$critical" = "0" || {
                 echo "::error::La imagen tiene $critical hallazgos CRITICAL."
                 exit 1
@@ -354,7 +379,7 @@ jobs:
             fi
             sleep 10
           done
-          echo "::error::El escaneo ECR no terminó en 30 minutos."
+          echo "::error::El escaneo ECR no terminó en 15 minutos."
           exit 1
 
   deploy:
