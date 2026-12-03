@@ -3,8 +3,6 @@
 
 import { useState } from "react";
 import { AlertCircle, Download, FolderDown, Pencil, ShieldCheck, UsersRound } from "lucide-react";
-import { toast } from "sonner";
-import { formatAssociateCode, resolveAssociateCode } from "@/modules/shared/Utils/associateCode";
 import { SmartCaseCard } from "@/modules/shared/Components/SmartCaseCard/SmartCaseCard";
 import { SmartCaseRow } from "@/modules/shared/Components/SmartCaseCard/SmartCaseRow";
 import { InspectionDrawer } from "@/modules/shared/Components/InspectionDrawer/InspectionDrawer";
@@ -97,24 +95,6 @@ export function AsociadosWorkspace({
   const [isDownloadingDocuments, setIsDownloadingDocuments] = useState(false);
   const [downloadDocumentsProgress, setDownloadDocumentsProgress] = useState(0);
   const [showDownloadAllModal, setShowDownloadAllModal] = useState(false);
-  const handleGenerateCode = (user: any) => {
-    const personId = Number(user?.person?.id ?? (user?.source === "SIE_HISTORICAL" ? user?.id : 0));
-    let code = resolveAssociateCode(user?.person);
-    if (!code) {
-      try {
-        code = formatAssociateCode(personId);
-      } catch {
-        code = null;
-      }
-    }
-    if (!code) {
-      toast.error("No se pudo obtener el código interno.", { description: "El asociado no tiene un identificador de persona válido." });
-      return;
-    }
-    void navigator.clipboard?.writeText(code).catch(() => undefined);
-    toast.success(`Código interno: ${code}`, { description: "Se copió al portapapeles. No es un código institucional SIE." });
-  };
-
   const startProgress = (setter: React.Dispatch<React.SetStateAction<number>>) => {
     setter(1);
     const interval = setInterval(() => {
@@ -288,7 +268,6 @@ export function AsociadosWorkspace({
                 onClick={() => setSelectedUser(user)}
                 onEdit={canUpdateAssociateData ? () => setEditUser(user) : undefined}
                 onViewCarnet={canReadCards && Number(user.person?.id) > 0 ? () => setCarnetTarget(Number(user.person.id)) : undefined}
-                onGenerateCode={!user.institutionalCode && Number(user.person?.id) > 0 ? () => handleGenerateCode(user) : undefined}
                 onCreateQuota={canCreateQuota && Number(user.person?.id) > 0 && user.institutionalCode ? () => setQuotaTarget(Number(user.person.id)) : undefined}
                 onManageAccess={canUpdateAssociateData ? () => {
                   const applications = user.person?.applications ?? user.applications ?? [];

@@ -44,7 +44,7 @@ describe("resolveCardData (regla simplificada temporal)", () => {
   const activeCompleted = { status: "COMPLETED", affiliateType: "ACTIVE" as const, documents: [], associateIntegration: null };
   const studentCompleted = { status: "COMPLETED", affiliateType: "STUDENT" as const, documents: [], associateIntegration: null };
 
-  it("Activo + COMPLETED → elegible y usa el código correlativo persistido", async () => {
+  it("Activo + COMPLETED no usa el código interno como código oficial", async () => {
     const person: PersonRow = {
       firstName: "María", paternalLastName: "Pérez", maternalLastName: "López",
       associateCode: "A-00041",
@@ -55,11 +55,11 @@ describe("resolveCardData (regla simplificada temporal)", () => {
     const result = await resolveCardData(1, buildDb({ person }));
     expect(result.eligible).toBe(true);
     expect(result.category).toBe("Asociado Activo");
-    expect(result.code).toBe("A-00041");
+    expect(result.code).toBeNull();
     expect(result.notFound).toBe(false);
   });
 
-  it("Estudiante + COMPLETED → elegible y usa el código correlativo persistido", async () => {
+  it("Estudiante + COMPLETED no usa el código interno como código oficial", async () => {
     const person: PersonRow = {
       firstName: "Juan", paternalLastName: "García", maternalLastName: null,
       associateCode: "A-00042",
@@ -70,7 +70,19 @@ describe("resolveCardData (regla simplificada temporal)", () => {
     const result = await resolveCardData(1, buildDb({ person }));
     expect(result.eligible).toBe(true);
     expect(result.category).toBe("Asociado Estudiante");
-    expect(result.code).toBe("A-00042");
+    expect(result.code).toBeNull();
+  });
+
+  it("prioriza el código institucional sobre el código interno", async () => {
+    const person: PersonRow = {
+      firstName: "María", paternalLastName: "Pérez", maternalLastName: "López",
+      associateCode: "A-00041",
+      user: { image: null },
+      applications: [activeCompleted],
+      sieAssociateRecords: [{ externalCode: "00452", category: { mappedAffiliateType: "ACTIVE", name: "Activo" } }],
+    };
+    const result = await resolveCardData(1, buildDb({ person }));
+    expect(result.code).toBe("00452");
   });
 
   it("sin código persistido ni SIE → queda pendiente de sincronización", async () => {

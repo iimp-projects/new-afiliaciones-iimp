@@ -4,6 +4,7 @@ import type {
   AccessValidationResult,
 } from "@prisma/client";
 import type { AccessIdentityDto, AccessMovementDto, AccessPresenceDto } from "../Models/access";
+import { selectCurrentInstitutionalCode } from "@/modules/shared/Utils/institutionalCode";
 
 type AffiliateTypeLike = "ACTIVE" | "STUDENT" | null;
 
@@ -32,7 +33,12 @@ type SearchRow = {
   associateCode: string | null;
   user: { image: string | null } | null;
   applications: Array<{ affiliateType: "ACTIVE" | "STUDENT"; documents: Array<{ fileUrl: string }> }>;
-  sieAssociateRecords: Array<{ externalCode: string; category: { name: string; mappedAffiliateType: AffiliateTypeLike } | null }>;
+  sieAssociateRecords: Array<{
+    externalCode: string;
+    linkStatus?: string | null;
+    sourceType?: string | null;
+    category: { code?: string | null; name: string; mappedAffiliateType: AffiliateTypeLike } | null;
+  }>;
 };
 
 export function searchRowToIdentity(row: SearchRow): AccessIdentityDto {
@@ -41,7 +47,7 @@ export function searchRowToIdentity(row: SearchRow): AccessIdentityDto {
   return {
     id: row.id,
     fullName: fullName(row),
-    code: row.associateCode ?? sie?.externalCode ?? null,
+    code: selectCurrentInstitutionalCode(row.sieAssociateRecords),
     category: categoryLabel(application?.affiliateType ?? sie?.category?.mappedAffiliateType ?? null, sie?.category?.name),
     photoUrl: row.user?.image ?? application?.documents[0]?.fileUrl ?? null,
   };

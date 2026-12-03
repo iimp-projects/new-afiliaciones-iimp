@@ -393,9 +393,13 @@ export class PrismaAccessRepository {
           },
         },
         sieAssociateRecords: {
-          take: 1,
-          orderBy: { lastSyncedAt: "desc" },
-          select: { externalCode: true, category: { select: { name: true, mappedAffiliateType: true } } },
+          where: { linkStatus: "LINKED" },
+          select: {
+            externalCode: true,
+            linkStatus: true,
+            sourceType: true,
+            category: { select: { code: true, name: true, mappedAffiliateType: true } },
+          },
         },
       },
       take: limit,

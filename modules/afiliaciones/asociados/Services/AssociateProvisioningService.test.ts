@@ -69,6 +69,22 @@ describe("AssociateProvisioningService.provisionCompletedApplication", () => {
     expect(createAndSendActivation).toHaveBeenCalledWith(55);
   });
 
+  it("no genera A-##### ni incrementa la secuencia interna durante el aprovisionamiento por defecto", async () => {
+    delete process.env.ASSOCIATE_INTERNAL_CODE_GENERATION_ENABLED;
+    const tx = buildTx();
+    tx.membershipApplication.findUnique.mockResolvedValue(completedApplication("ACTIVE"));
+    tx.role.findUnique.mockResolvedValue({ id: 2, slug: "ASOCIADO_ACTIVO", isActive: true });
+    tx.user.findUnique.mockResolvedValue(null);
+    tx.user.findFirst.mockResolvedValue(null);
+    tx.user.create.mockResolvedValue({ id: 55 });
+    prismaMock.$transaction.mockImplementation((callback: (client: Tx) => unknown) => callback(tx));
+
+    await new AssociateProvisioningService().provisionCompletedApplication(42, { sendActivation: false });
+
+    expect(tx.associateCodeSequence.upsert).not.toHaveBeenCalled();
+    expect(tx.person.update).not.toHaveBeenCalled();
+  });
+
   it("reutiliza una cuenta existente sin volver a crearla y sin credencial fija", async () => {
     const tx = buildTx();
     tx.membershipApplication.findUnique.mockResolvedValue({

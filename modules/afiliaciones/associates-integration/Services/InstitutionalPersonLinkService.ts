@@ -1,4 +1,5 @@
 import { namesMatch } from "./SieActiveCodeSyncService";
+import { selectCurrentInstitutionalCode } from "@/modules/shared/Utils/institutionalCode";
 import {
   institutionalPersonLookupService,
   type InstitutionalPersonLookupService,
@@ -65,7 +66,7 @@ export class InstitutionalPersonLinkService {
       reviewRequired,
       reasons,
       internalCode: person.associateCode,
-      institutionalCode: linkedRecords[0]?.externalCode ?? null,
+      institutionalCode: selectCurrentInstitutionalCode(linkedRecords),
     };
   }
 
