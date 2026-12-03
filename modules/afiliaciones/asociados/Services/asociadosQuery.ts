@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- structural query helpers shared by the directory listing and its export. */
 import { ApplicationStatus, Gender, Prisma, QuotaAccountingStatus, QuotaConcept, SieLinkStatus, UserStatus } from "@prisma/client";
+import { formatInstitutionalCodeNumber, selectCurrentInstitutionalCode } from "@/modules/shared/Utils/institutionalCode";
 
 export interface AssociateAdvancedFilters {
   gender?: Gender;
@@ -60,21 +61,18 @@ export function filterMembershipEndPersonIds(
 }
 
 export function resolveInstitutionalCode(person: any): string | null {
-  const sieRecord = person?.sieAssociateRecords?.find(
-    (record: any) =>
-      record.externalCode?.trim() &&
-      (record.category?.mappedAffiliateType === "ACTIVE" || record.category?.mappedAffiliateType === "STUDENT"),
-  );
-  if (sieRecord) return sieRecord.externalCode.trim();
-  const application = person?.applications?.[0];
-  if (
-    application?.status === "COMPLETED" &&
-    application?.associateIntegration?.status === "SYNCED" &&
-    application.associateIntegration.externalAssociateCode != null
-  ) {
-    return String(application.associateIntegration.externalAssociateCode);
-  }
-  return null;
+  const current = selectCurrentInstitutionalCode(person?.sieAssociateRecords);
+  if (current) return current;
+
+  const application = Array.isArray(person?.applications)
+    ? person.applications.find(
+        (item: any) =>
+          item?.status === "COMPLETED" &&
+          item?.associateIntegration?.status === "SYNCED" &&
+          item.associateIntegration.externalAssociateCode != null,
+      )
+    : null;
+  return application ? formatInstitutionalCodeNumber(application.associateIntegration.externalAssociateCode) : null;
 }
 
 export function buildV2Where(search?: string, membershipType?: string, advanced?: AssociateAdvancedFilters): Prisma.MembershipApplicationWhereInput {
@@ -187,7 +185,7 @@ function buildV2SearchConditions(search: string): Prisma.MembershipApplicationWh
       {
         person: {
           sieAssociateRecords: {
-            some: { provider: "SIE", linkStatus: SieLinkStatus.LINKED, externalCode: { contains: value } },
+            some: { linkStatus: SieLinkStatus.LINKED, externalCode: { contains: value } },
           },
         },
       },
@@ -207,7 +205,7 @@ function buildV2SearchConditions(search: string): Prisma.MembershipApplicationWh
     {
       person: {
         sieAssociateRecords: {
-          some: { provider: "SIE", linkStatus: SieLinkStatus.LINKED, externalCode: { contains: value } },
+          some: { linkStatus: SieLinkStatus.LINKED, externalCode: { contains: value } },
         },
       },
     },

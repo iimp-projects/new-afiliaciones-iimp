@@ -3,7 +3,7 @@ import { AffiliateType, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveAffiliatePhoto } from "@/modules/shared/Services/AffiliatePhotoResolver";
 import { S3StorageService } from "@/modules/shared/Services/S3StorageService";
-import { resolveAssociateCode } from "@/modules/shared/Utils/associateCode";
+import { formatInstitutionalCodeNumber, selectCurrentInstitutionalCode } from "@/modules/shared/Utils/institutionalCode";
 import { currentQuotaYear } from "@/modules/afiliaciones/quotas/Services/quotaPendingScope";
 import { MAX_PENDING_QUOTAS } from "../Models/cardRules";
 
@@ -75,7 +75,9 @@ type PersonWithCardSources = {
   }>;
   sieAssociateRecords: Array<{
     externalCode: string;
-    category: { mappedAffiliateType: AffiliateType | null; name: string } | null;
+    linkStatus?: string | null;
+    sourceType?: string | null;
+    category: { code?: string; mappedAffiliateType: AffiliateType | null; name: string } | null;
   }>;
 };
 
@@ -205,14 +207,13 @@ export async function resolveCardData(
     : migrated && isActiveOrStudent
       ? "MIGRATED"
       : null;
-  // Código institucional SIE: se conserva solo para presentación. Si aún no existe,
-  // el carnet usa el mismo código local A-<personId> que muestra la ficha del asociado.
-  const code = resolveAssociateCode(person)
-    ?? (migrated
-      ? migrated.externalCode.trim()
-      : completed
-        ? String(completed.associateIntegration!.externalAssociateCode)
-        : null);
+  // Código institucional SIE: es el único código oficial visible en el carnet.
+  // Nunca se usa el código interno A-<personId> como sustituto institucional.
+  const officialCode = selectCurrentInstitutionalCode(person.sieAssociateRecords);
+  const code = officialCode
+    ?? (completed
+      ? formatInstitutionalCodeNumber(completed.associateIntegration!.externalAssociateCode)
+      : null);
   const category = affiliateType ? affiliateTypeLabel(affiliateType) : null;
 
   const pendingQuotaCount = await countPendingQuotas(personId, db);

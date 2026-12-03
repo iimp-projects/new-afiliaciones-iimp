@@ -7,6 +7,8 @@ export interface CurrentUserDTO {
   status: UserStatus;
   mustChangePassword: boolean;
   image: string | null;
+  /** Código institucional SIE vigente; null si requiere revisión. */
+  institutionalCode?: string | null;
   person: {
     firstName: string;
     paternalLastName: string;

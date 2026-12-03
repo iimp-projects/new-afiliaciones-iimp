@@ -3,6 +3,7 @@ import type { CurrentUserDTO } from './types';
 import { S3StorageService } from '@/modules/shared/Services/S3StorageService'; // ✅ IMPORTAMOS EL SERVICIO DE S3
 import { Prisma, UserStatus } from '@prisma/client';
 import { APPLICATION_KEY_PREFIX, LEGACY_DOCUMENT_KEY_PREFIX } from '@/modules/afiliaciones/postulacion/Services/ApplicationDocumentAccess';
+import { selectCurrentInstitutionalCode } from '@/modules/shared/Utils/institutionalCode';
 
 type ProfilePhotoDocument = {
   mimeType: string;
@@ -44,6 +45,15 @@ export class ContextRepository {
           paternalLastName: true,
           maternalLastName: true,
           documentNumber: true,
+          sieAssociateRecords: {
+            where: { linkStatus: "LINKED" },
+            select: {
+              externalCode: true,
+              linkStatus: true,
+              sourceType: true,
+              category: { select: { code: true, mappedAffiliateType: true } },
+            },
+          },
           applications: {
             where: { status: "COMPLETED", deletedAt: null },
             orderBy: { updatedAt: 'desc' },
@@ -117,6 +127,7 @@ export class ContextRepository {
       id: user.id,
       email: user.email,
       image: finalImageUrl, 
+      institutionalCode: selectCurrentInstitutionalCode(user.person.sieAssociateRecords),
       type: user.type,
       status: user.status,
       mustChangePassword: "mustChangePassword" in user && user.mustChangePassword === true,

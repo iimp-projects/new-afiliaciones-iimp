@@ -8,6 +8,7 @@ import { ApplicationStatusCalculatorService } from "@/modules/afiliaciones/postu
 import { AssociatesIntegrationService } from "@/modules/afiliaciones/associates-integration/Services/AssociatesIntegrationService";
 import { processPreparedStudentIntegrationAfterCommit } from "@/modules/afiliaciones/expedientes/Services/AdministrativeStatusPostCommitService";
 import { AssociateProvisioningService } from "@/modules/afiliaciones/asociados/Services/AssociateProvisioningService";
+import { institutionalIncorporationCodeCoordinator } from "@/modules/afiliaciones/asociados/Services/InstitutionalIncorporationCodeCoordinator";
 import { notifyIncorporationPaymentRequest } from "@/modules/afiliaciones/payments/Services/IncorporationPaymentRequestEmailService";
 import { verifyComiteReviewToken } from "./ComiteReviewToken";
 
@@ -153,6 +154,10 @@ export class ReviewComiteService {
       });
     });
 
+    await institutionalIncorporationCodeCoordinator.ensureCodeForCompletedApplication(decoded.applicationId, {
+      sourceEvent: "REVIEW_COMITE",
+      authorizedByUserId: committeeUser.id,
+    });
     await processPreparedStudentIntegrationAfterCommit(integrationId, associatesIntegrationService);
     if (integrationId !== null) {
       await new AssociateProvisioningService().provisionCompletedApplication(decoded.applicationId);
