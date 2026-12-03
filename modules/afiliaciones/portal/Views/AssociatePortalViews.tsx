@@ -221,8 +221,8 @@ export function AssociateHomeView({
           <MembershipMetric
             icon={IdCard}
             label="Código de asociado"
-            value={unavailable}
-            helper="Código institucional"
+            value={user.institutionalCode ?? "Pendiente de revisión"}
+            helper="Código institucional SIE"
           />
 
           <MembershipMetric

@@ -7,7 +7,7 @@ import { getAppBaseUrl } from "@/lib/config/env";
 import { emailLayout } from "@/modules/shared/Email/EmailLayout";
 import { emailCta, emailInfoBox } from "@/modules/shared/Email/EmailComponents";
 import { escapeHtml } from "@/modules/shared/Email/EmailEscaping";
-import { resolveAssociateCode } from "@/modules/shared/Utils/associateCode";
+import { selectCurrentInstitutionalCode } from "@/modules/shared/Utils/institutionalCode";
 
 const ACTIVATION_PREFIX = "account-activation:";
 const ACTIVATION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -49,13 +49,38 @@ export class AccountActivationService {
   private async mintActivation(userId: number): Promise<{ rawToken: string; email: string; name: string; role: string; associateCode: string | null } | null> {
     return prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${ACTIVATION_PREFIX}${userId}`}))`;
-      const user = await tx.user.findUnique({ where: { id: userId }, include: { person: true, role: { select: { slug: true } }, credentials: { where: { type: CredentialType.PASSWORD, isActive: true }, select: { id: true } } } });
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        include: {
+          person: {
+            include: {
+              sieAssociateRecords: {
+                where: { linkStatus: "LINKED" },
+                select: {
+                  externalCode: true,
+                  linkStatus: true,
+                  sourceType: true,
+                  category: { select: { code: true, mappedAffiliateType: true } },
+                },
+              },
+            },
+          },
+          role: { select: { slug: true } },
+          credentials: { where: { type: CredentialType.PASSWORD, isActive: true }, select: { id: true } },
+        },
+      });
       if (!user || user.deletedAt || user.status === UserStatus.ACTIVE || user.credentials.length) return null;
       const identifier = `${ACTIVATION_PREFIX}${user.id}`;
       await tx.verificationToken.deleteMany({ where: { identifier } });
       const rawToken = crypto.randomBytes(32).toString("base64url");
       await tx.verificationToken.create({ data: { identifier, token: hashToken(rawToken), expires: new Date(Date.now() + ACTIVATION_TTL_MS) } });
-      return { rawToken, email: user.email, name: [user.person?.firstName, user.person?.paternalLastName].filter(Boolean).join(" ") || "Usuario", role: user.role?.slug ?? "USUARIO", associateCode: resolveAssociateCode(user.person) };
+      return {
+        rawToken,
+        email: user.email,
+        name: [user.person?.firstName, user.person?.paternalLastName].filter(Boolean).join(" ") || "Usuario",
+        role: user.role?.slug ?? "USUARIO",
+        associateCode: selectCurrentInstitutionalCode(user.person?.sieAssociateRecords),
+      };
     });
   }
 

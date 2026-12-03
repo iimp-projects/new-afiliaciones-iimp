@@ -22,7 +22,7 @@ export class PrismaQuotaPortabilityRepository implements IQuotaPortabilityReposi
     for (let index = 0; index < unique.length; index += CHUNK_SIZE) {
       const chunk = unique.slice(index, index + CHUNK_SIZE);
       const records = await this.client(tx).sieAssociateRecord.findMany({
-        where: { provider: "SIE", externalCode: { in: chunk }, personId: { not: null } },
+        where: { provider: { in: ["SIE", "AFILIACIONES"] }, externalCode: { in: chunk }, personId: { not: null } },
         select: { externalCode: true, personId: true },
       });
       for (const record of records) {

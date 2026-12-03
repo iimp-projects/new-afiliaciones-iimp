@@ -44,7 +44,13 @@ export class InstitutionalPersonLinkRepository {
         maternalLastName: true,
         associateCode: true,
         sieAssociateRecords: {
-          select: { externalCode: true, linkStatus: true, updatedAt: true },
+          select: {
+            externalCode: true,
+            linkStatus: true,
+            sourceType: true,
+            category: { select: { code: true, mappedAffiliateType: true } },
+            updatedAt: true,
+          },
         },
       },
     });

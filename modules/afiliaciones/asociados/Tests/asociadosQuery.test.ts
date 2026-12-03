@@ -106,7 +106,7 @@ describe("asociadosQuery — búsqueda integral", () => {
         expect.objectContaining({
           person: expect.objectContaining({
             sieAssociateRecords: expect.objectContaining({
-              some: expect.objectContaining({ provider: "SIE", externalCode: { contains: "08200623" } }),
+              some: expect.objectContaining({ linkStatus: "LINKED", externalCode: { contains: "08200623" } }),
             }),
           }),
         }),
