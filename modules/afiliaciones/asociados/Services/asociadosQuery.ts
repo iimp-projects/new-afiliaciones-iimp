@@ -2,6 +2,8 @@
 import { ApplicationStatus, Gender, Prisma, QuotaAccountingStatus, QuotaConcept, SieLinkStatus, UserStatus } from "@prisma/client";
 import { formatInstitutionalCodeNumber, selectCurrentInstitutionalCode } from "@/modules/shared/Utils/institutionalCode";
 
+export type InstitutionalStatusFilter = "ALL" | "ACTIVE" | "INACTIVE";
+
 export interface AssociateAdvancedFilters {
   gender?: Gender;
   countryId?: number;
@@ -11,6 +13,7 @@ export interface AssociateAdvancedFilters {
   dateFrom?: Date;
   dateTo?: Date;
   includeInactive?: boolean;
+  institutionalStatus?: InstitutionalStatusFilter;
   /** true = con cuota pendiente; false = sin cuota pendiente; undefined = todas. */
   pendingQuota?: boolean;
   /** IDs de personas cuya última cuota termina en el rango pedido. */
@@ -18,7 +21,8 @@ export interface AssociateAdvancedFilters {
 }
 
 const VISIBLE_MEMBERSHIP_CODES = ["A", "E", "V", "H", "T"];
-const ALL_MEMBERSHIP_CODES = ["A", "E", "V", "H", "T", "X", "R", "U", "F"];
+const NON_VIGENTE_MEMBERSHIP_CODES = ["X", "R", "U", "F"];
+const ALL_MEMBERSHIP_CODES = [...VISIBLE_MEMBERSHIP_CODES, ...NON_VIGENTE_MEMBERSHIP_CODES];
 const MEMBERSHIP_TYPE_TO_CODE: Record<string, string> = {
   ACTIVE: "A",
   STUDENT: "E",
@@ -104,6 +108,7 @@ export function buildV2Where(search?: string, membershipType?: string, advanced?
     else if (code === "E") baseWhere.affiliateType = "STUDENT";
     else baseWhere.id = { in: [] };
   }
+  if (advanced?.institutionalStatus === "INACTIVE") baseWhere.id = { in: [] };
   return baseWhere;
 }
 
@@ -138,10 +143,18 @@ export function buildHistoricalWhere(search?: string, membershipType?: string, a
   if (membershipType && membershipType !== "ALL") {
     const code = MEMBERSHIP_TYPE_TO_CODE[membershipType];
     if (code) where.category = { code };
-  } else if (advanced?.includeInactive) {
-    where.category = { code: { in: ALL_MEMBERSHIP_CODES } };
   } else {
-    where.category = { code: { in: VISIBLE_MEMBERSHIP_CODES } };
+    const institutionalStatus = advanced?.institutionalStatus ?? "ALL";
+    where.category = {
+      code: {
+        in:
+          institutionalStatus === "ACTIVE"
+            ? VISIBLE_MEMBERSHIP_CODES
+            : institutionalStatus === "INACTIVE"
+              ? NON_VIGENTE_MEMBERSHIP_CODES
+              : ALL_MEMBERSHIP_CODES,
+      },
+    };
   }
   return where;
 }

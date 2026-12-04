@@ -13,7 +13,7 @@ export const metadata = {
 export default async function AsociadosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; q?: string; type?: string; sort?: string; gender?: string; country?: string; university?: string; company?: string; status?: string; from?: string; to?: string; inactivos?: string; pendiente?: string; finDesde?: string; finHasta?: string }>;
+  searchParams: Promise<{ page?: string; q?: string; type?: string; sort?: string; gender?: string; country?: string; university?: string; company?: string; status?: string; from?: string; to?: string; estado?: string; inactivos?: string; pendiente?: string; finDesde?: string; finHasta?: string }>;
 }) {
   await contextService.requirePermission("read", "associates");
   const currentUser = await contextService.requireAuth();
@@ -49,6 +49,7 @@ export default async function AsociadosPage({
     status: resolvedParams.status,
     from: resolvedParams.from,
     to: resolvedParams.to,
+    estado: resolvedParams.estado,
     inactivos: resolvedParams.inactivos,
     pendiente: resolvedParams.pendiente,
     finDesde: resolvedParams.finDesde,
@@ -65,6 +66,7 @@ export default async function AsociadosPage({
         currentPage={page}
         query={query}
         membershipType={membershipType}
+        currentEstado={resolvedParams.estado === "ACTIVE" || resolvedParams.estado === "INACTIVE" ? resolvedParams.estado : "ALL"}
         sort={sort}
         canResetSandboxPayments={paymentConfig.environment === "TEST" && currentUser.role.slug === "SUPER_ADMIN"}
         canReadMemberships={canReadMemberships}

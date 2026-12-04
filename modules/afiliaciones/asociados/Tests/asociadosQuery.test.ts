@@ -46,9 +46,10 @@ describe("asociadosQuery — filtros avanzados", () => {
     expect(where.category).toEqual({ code: "E" });
   });
 
-  it("incluye solo categorías vigentes por defecto y todas con includeInactive", () => {
-    expect(buildHistoricalWhere().category).toEqual({ code: { in: ["A", "E", "V", "H", "T"] } });
-    expect(buildHistoricalWhere(undefined, "ALL", { includeInactive: true }).category).toEqual({ code: { in: ["A", "E", "V", "H", "T", "X", "R", "U", "F"] } });
+  it("incluye todas las categorías por defecto y filtra por estado institucional", () => {
+    expect(buildHistoricalWhere().category).toEqual({ code: { in: ["A", "E", "V", "H", "T", "X", "R", "U", "F"] } });
+    expect(buildHistoricalWhere(undefined, "ALL", { institutionalStatus: "ACTIVE" }).category).toEqual({ code: { in: ["A", "E", "V", "H", "T"] } });
+    expect(buildHistoricalWhere(undefined, "ALL", { institutionalStatus: "INACTIVE" }).category).toEqual({ code: { in: ["X", "R", "U", "F"] } });
   });
 
   it("no agrega filtros cuando no se envían", () => {

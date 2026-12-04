@@ -67,16 +67,31 @@ export class AsociadosMapper {
     const firstQuotaDate = resolveFirstQuotaDate(user.person);
     const memberSince = firstQuotaDate ?? completion?.createdAt ?? application?.updatedAt;
     const memberSinceLabel = firstQuotaDate ? formatCalendarDate(firstQuotaDate) : memberSince ? formatPeruDate(memberSince) : null;
+    const memberSinceDisplay = memberSinceLabel ?? (isHistorical ? "Sin fecha histórica" : "No registrado");
     const memberSinceSource = firstQuotaDate ? "SIE" : "IIMP";
     const sieQuotas: any[] = Array.isArray(user.person?.quotas) ? user.person.quotas : [];
     const sieInscription = resolveSieInscription(user.person);
     const hasSieFinancialHistory = sieQuotas.length > 0;
+    const historicalInscriptionPaid = isHistorical && sieInscription?.accountingStatus === "FACTURADO";
+    const historicalInscriptionPending = isHistorical && sieInscription?.accountingStatus === "PENDIENTE";
     const paymentOrigin = paidPayment ? paymentOriginLabel(paidPayment) : "";
     const inscriptionOrigin = isHistorical ? (hasSieFinancialHistory ? "SIE" : paymentOrigin) : paymentOrigin || (hasSieFinancialHistory ? "SIE" : "");
-    const isInscriptionPaid = !isStudent && Boolean(paidPayment || hasSieFinancialHistory);
-    const inscriptionLabel = isStudent ? "Gratuita" : isInscriptionPaid ? (inscriptionOrigin ? `Pagada · ${inscriptionOrigin}` : "Pagada") : "Sin pago registrado";
-    const inscriptionStatus: AtomicValidationStatus = isStudent || isInscriptionPaid ? "check" : "dash";
-    const inscriptionColor = isStudent || isInscriptionPaid ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600";
+    const isInscriptionPaid = !isStudent && Boolean(paidPayment || historicalInscriptionPaid || (!isHistorical && hasSieFinancialHistory));
+    const inscriptionLabel = isStudent
+      ? "Gratuita"
+      : isHistorical && !sieInscription && !paidPayment
+        ? "Sin información histórica"
+        : historicalInscriptionPending && !paidPayment
+          ? "Pendiente"
+          : isInscriptionPaid
+            ? (inscriptionOrigin ? `Pagada · ${inscriptionOrigin}` : "Pagada")
+            : "Sin pago registrado";
+    const inscriptionStatus: AtomicValidationStatus = isStudent || isInscriptionPaid ? "check" : historicalInscriptionPending ? "pending" : "dash";
+    const inscriptionColor = isStudent || isInscriptionPaid
+      ? "bg-emerald-50 text-emerald-700"
+      : historicalInscriptionPending
+        ? "bg-amber-50 text-amber-700"
+        : "bg-slate-100 text-slate-600";
     const inscriptionAmount = isStudent
       ? undefined
       : paidPayment
@@ -114,13 +129,13 @@ export class AsociadosMapper {
     const baseValidations: AtomicValidation[] = isHistorical
       ? [
           cardLine("UserCheck", "Código", institutionalLabel, institutionalStatus, institutionalColor, institutionalAssignee),
-          cardLine("CalendarDays", "Miembro desde", memberSinceLabel ?? "No registrado", memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", "SIE"),
+          cardLine("CalendarDays", "Miembro desde", memberSinceDisplay, memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", "SIE"),
           ...(isStudent ? [cardLine("GraduationCap", "Institución", "No registrada", "dash", "bg-slate-100 text-slate-600")] : []),
           cardLine("CreditCard", "Inscripción", inscriptionLabel, inscriptionStatus, inscriptionColor, inscriptionAmount),
         ]
       : [
           cardLine("UserCheck", "Código", institutionalLabel, institutionalStatus, institutionalColor, institutionalAssignee),
-          cardLine("CalendarDays", "Miembro desde", memberSinceLabel ?? "No registrado", memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", memberSinceSource),
+          cardLine("CalendarDays", "Miembro desde", memberSinceDisplay, memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", memberSinceSource),
           ...(isStudent ? [cardLine("GraduationCap", "Institución", academicUniversity ?? "No registrada", academicUniversity ? "check" : "dash", academicUniversity ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")] : []),
           cardLine("CreditCard", "Inscripción", inscriptionLabel, inscriptionStatus, inscriptionColor, inscriptionAmount),
         ];

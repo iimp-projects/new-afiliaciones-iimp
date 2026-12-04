@@ -15,6 +15,7 @@ export interface AssociateDirectoryQuery {
   status?: string;
   from?: string;
   to?: string;
+  estado?: string;
   inactivos?: string;
   pendiente?: string;
   finDesde?: string;
@@ -48,6 +49,10 @@ export function buildAssociateAdvancedFilters(params: AssociateDirectoryQuery): 
         : undefined,
     dateFrom: dateBound(params.from, false),
     dateTo: dateBound(params.to, true),
+    institutionalStatus:
+      params.estado === "ACTIVE" || params.estado === "INACTIVE"
+        ? params.estado
+        : "ALL",
     includeInactive: params.inactivos === "1",
     pendingQuota: params.pendiente === "si" ? true : params.pendiente === "no" ? false : undefined,
   };
