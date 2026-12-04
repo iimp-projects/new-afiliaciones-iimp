@@ -161,7 +161,7 @@ export function InstitutionalIdentityCard({
 
       <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
         <DataPoint label="Código de persona SIE" value={personCodeLabel} mono={Boolean(data.link)} />
-        <DataPoint label="Código de asociado" value={associateCode ?? "Sin código"} mono={Boolean(associateCode)} />
+        <DataPoint label="Código" value={associateCode ?? "Sin código"} mono={Boolean(associateCode)} />
         <DataPoint
           label="Última verificación"
           value={data.link?.lastVerifiedAt ? formatPeruDate(data.link.lastVerifiedAt) : "No verificada"}
