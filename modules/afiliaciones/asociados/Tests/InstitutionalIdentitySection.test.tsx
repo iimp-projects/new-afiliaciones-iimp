@@ -46,6 +46,8 @@ describe("InstitutionalIdentityCard", () => {
     expect(html).toContain("P0000001234");
     expect(html).toContain("06268");
     expect(html).toContain("30/11/2026");
+    expect(html).not.toContain("Código interno");
+    expect(html).not.toContain("A-00001");
     expect(html).not.toContain("Vincular con SIE");
     expect(html).not.toContain("Crear asociado");
   });
@@ -54,7 +56,8 @@ describe("InstitutionalIdentityCard", () => {
     const withAction = renderToStaticMarkup(
       <InstitutionalIdentityCard data={data()} internalCode="A-00001" institutionalCode="06268" canLink onLink={vi.fn()} />,
     );
-    expect(withAction).toContain("Pendiente de vinculación");
+    expect(withAction).toContain("No requerido");
+    expect(withAction).not.toContain("Pendiente de vinculación");
     expect(withAction).toContain("Vincular con SIE");
 
     const withoutAction = renderToStaticMarkup(
@@ -103,8 +106,9 @@ describe("InstitutionalIdentityCard", () => {
         onLink={vi.fn()}
       />,
     );
-    expect(html).toContain("No registrado");
+    expect(html).toContain("Sin código");
     expect(html).toContain("Pendiente de vinculación");
+    expect(html).not.toContain("Código interno");
     expect(html).not.toContain("undefined");
   });
 });
