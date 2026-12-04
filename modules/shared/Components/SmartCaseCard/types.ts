@@ -52,6 +52,7 @@ export interface AtomicValidation {
   status: AtomicValidationStatus;
   statusLabel: string;
   statusColorClass: string;
+  tooltip?: string;
   assignee?: {
     name: string;
     timeRelative: string;

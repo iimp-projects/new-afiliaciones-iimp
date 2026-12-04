@@ -123,6 +123,7 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
                   quotas: {
                     select: {
                       concept: true,
+                      institutionalCode: true,
                       quotaNumber: true,
                       year: true,
                       periodStart: true,
@@ -165,6 +166,7 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
                   quotas: {
                     select: {
                       concept: true,
+                      institutionalCode: true,
                       quotaNumber: true,
                       year: true,
                       periodStart: true,
