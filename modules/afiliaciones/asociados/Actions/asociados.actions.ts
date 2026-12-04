@@ -27,6 +27,7 @@ interface FetchAsociadosParams {
   status?: string;
   from?: string;
   to?: string;
+  estado?: string;
   inactivos?: string;
   pendiente?: string;
   finDesde?: string;
@@ -76,22 +77,23 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
     const v2Where = buildV2Where(search, membershipType, advanced);
     const histWhere = buildHistoricalWhere(search, membershipType, advanced);
 
-    const [v2Total, v2Light, histLight] = await Promise.all([
-      prisma.membershipApplication.count({ where: v2Where }),
-      prisma.membershipApplication.findMany({ where: v2Where, select: { id: true, updatedAt: true }, orderBy: orderByConfig }),
+    const [v2Light, histLight] = await Promise.all([
+      prisma.membershipApplication.findMany({ where: v2Where, select: { id: true, personId: true, updatedAt: true }, orderBy: orderByConfig }),
       prisma.sieAssociateRecord.findMany({
         where: histWhere,
         select: { id: true, personId: true, updatedAt: true },
         orderBy: orderByConfig,
       }),
     ]);
-    // Un solo registro institucional por persona (el mas reciente): evita
-    // tarjetas repetidas si un historico tiene mas de un codigo vinculado.
+    // Una sola card por persona: la postulacion mas reciente y un unico
+    // registro institucional historico.
+    const uniqueV2 = dedupeByPersonId(v2Light);
     const uniqueHistorical = dedupeByPersonId(histLight);
+    const v2Total = uniqueV2.length;
     const histTotal = uniqueHistorical.length;
 
     const merged = [
-      ...v2Light.map((item) => ({ source: "POSTULACION" as const, id: item.id, updatedAt: item.updatedAt })),
+      ...uniqueV2.map((item) => ({ source: "POSTULACION" as const, id: item.id, updatedAt: item.updatedAt })),
       ...uniqueHistorical.map((item) => ({ source: "SIE_HISTORICAL" as const, id: item.id, updatedAt: item.updatedAt })),
     ].sort((left, right) =>
       sort === "desc" ? right.updatedAt.getTime() - left.updatedAt.getTime() : left.updatedAt.getTime() - right.updatedAt.getTime()

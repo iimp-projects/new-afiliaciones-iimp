@@ -24,6 +24,7 @@ interface AsociadosWorkspaceProps {
   currentPage: number;
   query: string;
   membershipType: string;
+  currentEstado: "ALL" | "ACTIVE" | "INACTIVE";
   sort: string;
   canResetSandboxPayments: boolean;
   canReadMemberships: boolean;
@@ -72,6 +73,7 @@ export function AsociadosWorkspace({
   currentPage,
   query,
   membershipType,
+  currentEstado,
   sort,
   canResetSandboxPayments,
   canReadMemberships,
@@ -244,6 +246,7 @@ export function AsociadosWorkspace({
           total={total}
           currentQuery={query}
           currentType={membershipType}
+          currentEstado={currentEstado}
           currentSort={sort}
         />
       </div>

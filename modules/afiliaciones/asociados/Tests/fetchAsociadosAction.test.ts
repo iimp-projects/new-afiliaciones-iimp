@@ -71,7 +71,7 @@ describe("fetchAsociadosAction — gate del directorio", () => {
 
     expect(where.provider).toBe("SIE");
     expect(where.linkStatus).toBe("LINKED");
-    expect(where.category).toMatchObject({ code: { in: ["A", "E", "V", "H", "T"] } });
+    expect(where.category).toMatchObject({ code: { in: ["A", "E", "V", "H", "T", "X", "R", "U", "F"] } });
     expect(where.person).toMatchObject({
       deletedAt: null,
       applications: { none: { status: "COMPLETED", deletedAt: null } },

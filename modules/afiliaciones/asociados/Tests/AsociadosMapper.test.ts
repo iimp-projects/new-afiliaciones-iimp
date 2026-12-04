@@ -201,7 +201,7 @@ describe("AsociadosMapper", () => {
       id: 906, source: "SIE_HISTORICAL", status: "COMPLETED", updatedAt: new Date(), role: { slug: "ASOCIADO_ACTIVO" }, institutionalCode: "00218", sieCode: "00218",
       person: {
         firstName: "Jose", paternalLastName: "Briceno", documentType: "DNI", documentNumber: "10000024", contacts: [], professionalExperiences: [], applications: [],
-        quotas: [{ concept: "INSCRIPCION", quotaNumber: null, year: 2015, periodStart: new Date("2015-01-01T00:00:00.000Z"), paidAt: new Date("2015-01-05T00:00:00.000Z"), amount: "150.00", currency: "S/" }],
+        quotas: [{ concept: "INSCRIPCION", quotaNumber: null, year: 2015, periodStart: new Date("2015-01-01T00:00:00.000Z"), paidAt: new Date("2015-01-05T00:00:00.000Z"), amount: "150.00", currency: "S/", accountingStatus: "FACTURADO" }],
       },
     });
     const inscription = card.atomicValidations?.find((item) => item.label === "Inscripción");
@@ -209,7 +209,7 @@ describe("AsociadosMapper", () => {
     expect(inscription?.assignee?.name).toBe("S/ 150.00");
   });
 
-  it("mantiene el origen SIE cuando la tabla migrada solo tiene cuotas", () => {
+  it("no declara inscripción pagada cuando la tabla migrada solo tiene cuotas", () => {
     const card = AsociadosMapper.toCardData({
       id: 907, source: "SIE_HISTORICAL", status: "COMPLETED", updatedAt: new Date(), role: { slug: "ASOCIADO_ACTIVO" }, institutionalCode: "00219", sieCode: "00219",
       person: {
@@ -218,7 +218,7 @@ describe("AsociadosMapper", () => {
       },
     });
     const inscription = card.atomicValidations?.find((item) => item.label === "Inscripción");
-    expect(inscription?.statusLabel).toBe("Pagada · SIE");
+    expect(inscription?.statusLabel).toBe("Sin información histórica");
     expect(inscription?.assignee).toBeUndefined();
   });
 

@@ -32,7 +32,11 @@ const MODALIDADES = [
   { value: "F", label: "Fallecido" },
 ];
 
-const NON_VIGENTE_TYPES = ["X", "R", "U", "F"];
+const ESTADOS_INSTITUCIONALES = [
+  { value: "ALL", label: "Todos" },
+  { value: "ACTIVE", label: "Vigentes" },
+  { value: "INACTIVE", label: "No vigentes" },
+];
 
 const ORDENAR_POR = [
   { value: "desc", label: "Más recientes" },
@@ -158,7 +162,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-export function AsociadosFilterBar({ total, currentQuery, currentType, currentSort }: { total: number; currentQuery: string; currentType: string; currentSort: string }) {
+export function AsociadosFilterBar({ total, currentQuery, currentType, currentEstado, currentSort }: { total: number; currentQuery: string; currentType: string; currentEstado: "ALL" | "ACTIVE" | "INACTIVE"; currentSort: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -172,7 +176,6 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
   const [universities, setUniversities] = useState<{ id: number; name: string }[]>([]);
   const [companies, setCompanies] = useState<{ id: number; name: string }[]>([]);
   const [isLoadingOptions, setIsLoadingOptions] = useState(false);
-  const [includeInactive, setIncludeInactive] = useState(false);
 
   useEffect(() => setIsMounted(true), []);
 
@@ -208,7 +211,6 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
 
   const openAdvanced = () => {
     setDraft(advancedFromUrl());
-    setIncludeInactive(searchParams.get("inactivos") === "1");
     setActiveTab("persona");
     setShowAdvanced(true);
     if (countries.length === 0) {
@@ -233,10 +235,6 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
       if (isActiveValue(draft[key])) params.set(key, draft[key]);
       else params.delete(key);
     }
-    if (includeInactive) params.set("inactivos", "1");
-    else params.delete("inactivos");
-    const type = params.get("type") ?? "";
-    if (!includeInactive && NON_VIGENTE_TYPES.includes(type)) params.delete("type");
     params.set("page", "1");
     router.push(`${pathname}?${params.toString()}`);
     setShowAdvanced(false);
@@ -246,7 +244,6 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
     const params = new URLSearchParams(searchParams.toString());
     if (value && value !== "ALL") params.set("type", value);
     else params.delete("type");
-    if (NON_VIGENTE_TYPES.includes(value)) params.set("inactivos", "1");
     params.set("page", "1");
     router.push(`${pathname}?${params.toString()}`);
   };
@@ -256,9 +253,9 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
     router.push(pathname);
   };
 
-  const hasActiveFilters = Boolean(searchParams.get("q")) || Boolean(searchParams.get("type")) || searchParams.has("inactivos") || ADVANCED_KEYS.some((key) => searchParams.has(key));
-  const advancedActiveCount = ADVANCED_KEYS.filter((key) => searchParams.has(key)).length + (searchParams.get("inactivos") === "1" ? 1 : 0);
-  const draftAdvancedCount = ADVANCED_KEYS.filter((key) => isActiveValue(draft[key])).length + (includeInactive ? 1 : 0);
+  const hasActiveFilters = Boolean(searchParams.get("q")) || Boolean(searchParams.get("type")) || searchParams.has("estado") || ADVANCED_KEYS.some((key) => searchParams.has(key));
+  const advancedActiveCount = ADVANCED_KEYS.filter((key) => searchParams.has(key)).length;
+  const draftAdvancedCount = ADVANCED_KEYS.filter((key) => isActiveValue(draft[key])).length;
 
   const countryOptions = [{ value: "Todos", label: "Todos los países" }, ...countries.map((item) => ({ value: String(item.id), label: item.name }))];
   const universityOptions = [{ value: "Todos", label: "Todas las universidades" }, ...universities.map((item) => ({ value: String(item.id), label: item.name }))];
@@ -303,6 +300,7 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
 
         <div className="flex w-full flex-wrap items-center gap-3 xl:w-auto">
           <CustomDropdown options={MODALIDADES} value={currentType} onChange={changeType} topLabel="Membresía" className="min-w-[190px] z-[50]" heightClass="h-11" />
+          <CustomDropdown options={ESTADOS_INSTITUCIONALES} value={currentEstado} onChange={(value: string) => updateFilters("estado", value)} topLabel="Estado" className="min-w-[160px] z-[50]" heightClass="h-11" />
 
           <button
             type="button"
@@ -393,16 +391,9 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
                   <p className="mt-0.5 text-xs font-medium text-slate-500">{activeTabConfig.description}</p>
                 </div>
 
-                {(activeChips.length > 0 || includeInactive) && (
+                {(activeChips.length > 0) && (
                   <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
-                    {includeInactive && (
-                      <button onClick={() => setIncludeInactive(false)} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600" title="Ocultar no vigentes">
-                        <span className="text-slate-400">No vigentes:</span>
-                        <span>Incluidos</span>
-                        <X size={12} />
-                      </button>
-                    )}
-                    {activeChips.map((chip) => (
+                                        {activeChips.map((chip) => (
                       <button key={chip.key} onClick={() => setAdvanced(chip.key, ADVANCED_DEFAULTS[chip.key])} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600" title={`Quitar ${chip.label}`}>
                         <span className="text-slate-400">{chip.label}:</span>
                         <span className="max-w-[160px] truncate">{chip.display}</span>
@@ -433,13 +424,6 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
                       <AppSelect label="Cuota pendiente" value={draft.pendiente} options={toSelectOptions(CUOTA_PENDIENTE)} onChange={(value) => setAdvanced("pendiente", value)} searchable portal />
                       <DateField label="Fin de membresía desde" value={draft.finDesde} onChange={(value) => setAdvanced("finDesde", value)} />
                       <DateField label="Fin de membresía hasta" value={draft.finHasta} onChange={(value) => setAdvanced("finHasta", value)} />
-                      <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
-                        <input type="checkbox" checked={includeInactive} onChange={(event) => setIncludeInactive(event.target.checked)} className="mt-0.5 h-4 w-4" />
-                        <span>
-                          <span className="block text-sm font-bold text-slate-700">Incluir no vigentes</span>
-                          <span className="block text-xs font-medium text-slate-500">Muestra separados, renunciantes, anulados y fallecidos. Estos registros no tienen acceso al portal.</span>
-                        </span>
-                      </label>
                     </div>
                   )}
 
@@ -461,7 +445,7 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentSo
             </div>
 
             <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-6 py-4 sm:flex-row">
-              <button onClick={() => { setDraft({ ...ADVANCED_DEFAULTS }); setIncludeInactive(false); }} disabled={draftAdvancedCount === 0} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600 transition-all hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:pointer-events-none disabled:opacity-40 sm:w-auto">
+              <button onClick={() => { setDraft({ ...ADVANCED_DEFAULTS }); }} disabled={draftAdvancedCount === 0} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600 transition-all hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:pointer-events-none disabled:opacity-40 sm:w-auto">
                 <Trash2 size={15} /> Limpiar selección
               </button>
               <div className="flex w-full items-center gap-3 sm:w-auto">
