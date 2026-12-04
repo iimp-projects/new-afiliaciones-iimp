@@ -38,7 +38,7 @@ function main(): void {
   const packagePath = required("--package");
   const previewPath = required("--preview");
   const environment = required("--env").toLowerCase();
-  if (environment !== "qa") throw new Error("REFUSE_ENV: la autorización firmada es para QA.");
+  if (!["qa", "prod"].includes(environment)) throw new Error("REFUSE_ENV: ambiente no soportado para autorización firmada.");
   const awsAccountId = required("--aws-account-id");
   const instanceId = required("--instance-id");
   const hostname = required("--hostname");

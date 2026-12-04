@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -58,8 +59,9 @@ function modeFromArgs(): Mode {
 }
 
 function assertEnvironment(env: string): void {
-  if (env === "prod") throw new Error("REFUSE_PROD: la importación a PRODUCCIÓN no está autorizada en esta fase.");
-  if (env === "qa") {
+  if (env === "prod") {
+    assertExecutionTarget(["--environment", "prod"]);
+  } else if (env === "qa") {
     assertExecutionTarget(["--environment", "qa"]);
   } else if (env === "local" || env === "test") {
     assertExecutionTarget(process.argv);
@@ -71,6 +73,37 @@ function assertEnvironment(env: string): void {
     }
   } else {
     throw new Error(`REFUSE_UNKNOWN_ENV: ${env}`);
+  }
+}
+
+async function assertProductionTarget(env: string): Promise<void> {
+  if (env !== "prod") return;
+  const rdsId = arg("--expect-instance-id")?.trim();
+  if (!rdsId) throw new Error("REFUSE_PROD_RDS_ID: APPLY/PREVIEW productivo requiere --expect-instance-id con el identificador RDS.");
+  const expectedEndpoint = process.env.INSTITUTIONAL_IMPORT_PROD_RDS_ENDPOINT?.trim();
+  if (!expectedEndpoint) throw new Error("REFUSE_PROD_RDS_ENDPOINT: falta INSTITUTIONAL_IMPORT_PROD_RDS_ENDPOINT.");
+  if (dbTarget().database !== "afiliaciones") throw new Error("REFUSE_PROD_DATABASE: la base destino debe ser afiliaciones.");
+  const region = process.env.AWS_DEFAULT_REGION ?? process.env.AWS_REGION ?? "us-east-2";
+  let info: { Endpoint?: string; DbName?: string | null; Status?: string };
+  try {
+    const raw = execFileSync("aws", [
+      "rds",
+      "describe-db-instances",
+      "--region",
+      region,
+      "--db-instance-identifier",
+      rdsId,
+      "--query",
+      "DBInstances[0].{Endpoint:Endpoint.Address,DbName:DBName,Status:DBInstanceStatus}",
+      "--output",
+      "json",
+    ], { encoding: "utf8" });
+    info = JSON.parse(raw) as typeof info;
+  } catch {
+    throw new Error("REFUSE_PROD_RDS_IDENTITY: no se pudo verificar la instancia RDS productiva.");
+  }
+  if (info.Status !== "available" || info.DbName !== "afiliaciones" || info.Endpoint !== expectedEndpoint) {
+    throw new Error("REFUSE_PROD_RDS_IDENTITY: RDS, base o endpoint no coinciden con el destino autorizado.");
   }
 }
 
@@ -90,7 +123,7 @@ function assertRemoteAuthorization(input: {
   plan: Awaited<ReturnType<typeof planImport>>;
   actorUserId: number | null;
 }): string | null {
-  if (input.env !== "qa") return null;
+  if (input.env !== "qa" && input.env !== "prod") return null;
   if (process.env.INSTITUTIONAL_IMPORT_REMOTE_AUTHORIZED !== "true") {
     throw new Error("REFUSE_REMOTE: falta INSTITUTIONAL_IMPORT_REMOTE_AUTHORIZED=true.");
   }
@@ -104,16 +137,19 @@ function assertRemoteAuthorization(input: {
   if (!expectedDb || expectedDb !== dbTarget().database) throw new Error("REFUSE_REMOTE: --expect-db no coincide con la base destino.");
   const instanceId = arg("--expect-instance-id");
   if (!instanceId) throw new Error("REFUSE_REMOTE: falta --expect-instance-id.");
-  const awsAccountId = process.env.INSTITUTIONAL_IMPORT_QA_AWS_ACCOUNT ?? "";
-  if (!awsAccountId) throw new Error("REFUSE_REMOTE: falta INSTITUTIONAL_IMPORT_QA_AWS_ACCOUNT.");
+  const awsAccountId = (input.env === "qa"
+    ? process.env.INSTITUTIONAL_IMPORT_QA_AWS_ACCOUNT
+    : process.env.INSTITUTIONAL_IMPORT_PROD_AWS_ACCOUNT) ?? "";
+  if (!awsAccountId) throw new Error(`REFUSE_REMOTE: falta la cuenta AWS esperada para ${input.env}.`);
   if (input.actorUserId == null) throw new Error("REFUSE_REMOTE: falta actor autorizado.");
   if (!hasFlag("--backup-verified")) throw new Error("REFUSE_REMOTE: falta --backup-verified.");
+  if (input.env === "prod" && !arg("--backup-id")) throw new Error("REFUSE_REMOTE: falta --backup-id productivo.");
   const fileSha256 = createHash("sha256").update(fs.readFileSync(input.packagePath)).digest("hex");
   const authorization = JSON.parse(fs.readFileSync(authFile, "utf8")) as ImportAuthorization;
   const verified = verifyImportAuthorization(
     authorization,
     {
-      environment: "qa",
+      environment: input.env,
       awsAccountId,
       instanceId,
       hostname: dbTarget().hostname,
@@ -196,6 +232,7 @@ function assertKnownArgs(): void {
     "--expect-db",
     "--expect-instance-id",
     "--backup-verified",
+    "--backup-id",
     "--authorization-file",
   ]);
   for (const value of process.argv.slice(2)) {
@@ -211,9 +248,15 @@ async function main(): Promise<void> {
   if (!file) throw new Error("Falta --file <paquete.json>.");
   const env = (arg("--env") ?? "local").toLowerCase();
   const mode = modeFromArgs();
+  if (env === "prod") {
+    const rdsId = arg("--expect-instance-id")?.trim();
+    if (!rdsId) throw new Error("PROD requiere --expect-instance-id con el identificador RDS.");
+    process.env.INSTITUTIONAL_IMPORT_PROD_RDS_ID = rdsId;
+  }
   assertEnvironment(env);
+  await assertProductionTarget(env);
   if (mode === "apply" && env !== "qa" && !hasFlag("--confirm")) {
-    throw new Error("APPLY requiere --confirm en LOCAL/TEST.");
+    throw new Error("APPLY requiere --confirm en LOCAL/TEST/PROD.");
   }
 
   const packagePath = path.resolve(file);
@@ -236,7 +279,7 @@ async function main(): Promise<void> {
     });
 
     let finalPlan = plan;
-    if (mode === "apply" && env === "qa") {
+    if (mode === "apply" && (env === "qa" || env === "prod")) {
       finalPlan = await planImport(prisma, pkg.payload);
       if (importPlanHash(finalPlan) !== importPlanHash(plan)) {
         throw new Error("REFUSE_AUTHORIZATION: los registros cambiaron desde el PREVIEW; ejecute un nuevo PREVIEW.");
@@ -249,6 +292,7 @@ async function main(): Promise<void> {
       checksum: pkg.manifest.checksum,
       fileSha256,
       authorizationId,
+      backupId: arg("--backup-id"),
       environment: env,
       mode,
       actorUserId,
@@ -278,6 +322,7 @@ async function main(): Promise<void> {
           entityId: pkg.manifest.packageId,
           newValues: {
             authorizationId,
+            backupId: arg("--backup-id"),
             environment: env,
             database: dbTarget().database,
             checksum: pkg.manifest.checksum,
@@ -316,3 +361,4 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });
+
