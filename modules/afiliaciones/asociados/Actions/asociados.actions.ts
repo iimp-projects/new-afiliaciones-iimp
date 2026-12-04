@@ -13,6 +13,7 @@ import {
   resolveInstitutionalCode,
 } from "../Services/asociadosQuery";
 import { resolveAssociateAdvancedFilters } from "../Services/asociadosDirectoryFilters";
+import { associateSieProfileService } from "../Services/AssociateSieProfileService";
 
 interface FetchAsociadosParams {
   page?: number;
@@ -64,6 +65,38 @@ function roleForHistorical(affiliateType: string | null | undefined) {
   return affiliateType === "STUDENT"
     ? { slug: "ASOCIADO_ESTUDIANTE", name: "Asociado Estudiante" }
     : { slug: "ASOCIADO_ACTIVO", name: "Asociado Activo" };
+}
+
+function mapSieProfileQuotas(response: Awaited<ReturnType<typeof associateSieProfileService.getByPersonId>>, institutionalCode: string) {
+  if (!response.registered) return null;
+  return response.quotas.map((quota) => ({
+    concept: quota.concepto,
+    institutionalCode,
+    quotaNumber: quota.numero,
+    year: quota.anno,
+    periodStart: quota.fechaInicio ? new Date(quota.fechaInicio) : null,
+    periodEnd: quota.fechaFin ? new Date(quota.fechaFin) : null,
+    paidAt: quota.fechaPago ? new Date(quota.fechaPago) : null,
+    amount: String(quota.monto),
+    currency: quota.moneda,
+    accountingStatus: quota.estadoContable === "Facturado" ? "FACTURADO" : "PENDIENTE",
+    isPresentInLastSuccessfulSync: true,
+    lastSeenAt: new Date(response.checkedAt),
+  }));
+}
+
+async function enrichHistoricalFinancialsFromSie(rows: any[]) {
+  const targets = rows.filter((row) => row.person && row.person.quotas.length === 0);
+  await Promise.allSettled(targets.map(async (row) => {
+    if (!row.person) return;
+    try {
+      const response = await associateSieProfileService.getByPersonId(row.person.id);
+      const quotas = mapSieProfileQuotas(response, row.externalCode);
+      if (quotas) row.person.quotas = quotas;
+    } catch {
+      // La card conserva "Sin información histórica" si SIE no responde.
+    }
+  }));
 }
 
 export async function fetchAsociadosAction(params: FetchAsociadosParams) {
@@ -187,6 +220,8 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
           })
         : [],
     ]);
+
+    await enrichHistoricalFinancialsFromSie(histRows);
 
     const v2Mapped = await Promise.all(
       v2Rows.map(async (application) => {

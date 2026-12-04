@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   appCount: vi.fn(),
   sieFindMany: vi.fn(),
   quotaGroupBy: vi.fn(),
+  sieProfileGet: vi.fn(),
 }));
 
 vi.mock("@/modules/auth/context/service", () => ({
@@ -24,6 +25,9 @@ vi.mock("@/lib/prisma", () => ({
       groupBy: mocks.quotaGroupBy,
     },
   },
+}));
+vi.mock("../Services/AssociateSieProfileService", () => ({
+  associateSieProfileService: { getByPersonId: mocks.sieProfileGet },
 }));
 vi.mock("@/modules/shared/Services/S3StorageService", () => ({
   S3StorageService: class {
@@ -47,6 +51,7 @@ describe("fetchAsociadosAction — gate del directorio", () => {
     mocks.appCount.mockResolvedValue(0);
     mocks.sieFindMany.mockResolvedValue([]);
     mocks.quotaGroupBy.mockResolvedValue([]);
+    mocks.sieProfileGet.mockResolvedValue({ registered: false, checkedAt: "2026-12-04T00:00:00.000Z" });
   });
 
   it("exige read:associates (no read:memberships) para listar el directorio", async () => {
@@ -133,5 +138,40 @@ describe("fetchAsociadosAction — gate del directorio", () => {
       id: { in: [7] },
       quotas: { some: { concept: "CUOTA", accountingStatus: "PENDIENTE" } },
     });
+  });
+
+  it("enriquece la card histórica desde SIE cuando no hay cuotas locales (caso 12617)", async () => {
+    mocks.sieFindMany
+      .mockResolvedValueOnce([{ id: 100, personId: 13244, updatedAt: new Date("2026-11-22T00:00:00.000Z") }])
+      .mockResolvedValueOnce([{
+        id: 100,
+        externalCode: "12617",
+        updatedAt: new Date("2026-11-22T00:00:00.000Z"),
+        sourceType: "A",
+        sourceDescription: "SIE",
+        category: { code: "A", name: "Activo", mappedAffiliateType: "ACTIVE" },
+        person: {
+          id: 13244, firstName: "Caso", paternalLastName: "Diecisiete", maternalLastName: null,
+          documentType: "DNI", documentNumber: "76910439", createdAt: new Date("2026-11-22T00:00:00.000Z"),
+          deletedAt: null, user: null, quotas: [], contacts: [], academicInfos: [], employmentInfos: [],
+          professionalExperiences: [], addresses: [], nationality: null, applications: [],
+        },
+      }]);
+    mocks.sieProfileGet.mockResolvedValue({
+      registered: true,
+      checkedAt: "2026-12-04T00:00:00.000Z",
+      quotas: [
+        { concepto: "INSCRIPCION", numero: null, monto: 150, moneda: "S/", anno: 2026, tipo: "Activo", estadoContable: "Facturado", fechaPago: "2026-11-22", fechaInicio: "", fechaFin: "", docGSer: "F001", docGNro: "1" },
+        { concepto: "CUOTA", numero: 1, monto: 150, moneda: "S/", anno: 2026, tipo: "Activo", estadoContable: "Facturado", fechaPago: "2026-11-22", fechaInicio: "2026-11-20", fechaFin: "2027-11-19", docGSer: "F001", docGNro: "1" },
+      ],
+    });
+
+    const result = await fetchAsociadosAction({ page: 1, pageSize: 8 });
+
+    expect(mocks.sieProfileGet).toHaveBeenCalledWith(13244);
+    expect(result.data[0].person?.quotas).toEqual([
+      expect.objectContaining({ concept: "INSCRIPCION", amount: "150", currency: "S/", accountingStatus: "FACTURADO", paidAt: new Date("2026-11-22"), institutionalCode: "12617" }),
+      expect.objectContaining({ concept: "CUOTA", periodStart: new Date("2026-11-20"), periodEnd: new Date("2027-11-19") }),
+    ]);
   });
 });
