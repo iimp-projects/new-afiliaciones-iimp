@@ -47,16 +47,14 @@ function dateValue(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function filterQuotasForHistoricalCode(quotas: any[], code: string | null): any[] {
-  if (!code) return quotas;
-  const normalizedCode = code.trim().padStart(5, "0");
-  return quotas.filter((quota) => {
-    if (!quota?.institutionalCode) return true;
-    return String(quota.institutionalCode).trim().padStart(5, "0") === normalizedCode;
-  });
-}
-
-function resolveHistoricalMembershipDate(quotas: any[]): { date: Date; source: "INSCRIPCION" | "PAID_CUOTA" } | null {
+function resolveHistoricalMembershipDate(quotas: any[]): { date: Date; source: "MEMBERSHIP_PERIOD" | "INSCRIPCION" | "PAID_CUOTA" } | null {
+  const membershipPeriodDates = quotas
+    .filter((quota) => quota?.concept === "CUOTA")
+    .map((quota) => dateValue(quota?.periodStart))
+    .filter((date): date is Date => date !== null);
+  if (membershipPeriodDates.length > 0) {
+    return { date: membershipPeriodDates.reduce((earliest, date) => (date < earliest ? date : earliest)), source: "MEMBERSHIP_PERIOD" };
+  }
   const inscriptionDates = quotas
     .filter((quota) => quota?.concept === "INSCRIPCION")
     .map((quota) => dateValue(quota?.paidAt) ?? dateValue(quota?.periodStart))
@@ -99,9 +97,7 @@ export class AsociadosMapper {
     const completion = application?.history?.find((item: any) => item.newStatus === "COMPLETED");
     const paidPayment = application?.payments?.find((item: any) => item.status === "PAID");
     const rawSieQuotas: any[] = Array.isArray(user.person?.quotas) ? user.person.quotas : [];
-    const sieQuotas = isHistorical
-      ? filterQuotasForHistoricalCode(rawSieQuotas, user.institutionalCode ?? user.sieCode ?? null)
-      : rawSieQuotas;
+    const sieQuotas = rawSieQuotas;
     const quotaPerson = { ...user.person, quotas: sieQuotas };
     const firstQuotaDate = resolveFirstQuotaDate(quotaPerson);
     const historicalDate = isHistorical ? resolveHistoricalMembershipDate(sieQuotas) : null;
@@ -114,9 +110,7 @@ export class AsociadosMapper {
           ? formatPeruDate(memberSince)
           : null;
     const memberSinceDisplay = memberSinceLabel ?? (isHistorical ? "Sin fecha histórica" : "No registrado");
-    const memberSinceSource = isHistorical
-      ? historicalDate?.source === "PAID_CUOTA" ? "SIE" : historicalDate ? "SIE" : undefined
-      : firstQuotaDate ? "SIE" : "IIMP";
+    const memberSinceSource = isHistorical ? (historicalDate ? "SIE" : undefined) : firstQuotaDate ? "SIE" : "IIMP";
     const memberSinceTooltip = historicalDate?.source === "PAID_CUOTA"
       ? "Fecha referencial basada en la primera cuota histórica pagada registrada en el SIE"
       : undefined;

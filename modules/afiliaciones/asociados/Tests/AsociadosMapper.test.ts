@@ -139,7 +139,7 @@ describe("AsociadosMapper", () => {
       },
     });
     const memberSince = card.atomicValidations?.find((item) => item.label === "Miembro desde");
-    expect(memberSince?.statusLabel).toBe("20/12/2014");
+    expect(memberSince?.statusLabel).toBe("01/01/2015");
     expect(memberSince?.status).toBe("check");
     expect(memberSince?.assignee?.name).toBe("SIE");
     expect(memberSince?.tooltip).toBeUndefined();
@@ -151,8 +151,8 @@ describe("AsociadosMapper", () => {
       person: {
         firstName: "Jose", paternalLastName: "Briceno", documentType: "DNI", documentNumber: "10000024", contacts: [], professionalExperiences: [], applications: [],
         quotas: [
-          { concept: "CUOTA", quotaNumber: 1, year: 2016, periodStart: new Date("2016-02-01T00:00:00.000Z"), paidAt: new Date("2016-02-05T00:00:00.000Z") },
-          { concept: "CUOTA", quotaNumber: 2, year: 2016, periodStart: new Date("2016-03-01T00:00:00.000Z"), paidAt: null },
+          { concept: "CUOTA", quotaNumber: 1, year: 2016, periodStart: null, paidAt: new Date("2016-02-05T00:00:00.000Z") },
+          { concept: "CUOTA", quotaNumber: 2, year: 2016, periodStart: null, paidAt: null },
         ],
       },
     });
@@ -292,7 +292,7 @@ describe("AsociadosMapper", () => {
     expect(byLabel.get("Cuotas")?.statusLabel).toBe("Sin información histórica");
   });
 
-  it("no mezcla cuotas de otro código institucional", () => {
+  it("resuelve las cuotas por persona aunque el código histórico haya cambiado", () => {
     const card = AsociadosMapper.toCardData({
       id: 912, source: "SIE_HISTORICAL", status: "COMPLETED", updatedAt: new Date(), role: { slug: "ASOCIADO_ACTIVO" }, institutionalCode: "00223", sieCode: "00223",
       person: {
@@ -304,8 +304,8 @@ describe("AsociadosMapper", () => {
       },
     });
     const memberSince = card.atomicValidations?.find((item) => item.label === "Miembro desde");
-    expect(memberSince?.statusLabel).toBe("02/01/2020");
-    expect(card.atomicValidations?.find((item) => item.label === "Cuotas")?.statusLabel).toBe("1 pendiente");
+    expect(memberSince?.statusLabel).toBe("01/01/2018");
+    expect(card.atomicValidations?.find((item) => item.label === "Cuotas")?.statusLabel).toBe("2 pendientes");
   });
 
   it("muestra Sin pendientes cuando las cuotas pagadas no tienen saldo pendiente", () => {
@@ -320,5 +320,23 @@ describe("AsociadosMapper", () => {
     const row = card.atomicValidations?.find((item) => item.label === "Cuotas");
     expect(row?.statusLabel).toBe("Sin pendientes");
     expect(row?.status).toBe("check");
+  });
+
+  it("reproduce el caso 12614: cuotas bajo SocCod anterior y código actual", () => {
+    const card = AsociadosMapper.toCardData({
+      id: 914, source: "SIE_HISTORICAL", status: "COMPLETED", updatedAt: new Date(), role: { slug: "ASOCIADO_ACTIVO" }, institutionalCode: "12614", sieCode: "12614",
+      person: {
+        firstName: "Caso", paternalLastName: "Catorce", documentType: "DNI", documentNumber: "42229293", contacts: [], professionalExperiences: [], applications: [],
+        quotas: [
+          { concept: "CUOTA", institutionalCode: "04091", quotaNumber: 1, year: 2026, periodStart: new Date("2026-11-05T00:00:00.000Z"), paidAt: new Date("2026-11-06T00:00:00.000Z"), amount: "150", currency: "S/", accountingStatus: "FACTURADO" },
+          { concept: "INSCRIPCION", institutionalCode: "04091", quotaNumber: null, year: 2026, periodStart: null, paidAt: new Date("2026-11-06T00:00:00.000Z"), amount: "150", currency: "S/", accountingStatus: "FACTURADO" },
+        ],
+      },
+    });
+    expect(card.atomicValidations?.find((item) => item.label === "Miembro desde")?.statusLabel).toBe("05/11/2026");
+    const inscription = card.atomicValidations?.find((item) => item.label === "Inscripción");
+    expect(inscription?.statusLabel).toBe("Pagada · SIE");
+    expect(inscription?.assignee?.name).toBe("S/ 150.00");
+    expect(card.atomicValidations?.find((item) => item.label === "Cuotas")?.statusLabel).toBe("Sin pendientes");
   });
 });
