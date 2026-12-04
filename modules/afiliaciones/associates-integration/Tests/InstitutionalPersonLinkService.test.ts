@@ -90,8 +90,8 @@ describe("InstitutionalPersonLinkService.getStatus", () => {
     const repo = repository({
       getPerson: vi.fn().mockResolvedValue(person({
         sieRecords: [
-          { externalCode: "07819", linkStatus: "LINKED", updatedAt: new Date("2026-11-30T12:00:00.000Z") },
-          { externalCode: "12570", linkStatus: "LINKED", updatedAt: new Date("2026-10-07T12:00:00.000Z") },
+          { externalCode: "07819", linkStatus: "LINKED", sourceType: "A", updatedAt: new Date("2026-11-30T12:00:00.000Z") },
+          { externalCode: "12570", linkStatus: "LINKED", sourceType: "X", updatedAt: new Date("2026-10-07T12:00:00.000Z") },
         ],
       })),
     });

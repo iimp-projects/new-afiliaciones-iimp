@@ -14,17 +14,25 @@ import { execSync } from "child_process";
 
 const QA_AWS_ACCOUNT = "564914947461";
 const QA_AWS_REGION = "us-east-2";
+const PROD_AWS_ACCOUNT = "564914947461";
+const PROD_AWS_REGION = "us-east-2";
 const AUTHORIZED_LOCAL_DATABASES = new Set(["local_bd_afiliaciones", "bd_afiliaciones_qa_clone"]);
 
 export function assertExecutionTarget(argv: string[]): void {
   const envIdx = argv.indexOf("--environment");
   const environment = envIdx !== -1 ? argv[envIdx + 1] : "local";
 
-  if (environment === "qa") {
+  if (environment === "qa" || environment === "prod") {
     const account = execSync("aws sts get-caller-identity --query Account --output text", { encoding: "utf8" }).trim();
-    if (account !== QA_AWS_ACCOUNT) throw new Error(`REFUSE_WRONG_AWS_ACCOUNT: ${account}. Se espera ${QA_AWS_ACCOUNT}.`);
+    const expectedAccount = environment === "qa" ? QA_AWS_ACCOUNT : PROD_AWS_ACCOUNT;
+    if (account !== expectedAccount) throw new Error(`REFUSE_WRONG_AWS_ACCOUNT: ${account}. Se espera ${expectedAccount}.`);
     const region = process.env.AWS_DEFAULT_REGION ?? process.env.AWS_REGION ?? "";
-    if (region !== QA_AWS_REGION) throw new Error(`REFUSE_WRONG_REGION: ${region}. Se espera ${QA_AWS_REGION}.`);
+    const expectedRegion = environment === "qa" ? QA_AWS_REGION : PROD_AWS_REGION;
+    if (region !== expectedRegion) throw new Error(`REFUSE_WRONG_REGION: ${region}. Se espera ${expectedRegion}.`);
+    if (environment === "prod") {
+      const rdsId = process.env.INSTITUTIONAL_IMPORT_PROD_RDS_ID ?? "";
+      if (!rdsId) throw new Error("REFUSE_PROD_RDS_ID: falta INSTITUTIONAL_IMPORT_PROD_RDS_ID.");
+    }
     return;
   }
 

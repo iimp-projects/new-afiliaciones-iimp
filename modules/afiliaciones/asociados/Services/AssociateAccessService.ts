@@ -79,7 +79,7 @@ export class AssociateAccessService {
       include: {
         contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
         user: { include: { role: { select: { slug: true } }, credentials: { where: { type: CredentialType.PASSWORD, isActive: true }, select: { id: true } } } },
-        sieAssociateRecords: { where: { provider: "SIE", linkStatus: "LINKED" }, include: { category: true }, orderBy: { updatedAt: "desc" }, take: 1 },
+        sieAssociateRecords: { where: { linkStatus: "LINKED" }, include: { category: true }, orderBy: { updatedAt: "desc" }, take: 1 },
         applications: { where: { deletedAt: null, status: ApplicationStatus.COMPLETED }, select: { id: true, affiliateType: true }, orderBy: { updatedAt: "desc" }, take: 1 },
         _count: { select: { quotas: true } },
       },

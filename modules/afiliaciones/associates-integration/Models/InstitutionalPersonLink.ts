@@ -65,6 +65,8 @@ export type PersonIdentitySnapshot = {
   sieRecords: Array<{
     externalCode: string;
     linkStatus: string;
+    sourceType?: string | null;
+    category?: { code?: string | null; mappedAffiliateType?: string | null } | null;
     updatedAt: Date;
   }>;
 };

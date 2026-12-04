@@ -76,7 +76,7 @@ export async function syncQuotaMembershipCategory(
   if (!target) return false;
 
   const record = await tx.sieAssociateRecord.findFirst({
-    where: { personId: input.personId, provider: "SIE", linkStatus: "LINKED" },
+    where: { personId: input.personId, provider: { in: ["SIE", "AFILIACIONES"] }, linkStatus: "LINKED" },
     select: { id: true, sourceType: true, category: { select: { code: true } } },
   });
   if (!record) return false;

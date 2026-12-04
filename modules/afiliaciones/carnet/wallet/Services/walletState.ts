@@ -34,7 +34,7 @@ export async function loadWalletCard(
   }
 
   const appBaseUrl = getAppBaseUrl(process.env, { allowDevDefault: true });
-  const associateCode = data.code ?? `A-${personId}`;
+  const associateCode = data.code ?? "PENDIENTE";
   const snapshot: WalletCardSnapshot = {
     personId,
     cardId: card.id,

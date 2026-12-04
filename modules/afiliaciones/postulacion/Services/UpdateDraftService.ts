@@ -6,6 +6,7 @@ import { ObservationStatus, Prisma, ValidationAction, ValidationStatus } from "@
 import { ApplicationStatusCalculatorService } from "./ApplicationStatusCalculatorService";
 import { NotifyApplicantService } from "./NotifyApplicantService";
 import { AssociateProvisioningService } from "../../asociados/Services/AssociateProvisioningService";
+import { institutionalIncorporationCodeCoordinator } from "../../asociados/Services/InstitutionalIncorporationCodeCoordinator";
 import { ApplicationAccessService } from "./ApplicationAccessService";
 import { ApplicationFlowError } from "./Exceptions/ApplicationFlowError";
 import { AssociatesIntegrationService } from "../../associates-integration/Services/AssociatesIntegrationService";
@@ -574,6 +575,9 @@ export class UpdateDraftService {
             }
 
             await new ApplicationStatusCalculatorService(integrationService).recalculate(applicationId, tx, (preparedId) => { integrationId = preparedId; });
+        });
+        await institutionalIncorporationCodeCoordinator.ensureCodeForCompletedApplication(applicationId, {
+          sourceEvent: "UPDATE_DRAFT_COMPLETION",
         });
         if (integrationId) await integrationService.processAfterCommit(integrationId);
         if (integrationId) await new AssociateProvisioningService().provisionCompletedApplication(applicationId);
