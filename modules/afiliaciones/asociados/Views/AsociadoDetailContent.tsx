@@ -19,7 +19,6 @@ import { InstitutionalIdentitySection } from "../Components/InstitutionalIdentit
 import { AdminCarnetPanel } from "@/modules/afiliaciones/carnet/Views/AdminCarnetPanel";
 import {
   resolveInstitutionalCodeView,
-  resolveInternalCode,
   resolveMembershipEnd,
   resolvePendingQuotaSummary,
 } from "../Services/associateInstitutionalSummary";
@@ -57,7 +56,6 @@ export function buildAssociateExecutiveSummary(user: any, application: any, comp
     .slice(0, 3);
 
   const institutional = resolveInstitutionalCodeView(user);
-  const internalCode = resolveInternalCode(user);
   const pendingQuota = resolvePendingQuotaSummary(user.person?.quotas);
   const membershipEnd = resolveMembershipEnd(user.person?.quotas);
   const rawAccountStatus = user?.person?.user?.status ?? (isHistorical ? null : user?.status ?? null);
@@ -78,7 +76,6 @@ export function buildAssociateExecutiveSummary(user: any, application: any, comp
     accountStatus,
     institutionalCode: institutional.code,
     institutionalCodeStatus: institutional.status,
-    internalCode,
     pendingQuota,
     membershipEnd,
     verifiedMemberSince,
@@ -321,7 +318,7 @@ function AssociateExecutiveSummary({ user, application, completion, payments, is
   const institutionalLabel = summary.institutionalCodeStatus === "CONFIRMED"
     ? summary.institutionalCode ?? "No disponible"
     : summary.institutionalCodeStatus === "PENDING"
-      ? "Pendiente de vinculación"
+      ? "Pendiente de asignación"
       : "No disponible";
   const pendingLabel = summary.pendingQuota
     ? `${summary.pendingQuota.count === 0 ? "Sin pendientes" : `${summary.pendingQuota.count} pendiente${summary.pendingQuota.count === 1 ? "" : "s"}`}${summary.pendingQuota.snapshotAt ? ` · SIE ${formatDate(summary.pendingQuota.snapshotAt)}` : ""}`
@@ -364,12 +361,8 @@ function AssociateExecutiveSummary({ user, application, completion, payments, is
             <dd className="text-sm font-bold text-slate-800">{summary.category}</dd>
           </div>
           <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
-            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Código institucional (SIE)</dt>
+            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Código de asociado</dt>
             <dd className="text-sm font-black text-[#C5A059]">{institutionalLabel}</dd>
-          </div>
-          <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
-            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Código interno</dt>
-            <dd className="text-sm font-bold text-slate-700">{summary.internalCode ?? "No registrado"}</dd>
           </div>
           <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
             <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Fecha de afiliación</dt>

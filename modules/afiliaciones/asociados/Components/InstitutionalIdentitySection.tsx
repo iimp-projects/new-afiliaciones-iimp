@@ -131,36 +131,37 @@ export function InstitutionalIdentitySection({
 
 export function InstitutionalIdentityCard({
   data,
-  internalCode,
   institutionalCode,
   canLink,
   onLink,
 }: {
   data: InstitutionalPersonLinkView;
-  internalCode: string | null;
+  internalCode?: string | null;
   institutionalCode: string | null;
   canLink: boolean;
   onLink: () => void;
 }) {
   const showLinkAction = canLink && !data.link && !data.reviewRequired;
+  const associateCode = data.institutionalCode ?? institutionalCode;
+  const personCodeLabel = data.link?.epeCod
+    ?? (data.status === "REVIEW_REQUIRED" ? "Requiere revisión" : associateCode ? "No requerido" : "Pendiente de vinculación");
+  const linkStatusLabel = data.status === "PENDING" && associateCode ? "No requerido" : STATUS_LABELS[data.status];
+  const linkStatusClass = data.status === "PENDING" && associateCode
+    ? "border-slate-200 bg-slate-50 text-slate-600"
+    : STATUS_CLASSES[data.status];
 
   return (
     <div className="mt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] font-semibold text-slate-500">Estado de vinculación</span>
-        <span className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-bold ${STATUS_CLASSES[data.status]}`}>
-          {STATUS_LABELS[data.status]}
+        <span className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-bold ${linkStatusClass}`}>
+          {linkStatusLabel}
         </span>
       </div>
 
       <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-        <DataPoint label="Código interno" value={data.internalCode ?? internalCode ?? "No registrado"} />
-        <DataPoint
-          label="Código de persona SIE"
-          value={data.link?.epeCod ?? (data.status === "REVIEW_REQUIRED" ? "Requiere revisión" : "Pendiente de vinculación")}
-          mono={Boolean(data.link)}
-        />
-        <DataPoint label="Código de asociado" value={data.institutionalCode ?? institutionalCode ?? "Sin código"} mono={Boolean(data.institutionalCode ?? institutionalCode)} />
+        <DataPoint label="Código de persona SIE" value={personCodeLabel} mono={Boolean(data.link)} />
+        <DataPoint label="Código de asociado" value={associateCode ?? "Sin código"} mono={Boolean(associateCode)} />
         <DataPoint
           label="Última verificación"
           value={data.link?.lastVerifiedAt ? formatPeruDate(data.link.lastVerifiedAt) : "No verificada"}

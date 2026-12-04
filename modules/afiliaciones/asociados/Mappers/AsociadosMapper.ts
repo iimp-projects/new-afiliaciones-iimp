@@ -6,7 +6,6 @@ import { formatFullName } from "@/modules/shared/Utils/personName";
 import { paymentOriginLabel } from "@/modules/afiliaciones/payments/Models/PaymentOrigin";
 import {
   resolveInstitutionalCodeView,
-  resolveInternalCode,
   resolvePendingQuotaSummary,
 } from "../Services/associateInstitutionalSummary";
 
@@ -90,7 +89,6 @@ export class AsociadosMapper {
     const documentNumber = user.person?.documentNumber ?? "No registrado";
     const institutional = resolveInstitutionalCodeView(user);
     const institutionalCode = institutional.code;
-    const internalCode = resolveInternalCode(user);
     const pendingQuota = resolvePendingQuotaSummary(user.person?.quotas);
     const code = isHistorical ? (institutionalCode ?? documentNumber) : documentNumber;
     const documentType = user.person?.documentType;
@@ -102,7 +100,7 @@ export class AsociadosMapper {
     const institutionalLabel = institutional.status === "CONFIRMED"
       ? institutional.code ?? "No disponible"
       : institutional.status === "PENDING"
-        ? "Pendiente de vinculación"
+        ? "Pendiente de asignación"
         : "No disponible";
     const institutionalStatus: AtomicValidationStatus =
       institutional.status === "CONFIRMED" ? "check" : institutional.status === "PENDING" ? "pending" : "dash";
@@ -112,24 +110,21 @@ export class AsociadosMapper {
         : institutional.status === "PENDING"
           ? "bg-amber-50 text-amber-700"
           : "bg-slate-100 text-slate-600";
-    const showInternalCode = Boolean(internalCode && internalCode !== institutional.code);
+    const institutionalAssignee = institutional.status === "CONFIRMED" ? (isHistorical ? "SIE" : "IIMP") : undefined;
     const baseValidations: AtomicValidation[] = isHistorical
       ? [
-          cardLine("UserCheck", "Código SIE", institutionalLabel, institutionalStatus, institutionalColor, institutional.status === "CONFIRMED" ? "SIE" : undefined),
+          cardLine("UserCheck", "Código de asociado", institutionalLabel, institutionalStatus, institutionalColor, institutionalAssignee),
           cardLine("CalendarDays", "Miembro desde", memberSinceLabel ?? "No registrado", memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", "SIE"),
           ...(isStudent ? [cardLine("GraduationCap", "Institución", "No registrada", "dash", "bg-slate-100 text-slate-600")] : []),
           cardLine("CreditCard", "Inscripción", inscriptionLabel, inscriptionStatus, inscriptionColor, inscriptionAmount),
         ]
       : [
-          cardLine("UserCheck", "Código SIE", institutionalLabel, institutionalStatus, institutionalColor, institutional.status === "CONFIRMED" ? "SIE" : undefined),
+          cardLine("UserCheck", "Código de asociado", institutionalLabel, institutionalStatus, institutionalColor, institutionalAssignee),
           cardLine("CalendarDays", "Miembro desde", memberSinceLabel ?? "No registrado", memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", memberSinceSource),
           ...(isStudent ? [cardLine("GraduationCap", "Institución", academicUniversity ?? "No registrada", academicUniversity ? "check" : "dash", academicUniversity ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")] : []),
           cardLine("CreditCard", "Inscripción", inscriptionLabel, inscriptionStatus, inscriptionColor, inscriptionAmount),
         ];
     const extraValidations: AtomicValidation[] = [];
-    if (showInternalCode && internalCode) {
-      extraValidations.push(cardLine("Hash", "Código interno", internalCode, "dash", "bg-slate-100 text-slate-600", "IIMP"));
-    }
     if (pendingQuota) {
       extraValidations.push(
         cardLine(

@@ -5,7 +5,7 @@ import { shouldShowEvaluationContext } from "@/modules/shared/Components/SmartCa
 describe("AsociadosMapper", () => {
   it("mantiene filas compactas para un asociado activo", () => {
     const card = AsociadosMapper.toCardData({ id: 9, status: "ACTIVE", updatedAt: new Date("2026-09-03T10:00:00.000Z"), role: { slug: "ASOCIADO_ACTIVO" }, person: { firstName: "Andrea", paternalLastName: "Paredes", documentNumber: "41000057", contacts: [{ email: "andrea@example.com", phoneNumber: "999999999", isPrimary: true }], professionalExperiences: [{ company: { name: "Minera IIMP" }, isCurrent: true }], applications: [{ status: "COMPLETED", updatedAt: new Date("2026-08-07T10:00:00.000Z"), history: [{ newStatus: "COMPLETED", createdAt: new Date("2026-08-07T10:00:00.000Z") }], payments: [{ status: "PAID", totalAmount: "300", gateway: "NIUBIZ", paymentChannel: "web" }] }] } });
-    expect(card.atomicValidations?.map((item) => item.label)).toEqual(["Código SIE", "Miembro desde", "Inscripción"]);
+    expect(card.atomicValidations?.map((item) => item.label)).toEqual(["Código de asociado", "Miembro desde", "Inscripción"]);
     expect(card.identity.email).toBe("andrea@example.com");
     expect(card.identity.phone).toBe("999999999");
     expect(card.hideContactDetails).toBe(true);
@@ -15,7 +15,7 @@ describe("AsociadosMapper", () => {
   it("muestra Institución para estudiantes y admite nombres largos", () => {
     const institution = "Universidad Nacional Mayor de San Marcos";
     const card = AsociadosMapper.toCardData({ id: 10, status: "ACTIVE", updatedAt: new Date(), role: { slug: "ASOCIADO_ESTUDIANTE" }, person: { firstName: "Ana", paternalLastName: "Ríos", documentNumber: "70000001", academicInfos: [{ university: { name: institution } }], applications: [{ status: "COMPLETED", history: [], payments: [] }] } });
-    expect(card.atomicValidations?.map((item) => item.label)).toEqual(["Código SIE", "Miembro desde", "Institución", "Inscripción"]);
+    expect(card.atomicValidations?.map((item) => item.label)).toEqual(["Código de asociado", "Miembro desde", "Institución", "Inscripción"]);
     expect(card.atomicValidations?.[2].statusLabel).toBe(institution);
     expect(card.atomicValidations?.at(-1)?.statusLabel).toBe("Gratuita");
     expect(card.atomicValidations?.at(-1)?.assignee).toBeUndefined();
@@ -97,25 +97,22 @@ describe("AsociadosMapper", () => {
     expect(card.identity.subtitle).toBe("Documento P11219869");
   });
 
-  it("muestra el código institucional confirmado y 'Pendiente de vinculación' cuando no existe", () => {
+  it("muestra el código oficial confirmado y 'Pendiente de asignación' cuando no existe", () => {
     const withoutCode = AsociadosMapper.toCardData(user("DNI", "41000057"));
-    expect(withoutCode.atomicValidations?.[0].label).toBe("Código SIE");
-    expect(withoutCode.atomicValidations?.[0].statusLabel).toBe("Pendiente de vinculación");
+    expect(withoutCode.atomicValidations?.[0].label).toBe("Código de asociado");
+    expect(withoutCode.atomicValidations?.[0].statusLabel).toBe("Pendiente de asignación");
 
     const withCode = AsociadosMapper.toCardData({ ...user("DNI", "41000057"), institutionalCode: "12345" });
     expect(withCode.atomicValidations?.[0].statusLabel).toBe("12345");
-    expect(withCode.atomicValidations?.[0].assignee?.name).toBe("SIE");
+    expect(withCode.atomicValidations?.[0].assignee?.name).toBe("IIMP");
   });
 
-  it("distingue el código interno almacenado del código institucional", () => {
+  it("no renderiza el código interno A- como segundo código", () => {
     const base = user("DNI", "41000057");
     const card = AsociadosMapper.toCardData({ ...base, person: { ...base.person, id: 41, associateCode: "A-00041" } });
-    const institutional = card.atomicValidations?.find((item) => item.label === "Código SIE");
-    const internal = card.atomicValidations?.find((item) => item.label === "Código interno");
 
-    expect(institutional?.statusLabel).toBe("Pendiente de vinculación");
-    expect(internal?.statusLabel).toBe("A-00041");
-    expect(internal?.assignee?.name).toBe("IIMP");
+    expect(card.atomicValidations?.some((item) => item.label === "Código interno")).toBe(false);
+    expect(JSON.stringify(card.atomicValidations)).not.toContain("A-00041");
   });
 
   it("reconoce un asociado histórico SIE sin expediente como COMPLETADO con origen y código visible", () => {
