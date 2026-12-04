@@ -361,7 +361,7 @@ function AssociateExecutiveSummary({ user, application, completion, payments, is
             <dd className="text-sm font-bold text-slate-800">{summary.category}</dd>
           </div>
           <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
-            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Código de asociado</dt>
+            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Código</dt>
             <dd className="text-sm font-black text-[#C5A059]">{institutionalLabel}</dd>
           </div>
           <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
