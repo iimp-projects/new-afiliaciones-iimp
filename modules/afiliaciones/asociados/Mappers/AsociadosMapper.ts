@@ -41,17 +41,51 @@ function resolveFirstQuotaDate(person: any): Date | null {
   return (membershipDates.length > 0 ? membershipDates : allDates).reduce((earliest, date) => (date < earliest ? date : earliest));
 }
 
+function dateValue(value: unknown): Date | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function filterQuotasForHistoricalCode(quotas: any[], code: string | null): any[] {
+  if (!code) return quotas;
+  const normalizedCode = code.trim().padStart(5, "0");
+  return quotas.filter((quota) => {
+    if (!quota?.institutionalCode) return true;
+    return String(quota.institutionalCode).trim().padStart(5, "0") === normalizedCode;
+  });
+}
+
+function resolveHistoricalMembershipDate(quotas: any[]): { date: Date; source: "INSCRIPCION" | "PAID_CUOTA" } | null {
+  const inscriptionDates = quotas
+    .filter((quota) => quota?.concept === "INSCRIPCION")
+    .map((quota) => dateValue(quota?.paidAt) ?? dateValue(quota?.periodStart))
+    .filter((date): date is Date => date !== null);
+  if (inscriptionDates.length > 0) {
+    return { date: inscriptionDates.reduce((earliest, date) => (date < earliest ? date : earliest)), source: "INSCRIPCION" };
+  }
+  const paidCuotaDates = quotas
+    .filter((quota) => quota?.concept === "CUOTA")
+    .map((quota) => dateValue(quota?.paidAt))
+    .filter((date): date is Date => date !== null);
+  if (paidCuotaDates.length > 0) {
+    return { date: paidCuotaDates.reduce((earliest, date) => (date < earliest ? date : earliest)), source: "PAID_CUOTA" };
+  }
+  return null;
+}
+
 function resolveSieInscription(person: any): any | null {
   const quotas: any[] = Array.isArray(person?.quotas) ? person.quotas : [];
   const inscriptions = quotas.filter((quota) => quota?.concept === "INSCRIPCION");
   if (inscriptions.length === 0) return null;
-  return inscriptions.reduce((earliest, quota) => {
-    const quotaDate = toQuotaDate(quota);
-    const earliestDate = toQuotaDate(earliest);
-    if (!earliestDate) return quota;
-    if (!quotaDate) return earliest;
-    return quotaDate < earliestDate ? quota : earliest;
-  });
+  const paid = inscriptions
+    .filter((quota) => dateValue(quota?.paidAt) !== null)
+    .sort((left, right) => (dateValue(left.paidAt)!.getTime() - dateValue(right.paidAt)!.getTime()));
+  if (paid.length > 0) return paid[0];
+  const dated = inscriptions
+    .filter((quota) => dateValue(quota?.periodStart) !== null)
+    .sort((left, right) => (dateValue(left.periodStart)!.getTime() - dateValue(right.periodStart)!.getTime()));
+  return dated[0] ?? inscriptions[0];
 }
 
 export class AsociadosMapper {
@@ -64,30 +98,49 @@ export class AsociadosMapper {
     const application = applications.find((item: any) => item.status === "COMPLETED") ?? applications[0];
     const completion = application?.history?.find((item: any) => item.newStatus === "COMPLETED");
     const paidPayment = application?.payments?.find((item: any) => item.status === "PAID");
-    const firstQuotaDate = resolveFirstQuotaDate(user.person);
-    const memberSince = firstQuotaDate ?? completion?.createdAt ?? application?.updatedAt;
-    const memberSinceLabel = firstQuotaDate ? formatCalendarDate(firstQuotaDate) : memberSince ? formatPeruDate(memberSince) : null;
+    const rawSieQuotas: any[] = Array.isArray(user.person?.quotas) ? user.person.quotas : [];
+    const sieQuotas = isHistorical
+      ? filterQuotasForHistoricalCode(rawSieQuotas, user.institutionalCode ?? user.sieCode ?? null)
+      : rawSieQuotas;
+    const quotaPerson = { ...user.person, quotas: sieQuotas };
+    const firstQuotaDate = resolveFirstQuotaDate(quotaPerson);
+    const historicalDate = isHistorical ? resolveHistoricalMembershipDate(sieQuotas) : null;
+    const memberSince = isHistorical ? historicalDate?.date ?? null : firstQuotaDate ?? completion?.createdAt ?? application?.updatedAt;
+    const memberSinceLabel = historicalDate
+      ? formatCalendarDate(historicalDate.date)
+      : firstQuotaDate
+        ? formatCalendarDate(firstQuotaDate)
+        : memberSince
+          ? formatPeruDate(memberSince)
+          : null;
     const memberSinceDisplay = memberSinceLabel ?? (isHistorical ? "Sin fecha histórica" : "No registrado");
-    const memberSinceSource = firstQuotaDate ? "SIE" : "IIMP";
-    const sieQuotas: any[] = Array.isArray(user.person?.quotas) ? user.person.quotas : [];
-    const sieInscription = resolveSieInscription(user.person);
-    const hasSieFinancialHistory = sieQuotas.length > 0;
-    const historicalInscriptionPaid = isHistorical && sieInscription?.accountingStatus === "FACTURADO";
-    const historicalInscriptionPending = isHistorical && sieInscription?.accountingStatus === "PENDIENTE";
+    const memberSinceSource = isHistorical
+      ? historicalDate?.source === "PAID_CUOTA" ? "SIE" : historicalDate ? "SIE" : undefined
+      : firstQuotaDate ? "SIE" : "IIMP";
+    const memberSinceTooltip = historicalDate?.source === "PAID_CUOTA"
+      ? "Fecha referencial basada en la primera cuota histórica pagada registrada en el SIE"
+      : undefined;
+    const sieInscription = resolveSieInscription(quotaPerson);
+    const historicalInscriptionPaid = isHistorical && dateValue(sieInscription?.paidAt) !== null;
+    const historicalInscriptionPending = isHistorical && !historicalInscriptionPaid && sieInscription?.accountingStatus === "PENDIENTE";
+    const historicalInscriptionFree = isHistorical && !historicalInscriptionPaid && sieInscription?.amount != null && Number(sieInscription.amount) === 0;
     const paymentOrigin = paidPayment ? paymentOriginLabel(paidPayment) : "";
-    const inscriptionOrigin = isHistorical ? (hasSieFinancialHistory ? "SIE" : paymentOrigin) : paymentOrigin || (hasSieFinancialHistory ? "SIE" : "");
-    const isInscriptionPaid = !isStudent && Boolean(paidPayment || historicalInscriptionPaid || (!isHistorical && hasSieFinancialHistory));
+    const isInscriptionPaid = !isStudent && Boolean(paidPayment || historicalInscriptionPaid);
     const inscriptionLabel = isStudent
       ? "Gratuita"
-      : isHistorical && !sieInscription && !paidPayment
-        ? "Sin información histórica"
-        : historicalInscriptionPending && !paidPayment
-          ? "Pendiente"
-          : isInscriptionPaid
-            ? (inscriptionOrigin ? `Pagada · ${inscriptionOrigin}` : "Pagada")
-            : "Sin pago registrado";
-    const inscriptionStatus: AtomicValidationStatus = isStudent || isInscriptionPaid ? "check" : historicalInscriptionPending ? "pending" : "dash";
-    const inscriptionColor = isStudent || isInscriptionPaid
+      : paidPayment
+        ? `Pagada · ${paymentOrigin}`
+        : historicalInscriptionPaid
+          ? "Pagada · SIE"
+          : historicalInscriptionFree
+            ? "Gratuita"
+            : historicalInscriptionPending
+              ? "Pendiente"
+              : isHistorical
+                ? "Sin información histórica"
+                : "Sin información";
+    const inscriptionStatus: AtomicValidationStatus = isStudent || isInscriptionPaid || historicalInscriptionFree ? "check" : historicalInscriptionPending ? "pending" : "dash";
+    const inscriptionColor = isStudent || isInscriptionPaid || historicalInscriptionFree
       ? "bg-emerald-50 text-emerald-700"
       : historicalInscriptionPending
         ? "bg-amber-50 text-amber-700"
@@ -104,7 +157,8 @@ export class AsociadosMapper {
     const documentNumber = user.person?.documentNumber ?? "No registrado";
     const institutional = resolveInstitutionalCodeView(user);
     const institutionalCode = institutional.code;
-    const pendingQuota = resolvePendingQuotaSummary(user.person?.quotas);
+    const pendingQuota = resolvePendingQuotaSummary(sieQuotas);
+    const hasMembershipQuotas = sieQuotas.some((quota) => quota?.concept === "CUOTA");
     const code = isHistorical ? (institutionalCode ?? documentNumber) : documentNumber;
     const documentType = user.person?.documentType;
     const primaryContact = user.person?.contacts?.find((contact: any) => contact.isPrimary) ?? user.person?.contacts?.[0];
@@ -129,18 +183,18 @@ export class AsociadosMapper {
     const baseValidations: AtomicValidation[] = isHistorical
       ? [
           cardLine("UserCheck", "Código", institutionalLabel, institutionalStatus, institutionalColor, institutionalAssignee),
-          cardLine("CalendarDays", "Miembro desde", memberSinceDisplay, memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", "SIE"),
+          cardLine("CalendarDays", "Miembro desde", memberSinceDisplay, memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", memberSinceSource, memberSinceTooltip),
           ...(isStudent ? [cardLine("GraduationCap", "Institución", "No registrada", "dash", "bg-slate-100 text-slate-600")] : []),
           cardLine("CreditCard", "Inscripción", inscriptionLabel, inscriptionStatus, inscriptionColor, inscriptionAmount),
         ]
       : [
           cardLine("UserCheck", "Código", institutionalLabel, institutionalStatus, institutionalColor, institutionalAssignee),
-          cardLine("CalendarDays", "Miembro desde", memberSinceDisplay, memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", memberSinceSource),
+          cardLine("CalendarDays", "Miembro desde", memberSinceDisplay, memberSinceLabel ? "check" : "dash", memberSinceLabel ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600", memberSinceSource, memberSinceTooltip),
           ...(isStudent ? [cardLine("GraduationCap", "Institución", academicUniversity ?? "No registrada", academicUniversity ? "check" : "dash", academicUniversity ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")] : []),
           cardLine("CreditCard", "Inscripción", inscriptionLabel, inscriptionStatus, inscriptionColor, inscriptionAmount),
         ];
     const extraValidations: AtomicValidation[] = [];
-    if (pendingQuota) {
+    if (hasMembershipQuotas && pendingQuota) {
       extraValidations.push(
         cardLine(
           "CreditCard",
@@ -151,6 +205,8 @@ export class AsociadosMapper {
           "SIE",
         ),
       );
+    } else {
+      extraValidations.push(cardLine("CreditCard", "Cuotas", "Sin información histórica", "dash", "bg-slate-100 text-slate-600"));
     }
     const validations: AtomicValidation[] = [...baseValidations, ...extraValidations];
     const latestUpdatedAt = [user.updatedAt, application?.updatedAt]
@@ -163,7 +219,7 @@ export class AsociadosMapper {
   }
 }
 
-function cardLine(icon: string, label: string, statusLabel: string, status: AtomicValidationStatus, statusColorClass: string, assignee?: string): AtomicValidation { return { icon, label, status, statusLabel, statusColorClass, ...(assignee ? { assignee: { name: assignee, timeRelative: "" } } : {}) }; }
+function cardLine(icon: string, label: string, statusLabel: string, status: AtomicValidationStatus, statusColorClass: string, assignee?: string, tooltip?: string): AtomicValidation { return { icon, label, status, statusLabel, statusColorClass, ...(assignee ? { assignee: { name: assignee, timeRelative: "" } } : {}), ...(tooltip ? { tooltip } : {}) }; }
 
 function accountStatusSubtitle(status: string | undefined): string {
   switch (status) {

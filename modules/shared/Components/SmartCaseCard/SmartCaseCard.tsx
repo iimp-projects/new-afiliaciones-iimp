@@ -305,7 +305,7 @@ export function SmartCaseCard({
               
               {/* Columna 2: Estado */}
               <div className="flex min-w-0 items-center justify-start">
-                <span className={`${isExpedienteLayout ? "max-w-[125px] gap-0.5 rounded-md px-1 py-0.5" : "max-w-full gap-0.5 rounded-md px-1 py-0.5"} inline-flex min-w-0 items-start justify-start text-left text-[10px] font-bold leading-tight ${val.statusColorClass} ${!isExpedienteLayout && ["Código", "Miembro desde", "Inscripción"].includes(val.label) ? "whitespace-nowrap" : "whitespace-normal break-words [overflow-wrap:anywhere]"}`}>
+                <span title={val.tooltip} className={`${isExpedienteLayout ? "max-w-[125px] gap-0.5 rounded-md px-1 py-0.5" : "max-w-full gap-0.5 rounded-md px-1 py-0.5"} inline-flex min-w-0 items-start justify-start text-left text-[10px] font-bold leading-tight ${val.statusColorClass} ${!isExpedienteLayout && ["Código", "Miembro desde", "Inscripción"].includes(val.label) ? "whitespace-nowrap" : "whitespace-normal break-words [overflow-wrap:anywhere]"}`}>
                   <StatusIcon status={val.status} className="w-3 h-3 shrink-0" />
                   <span className="min-w-0 break-words [overflow-wrap:anywhere]">{val.statusLabel}</span>
                 </span>

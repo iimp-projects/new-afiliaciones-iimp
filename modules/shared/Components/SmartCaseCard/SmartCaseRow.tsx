@@ -59,7 +59,7 @@ export function SmartCaseRow({ data, onClick }: SmartCaseCardProps) {
       {/* 3. Validaciones Atómicas (LOG, ASI, COM, TES) */}
       <div className="flex-1 px-8 min-w-[200px] flex items-center gap-4">
         {atomicValidations?.map((validation, idx) => (
-          <div key={idx} className="flex items-center gap-2" title={validation.label}>
+          <div key={idx} className="flex items-center gap-2" title={validation.tooltip ?? validation.label}>
             <StatusIcon status={validation.status} />
           </div>
         ))}
