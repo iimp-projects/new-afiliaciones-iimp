@@ -3,6 +3,18 @@ import { PaymentRepository } from "../Repositories/PaymentRepository";
 import { PaymentConfirmationEmailService } from "./PaymentConfirmationEmailService";
 import { FacturacionNotificationService } from "./FacturacionNotificationService";
 import { ManualPaymentCoverageService, type CoverageServiceLine } from "./ManualPaymentCoverageService";
+import { isInternalCodeGenerationEnabled } from "@/modules/afiliaciones/asociados/Services/InstitutionalAssociateCodeService";
+import { AssociatesApiClient } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiClient";
+import { getAssociatesApiConfig } from "@/modules/afiliaciones/associates-integration/Config/AssociatesApiConfig";
+import { PrismaQuotaRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaRepository";
+import { PrismaQuotaSyncItemRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaSyncItemRepository";
+import { PrismaQuotaSyncRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaSyncRepository";
+import { PrismaQuotaUniverseRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaUniverseRepository";
+import { QuotaIngestionService } from "@/modules/afiliaciones/quotas/Services/QuotaIngestionService";
+import { QuotaSieClient } from "@/modules/afiliaciones/quotas/Services/QuotaSieClient";
+import { QuotaSyncService } from "@/modules/afiliaciones/quotas/Services/QuotaSyncService";
+import { QuotaUniverseService } from "@/modules/afiliaciones/quotas/Services/QuotaUniverseService";
+import { PostgresQuotaSyncLock } from "@/modules/afiliaciones/quotas/Services/PostgresQuotaSyncLock";
 
 type TaskStatus = "DONE" | "PENDING" | "FAILED" | "SKIPPED";
 const MAX_ATTEMPTS = 5;
@@ -54,7 +66,7 @@ export class ManualPostVoucherTaskService {
 
     const integration = await prisma.associateIntegration.findUnique({
       where: { applicationId },
-      select: { id: true, status: true, operation: true, externalVoucher: true, externalCuotas: true },
+      select: { id: true, status: true, operation: true, externalVoucher: true, externalCuotas: true, externalAssociateCode: true },
     });
     if (!integration || integration.status !== "SYNCED" || integration.operation !== "PAGO_MANUAL" || integration.externalVoucher == null) {
       return "PENDING";
@@ -72,7 +84,17 @@ export class ManualPostVoucherTaskService {
 
     try {
       if (application?.personId && payment) {
+        // 1) Identidad institucional local.
+        await this.linkInstitutionalIdentity(applicationId, integration.externalAssociateCode);
+        // 2) Sincronización individual real de cuotas (GET /estado) con sourceKey propio.
+        await this.syncQuotasFromSie(application.personId).catch(() => undefined);
         const services = parseServices(integration.externalCuotas);
+        // Eventual consistency: si el SIE aún no refleja las cuotas cubiertas,
+        // mantener la tarea PENDING (no marcar DONE prematuramente).
+        if (!(await this.obligationsPersisted(application.personId, services))) {
+          return "PENDING";
+        }
+        // 3) Cobertura financiera + vigencia/categoría/carnet.
         if (services.length > 0) {
           await this.coverage.apply({
             personId: application.personId,
@@ -114,6 +136,58 @@ export class ManualPostVoucherTaskService {
       else pending += 1;
     }
     return { processed: rows.length, done, pending };
+  }
+
+  /** Sincroniza las cuotas del asociado con GET /asociados/estado reutilizando QuotaSyncService. */
+  private async syncQuotasFromSie(personId: number): Promise<void> {
+    const api = new AssociatesApiClient(getAssociatesApiConfig());
+    const quotaRepository = new PrismaQuotaRepository(prisma);
+    const itemRepository = new PrismaQuotaSyncItemRepository(prisma);
+    const universe = new QuotaUniverseService(new PrismaQuotaUniverseRepository(prisma));
+    const sie = new QuotaSieClient(api, { maxAttempts: 2 });
+    const ingestion = new QuotaIngestionService(quotaRepository, itemRepository);
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) throw new Error("DATABASE_URL no configurada.");
+    const lock = new PostgresQuotaSyncLock(databaseUrl);
+    const service = new QuotaSyncService(universe, sie, ingestion, quotaRepository, new PrismaQuotaSyncRepository(prisma), itemRepository, lock);
+    await service.run({ mode: "PERSON", personIds: [personId], dryRun: false });
+  }
+
+  /** Verifica que las cuotas cubiertas ya estén reflejadas localmente (consistencia eventual). */
+  private async obligationsPersisted(personId: number, services: CoverageServiceLine[]): Promise<boolean> {
+    const cuotas = services.filter((line) => line.concept === "CUOTA");
+    if (cuotas.length === 0) return true;
+    for (const line of cuotas) {
+      const found = await prisma.associateQuota.findFirst({
+        where: { personId, concept: "CUOTA", year: line.anno, accountingStatus: { in: ["EN_VOUCHER", "FACTURADO"] } },
+        select: { id: true },
+      });
+      if (!found) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Vincula la identidad local al código devuelto por el SIE solo cuando Afiliaciones
+   * NO es el generador (interno OFF) y no existe colisión. No sobrescribe códigos
+   * existentes ni toca correlativos.
+   */
+  private async linkInstitutionalIdentity(applicationId: number, externalCode: number | null): Promise<void> {
+    if (externalCode == null || isInternalCodeGenerationEnabled()) return;
+    const app = await prisma.membershipApplication.findUnique({ where: { id: applicationId }, select: { personId: true, documentType: true, documentNumber: true } });
+    if (!app?.personId) return;
+    const person = await prisma.person.findUnique({ where: { id: app.personId }, select: { associateCode: true } });
+    if (!person || person.associateCode) return;
+    const code = String(externalCode);
+    const collision = await prisma.person.findFirst({ where: { associateCode: code, id: { not: app.personId } }, select: { id: true } });
+    if (collision) return;
+    await prisma.person.update({ where: { id: app.personId }, data: { associateCode: code } });
+    const existing = await prisma.sieAssociateRecord.findFirst({ where: { externalCode: code }, select: { id: true } });
+    if (existing) {
+      await prisma.sieAssociateRecord.update({ where: { id: existing.id }, data: { personId: app.personId, linkStatus: "LINKED", lastSyncedAt: new Date() } }).catch(() => undefined);
+    } else {
+      await prisma.sieAssociateRecord.create({ data: { provider: "SIE", externalCode: code, sourceType: "A", sourceDocumentType: app.documentType, documentNumber: app.documentNumber, personId: app.personId, linkStatus: "LINKED", origin: "SIE_MIGRATED" } }).catch(() => undefined);
+    }
   }
 
   private async mark(applicationId: number, status: string, attempts: number, lastError: string | null): Promise<void> {

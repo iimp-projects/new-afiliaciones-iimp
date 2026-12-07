@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Afiliaciones post-voucher tasks every 120 seconds
+
+[Timer]
+OnBootSec=120s
+OnUnitActiveSec=120s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

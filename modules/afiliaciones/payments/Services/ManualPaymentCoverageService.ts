@@ -85,6 +85,7 @@ export class ManualPaymentCoverageService {
         continue;
       }
       const exact = matches.length === 1 ? matches[0] : null;
+      await this.upsertObligation(input, line, coveredAt, personHash);
       // La clave única incluye la identidad exacta para no colisionar entre
       // obligaciones diferentes (mismo año/concepto/moneda, distinto sourceKey).
       const identityRef = exact ? `S:${exact.sourceKey}` : "NEW";
@@ -137,5 +138,39 @@ export class ManualPaymentCoverageService {
       cardCreated = issued.created;
     }
     return { applied, skipped, ambiguous, cardEligible: eligibility.eligible, cardCreated };
+  }
+
+  /**
+   * Refleja la obligación cubierta en AssociateQuota (EnVoucher + periodo real),
+   * sin duplicar: si ya existe la obligación por persona/concepto/año/moneda se
+   * actualiza, no se crea otra.
+   */
+  private async upsertObligation(input: ApplyCoverageInput, line: CoverageServiceLine, coveredAt: Date, personHash: string): Promise<void> {
+    void personHash;
+    const periodStart = toDate(line.fechaInicio);
+    const periodEnd = toDate(line.fechaFin);
+    // Solo se toca la obligación si existe y es única para (persona, concepto, año).
+    // Nunca se crea una fila nueva desde aquí: la cuota la administra el sync SIE
+    // (identidad sourceKey propia), evitando duplicados en sincronizaciones futuras.
+    // Si hay ambigüedad (varias obligaciones del mismo año) no se modifica ninguna.
+    const matches = await this.db.associateQuota.findMany({
+      where: { personId: input.personId, concept: line.concept, year: line.anno },
+      select: { id: true, currency: true },
+    });
+    if (matches.length !== 1) return;
+    const target = matches[0];
+    if (target.currency !== line.moneda) return;
+    await this.db.associateQuota.update({
+      where: { id: target.id },
+      data: {
+        accountingStatus: "EN_VOUCHER",
+        membershipType: input.membershipType,
+        paidAt: coveredAt,
+        ...(periodStart ? { periodStart } : {}),
+        ...(periodEnd ? { periodEnd } : {}),
+        voucherNumber: input.voucher,
+        voucherGeneratedAt: coveredAt,
+      },
+    });
   }
 }

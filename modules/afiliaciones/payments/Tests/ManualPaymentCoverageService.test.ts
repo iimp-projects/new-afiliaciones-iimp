@@ -11,7 +11,12 @@ function harness(eligible = true, quotaMatches: Array<{ sourceKey: string; quota
       findMany: async ({ where }: { where: { personId: number; status: string } }) =>
         [...rows.values()].filter((row) => row.personId === where.personId && row.status === where.status),
     },
-    associateQuota: { findMany: async () => quotaMatches },
+    associateQuota: {
+      findMany: async () => quotaMatches,
+      findFirst: async () => null,
+      create: async ({ data }: { data: Record<string, unknown> }) => data,
+      update: async ({ data }: { data: Record<string, unknown> }) => data,
+    },
   };
   const syncCategory = vi.fn(async () => undefined);
   const issue = vi.fn(async () => ({ created: issue.mock.calls.length === 1 }));
