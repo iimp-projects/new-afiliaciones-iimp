@@ -19,7 +19,7 @@ const { ManualPaymentError, ManualPaymentRegistrationService } = await import(".
 const amounts = { resolve: vi.fn().mockResolvedValue({ registrationAmount: 150, membershipFeeAmount: 150, totalAmount: 300, currency: "PEN" }) };
 const repository = { findActivePaymentIntegrationSource: vi.fn().mockResolvedValue(null) };
 const calculator = { recalculate: vi.fn().mockResolvedValue(ApplicationStatus.COMPLETED) };
-const integration = { prepareActivePayment: vi.fn(), processAfterCommit: vi.fn() };
+const integration = { prepareActivePayment: vi.fn(), prepareManualPayment: vi.fn(), processAfterCommit: vi.fn() };
 const provisioning = { provisionCompletedApplication: vi.fn().mockResolvedValue({ activationRequired: true }) };
 const confirmationEmail = { sendIfNeeded: vi.fn().mockResolvedValue(undefined) };
 const storage = { uploadFile: vi.fn().mockResolvedValue("afiliaciones/applications/10/documents/voucher.pdf") };
@@ -39,6 +39,7 @@ const service = () => new ManualPaymentRegistrationService(
   provisioning as never,
   confirmationEmail as never,
   storage as never,
+  { sendIfNeeded: vi.fn().mockResolvedValue({ sent: true }) } as never,
 );
 
 const input = {
@@ -103,6 +104,30 @@ describe("ManualPaymentRegistrationService", () => {
     expect(calculator.recalculate).toHaveBeenCalled();
     expect(provisioning.provisionCompletedApplication).toHaveBeenCalledWith(10);
     expect(confirmationEmail.sendIfNeeded).toHaveBeenCalledWith(99);
+  });
+
+  it("clasifica el pago manual como PAGO_MANUAL (solo voucher, sin comprobante inmediato)", async () => {
+    const source = { applicationId: 10 };
+    repository.findActivePaymentIntegrationSource.mockResolvedValueOnce(source);
+    integration.prepareManualPayment.mockResolvedValueOnce({ id: 77 });
+
+    const result = await service().register(input);
+
+    expect(integration.prepareManualPayment).toHaveBeenCalledWith(source, expect.anything());
+    expect(integration.prepareActivePayment).not.toHaveBeenCalled();
+    expect(integration.processAfterCommit).toHaveBeenCalledWith(77);
+    expect(result.applicationStatus).toBe(ApplicationStatus.COMPLETED);
+  });
+
+  it("persiste la facturación seleccionada antes del envío (factura RUC)", async () => {
+    await service().register({
+      ...input,
+      billing: { tipoDocumento: "RUC", numeroDocumento: "20107972090", razonSocial: "EMPRESA X", direccionFiscal: "Av. Principal 100", responsable: "Rosa", emailFacturacion: "pagos@x.com" },
+    });
+
+    expect(tx.billing.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ receiptType: "FACTURA", documentType: "RUC", taxId: "20107972090", businessName: "EMPRESA X" }),
+    }));
   });
 
   it("rechaza expedientes que no están aptos para pago", async () => {

@@ -2,13 +2,15 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, ChevronRight, Coins, History, LayoutDashboard, RefreshCw, Users } from "lucide-react";
+import { AlertTriangle, ChevronRight, Coins, History, LayoutDashboard, RefreshCw, Scale, Users } from "lucide-react";
 import { QuotasExportButton } from "../Components/QuotasExportButton";
 import { QuotasAssociatesView } from "../Components/QuotasAssociatesView";
 import { QuotasHistoryView } from "../Components/QuotasHistoryView";
 import { QuotasIncidencesView } from "../Components/QuotasIncidencesView";
 import { QuotasSummaryView } from "../Components/QuotasSummaryView";
 import { QuotasSyncRunsView } from "../Components/QuotasSyncRunsView";
+import { QuotasTariffsView } from "../tariffs/Views/QuotasTariffsView";
+import { QuotaFinancialReconciliationView } from "../Components/QuotaFinancialReconciliationView";
 import { useQuotasSummary } from "../Components/useQuotasSummary";
 import { formatLimaDateTime, syncStatusLabel, syncStatusTone, type QuotaTab } from "../Components/quotaUi";
 import styles from "../Components/quotasDashboard.module.css";
@@ -17,19 +19,45 @@ const TABS: Array<{ id: QuotaTab; label: string; icon: typeof LayoutDashboard }>
   { id: "resumen", label: "Resumen general", icon: LayoutDashboard },
   { id: "asociados", label: "Asociados", icon: Users },
   { id: "historico", label: "Histórico", icon: History },
+  { id: "tarifas", label: "Tarifas", icon: Coins },
+  { id: "conciliacion", label: "Conciliación", icon: Scale },
   { id: "incidencias", label: "Incidencias", icon: AlertTriangle },
   { id: "sincronizaciones", label: "Sincronizaciones", icon: RefreshCw },
 ];
 
 function isTab(value: string | null): value is QuotaTab {
-  return value === "resumen" || value === "asociados" || value === "historico" || value === "incidencias" || value === "sincronizaciones";
+  return value === "resumen" || value === "asociados" || value === "historico" || value === "tarifas" || value === "conciliacion" || value === "incidencias" || value === "sincronizaciones";
 }
 
-export function QuotasWorkspace({ canExport, canCreateQuota }: { canExport: boolean; canCreateQuota: boolean }) {
+export type FinancialAccess = {
+  enabled: boolean;
+  canReconcile: boolean;
+  canBackfill: boolean;
+  canExecute: boolean;
+};
+
+export type TariffAccess = {
+  enabled: boolean;
+  canCreate: boolean;
+  canUpdate: boolean;
+  canRetire: boolean;
+  canImport: boolean;
+  canReconcile: boolean;
+  canExport: boolean;
+  writeEnabled: boolean;
+};
+
+export function QuotasWorkspace({ canExport, canCreateQuota, tariffAccess, financialAccess }: { canExport: boolean; canCreateQuota: boolean; tariffAccess: TariffAccess; financialAccess: FinancialAccess }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const tab = isTab(searchParams.get("tab")) ? (searchParams.get("tab") as QuotaTab) : "resumen";
+  const requestedTab = isTab(searchParams.get("tab")) ? (searchParams.get("tab") as QuotaTab) : "resumen";
+  const tab: QuotaTab = requestedTab === "tarifas" && !tariffAccess.enabled
+    ? "resumen"
+    : requestedTab === "conciliacion" && !financialAccess.enabled
+      ? "resumen"
+      : requestedTab;
+  const visibleTabs = TABS.filter((item) => (item.id !== "tarifas" || tariffAccess.enabled) && (item.id !== "conciliacion" || financialAccess.enabled));
   const [notice, setNotice] = useState<string | null>(null);
   const queryString = useMemo(() => searchParams.toString(), [searchParams]);
   const { summary, isLoading: summaryLoading, error: summaryError, reload: reloadSummary } = useQuotasSummary();
@@ -64,7 +92,7 @@ export function QuotasWorkspace({ canExport, canCreateQuota }: { canExport: bool
         </div>
       </div>
       <nav aria-label="Secciones de cuotas" className="relative flex gap-1 overflow-x-auto border-t border-[#F1F0EE] px-3">
-        {TABS.map((item) => {
+        {visibleTabs.map((item) => {
           const active = tab === item.id;
           const Icon = item.icon;
           return <button key={item.id} type="button" role="tab" aria-selected={active} onClick={() => setTab(item.id)} className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C39254]/40 ${active ? "border-[#7F561E] font-semibold text-[#7F561E]" : "border-transparent font-medium text-slate-500 hover:text-[#7F561E]"}`}>
@@ -78,6 +106,8 @@ export function QuotasWorkspace({ canExport, canCreateQuota }: { canExport: bool
       {tab === "resumen" && <QuotasSummaryView summary={summary} isLoading={summaryLoading} error={summaryError} onRetry={() => void reloadSummary()} onOpenHistory={() => setTab("historico")} onOpenIncidences={() => setTab("incidencias")} />}
       {tab === "asociados" && <QuotasAssociatesView canCreateQuota={canCreateQuota} />}
       {tab === "historico" && <QuotasHistoryView canCreateQuota={canCreateQuota} />}
+      {tab === "tarifas" && <QuotasTariffsView access={tariffAccess} />}
+      {tab === "conciliacion" && <QuotaFinancialReconciliationView access={financialAccess} />}
       {tab === "incidencias" && <QuotasIncidencesView />}
       {tab === "sincronizaciones" && <QuotasSyncRunsView />}
     </div>

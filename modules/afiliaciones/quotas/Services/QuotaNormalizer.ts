@@ -1,12 +1,13 @@
-import type { QuotaAccountingStatus, QuotaConcept } from "@prisma/client";
-import type { SieAssociateStateQuota } from "@/modules/afiliaciones/associates-integration/Models/AssociateIntegration";
+import type { QuotaAccountingStatus, QuotaConcept, QuotaFinancialState } from "@prisma/client";
+import type { SieAssociateStateQuota, SieFinancialQuota, SieFinancialQuotaState } from "@/modules/afiliaciones/associates-integration/Models/AssociateIntegration";
 import { QuotaDomainError } from "../Models/QuotaErrors";
-import type { NormalizedQuota } from "../Models/QuotaModels";
+import type { NormalizedQuota, QuotaFinancialPayload } from "../Models/QuotaModels";
 import { QuotaIdentityResolver, assertUniqueQuotaIdentities, sha256, type QuotaIdentityInput, type QuotaPersonIdentityInput } from "./QuotaIdentityResolver";
 
 const ACCOUNTING_STATUS_BY_VALUE: Readonly<Record<string, QuotaAccountingStatus>> = {
   Facturado: "FACTURADO",
   Pendiente: "PENDIENTE",
+  EnVoucher: "EN_VOUCHER",
 };
 
 const SUPPORTED_CURRENCIES = new Set(["S/", "US$"]);
@@ -74,6 +75,225 @@ export class QuotaNormalizer {
       receiptSerie,
       receiptNumber,
     };
+  }
+
+  /**
+   * Normaliza el contrato financiero v2. No reemplaza al normalizador v1:
+   * agrega identidad legacy y campos financieros, conservando los campos v1
+   * para compatibilidad con consumidores existentes.
+   */
+  normalizeFinancial(
+    state: SieFinancialQuotaState,
+    person: QuotaPersonIdentityInput & { institutionalCode?: string | null },
+    options: { enrichedAt?: Date } = {},
+  ): NormalizedQuota[] {
+    if (state.status !== true) return [];
+    const enrichedAt = (options.enrichedAt ?? new Date()).toISOString();
+    const seenLegacyKeys = new Set<string>();
+    return state.cuotas.map((quota) => this.normalizeFinancialQuota(quota, state, person, enrichedAt, seenLegacyKeys));
+  }
+
+  private normalizeFinancialQuota(
+    quota: SieFinancialQuota,
+    state: SieFinancialQuotaState & { status: true },
+    person: QuotaPersonIdentityInput & { institutionalCode?: string | null },
+    enrichedAt: string,
+    seenLegacyKeys: Set<string>,
+  ): NormalizedQuota {
+    const socCod = quota.socCod.trim();
+    if (!socCod || socCod !== state.socCod.trim()) {
+      throw new QuotaDomainError("INVALID_SOC_COD", "La cuota financiera no corresponde al SocCod consultado.");
+    }
+    if (!Number.isSafeInteger(quota.socPagIte) || quota.socPagIte < 0) {
+      throw new QuotaDomainError("INVALID_QUOTA_ITEM", "El item de cuota no es valido.");
+    }
+    const year = this.year(quota.anio);
+    const tipo = quota.tipoLineaOriginal.trim().toUpperCase();
+    if (!tipo) throw new QuotaDomainError("INVALID_QUOTA_TYPE", "El tipo de linea original es obligatorio.");
+    const concept: QuotaConcept = tipo === "C" ? "CUOTA" : "INSCRIPCION";
+    const quotaNumber = concept === "CUOTA" ? quota.numeroCuotaFuncional : null;
+    if (concept === "CUOTA" && (!Number.isSafeInteger(quotaNumber) || (quotaNumber ?? 0) < 1)) {
+      throw new QuotaDomainError("AMBIGUOUS_QUOTA_IDENTITY", "La cuota no tiene numero funcional estable.");
+    }
+
+    const personInput: QuotaIdentityInput = {
+      provider: "SIE",
+      documentType: person.documentType,
+      documentNumber: person.documentNumber,
+      concept,
+      year,
+      quotaNumber,
+    };
+    const fallbackSourceKey = this.resolver.resolve(personInput).sourceKey;
+    const orgCode = quota.orgCod.trim();
+    const legacyKey = this.resolver.resolveLegacyKey({ provider: "SIE", orgCod: orgCode, socCod, socPagIte: quota.socPagIte });
+    if (seenLegacyKeys.has(legacyKey)) {
+      throw new QuotaDomainError("AMBIGUOUS_QUOTA_IDENTITY", "La respuesta v2 contiene identidades legacy duplicadas.");
+    }
+    seenLegacyKeys.add(legacyKey);
+    const sourceKey = concept === "CUOTA" ? fallbackSourceKey : legacyKey;
+
+    const originalAmount = this.financialMoney(quota.importeOriginal);
+    const paidAmount = this.financialMoney(quota.importeAbonado);
+    const balanceAmount = this.financialMoney(quota.saldoPendiente);
+    const currencyNormalized = this.financialCurrency(quota.monedaNormalizada);
+    const currency = this.v1Currency(quota.monedaOriginal, currencyNormalized);
+    const amount = originalAmount == null ? "0.00" : this.toTwoDecimals(originalAmount);
+    const accountingStatus: QuotaAccountingStatus = quota.estadoContable === "FACTURADO"
+      ? "FACTURADO"
+      : quota.estadoContable === "EN_VOUCHER" || quota.estadoContable === "EnVoucher"
+        ? "EN_VOUCHER"
+        : "PENDIENTE";
+    const membershipType = this.membershipFromStatus(quota.estadoAsociado);
+    const financialStatus = this.financialState(quota.estadoFinanciero);
+    const indicators = new Set<string>(quota.indicadoresCalidadFinanciera);
+    if (quota.importeOriginal != null && originalAmount == null) indicators.add("INVALID_AMOUNT");
+    if (originalAmount == null) indicators.add("AMOUNT_UNKNOWN");
+    if (quota.importeAbonado != null && paidAmount == null) indicators.add("INVALID_PAID_AMOUNT");
+    if (quota.saldoPendiente != null && balanceAmount == null) indicators.add("INVALID_BALANCE_AMOUNT");
+    if (paidAmount == null || balanceAmount == null) indicators.add("PAID_OR_BALANCE_UNKNOWN");
+    if (currencyNormalized == null) indicators.add("INVALID_CURRENCY");
+    if (quota.saldoConsistente === false) indicators.add("BALANCE_INCONSISTENT");
+    if (quota.periodoValido === false) indicators.add("PERIOD_INVALID");
+
+    const financialDataQuality = {
+      source: "SIE_V2",
+      indicators: [...indicators],
+      saldoConsistente: quota.saldoConsistente,
+      periodoValido: quota.periodoValido,
+      importesConocidos: quota.importesConocidos,
+      clasificacionDatosDesconocidos: quota.clasificacionDatosDesconocidos,
+    };
+    const financial: QuotaFinancialPayload = {
+      orgCode,
+      socCod,
+      socPagIte: quota.socPagIte,
+      quotaType: tipo,
+      originalAmount,
+      originalCurrency: quota.monedaOriginal,
+      currencyNormalized,
+      paidAmount,
+      balanceAmount,
+      financialStatus,
+      documentTypeCode: this.emptyToNull(quota.documentoTipo),
+      documentDate: this.emptyToNull(quota.documentoFecha),
+      documentSerie: this.emptyToNull(quota.documentoSerie),
+      documentNumber: this.emptyToNull(quota.documentoNumero),
+      periodStart: this.emptyToNull(quota.periodoInicio),
+      periodEnd: this.emptyToNull(quota.periodoFin),
+      paidAt: this.emptyToNull(quota.fechaPago),
+      legacyKey,
+      fallbackSourceKey,
+      contractVersion: "v2",
+      serviceReferences: quota.referenciasServiciosContables,
+      financialDataQuality,
+      financialEnrichedAt: enrichedAt,
+      estadoFinancieroOriginal: quota.estadoFinanciero,
+      indicadores: [...indicators],
+      clasificacionDatosDesconocidos: quota.clasificacionDatosDesconocidos,
+      saldoConsistente: quota.saldoConsistente,
+      periodoValido: quota.periodoValido,
+      importesConocidos: quota.importesConocidos,
+    };
+
+    const sourcePayloadHash = sha256(JSON.stringify({
+      provider: "SIE",
+      concept,
+      quotaNumber,
+      year,
+      currency,
+      amount,
+      accountingStatus,
+      membershipType,
+      paidAt: financial.paidAt,
+      periodStart: financial.periodStart,
+      periodEnd: financial.periodEnd,
+      receiptSerie: financial.documentSerie,
+      receiptNumber: financial.documentNumber,
+      financial: {
+        ...financial,
+        financialEnrichedAt: undefined,
+        financialDataQuality: financialDataQuality,
+      },
+    }));
+
+    return {
+      provider: "SIE",
+      personIdentityHash: this.resolver.resolvePerson(personInput).personIdentityHash,
+      documentType: this.resolver.resolvePerson(personInput).documentType,
+      documentNumberHash: this.resolver.resolvePerson(personInput).documentNumberHash,
+      sourceKey,
+      sourcePayloadHash,
+      institutionalCode: this.emptyToNull(person.institutionalCode) ?? socCod,
+      concept,
+      quotaNumber,
+      year,
+      currency,
+      amount,
+      accountingStatus,
+      membershipType,
+      paidAt: financial.paidAt,
+      periodStart: financial.periodStart,
+      periodEnd: financial.periodEnd,
+      receiptSerie: financial.documentSerie,
+      receiptNumber: financial.documentNumber,
+      financial,
+    };
+  }
+
+  private financialMoney(value: string | null): string | null {
+    if (value == null) return null;
+    const normalized = value.trim();
+    const match = /^(-?)(\d{1,12})(?:\.(\d{1,4}))?$/.exec(normalized);
+    if (!match) return null;
+    const sign = match[1] === "-" ? "-" : "";
+    const integer = match[2].replace(/^0+(?=\d)/, "");
+    const fraction = (match[3] ?? "").padEnd(4, "0");
+    const result = `${sign}${integer}.${fraction}`;
+    return result === "-0.0000" ? "0.0000" : result;
+  }
+
+  private toTwoDecimals(value: string): string {
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toFixed(2) : "0.00";
+  }
+
+  private financialCurrency(value: string | null): "PEN" | "USD" | null {
+    if (value == null) return null;
+    const normalized = value.trim().toUpperCase();
+    if (normalized === "PEN" || normalized === "S/." || normalized === "S/") return "PEN";
+    if (normalized === "USD" || normalized === "US$") return "USD";
+    return null;
+  }
+
+  private v1Currency(original: string | null, normalized: "PEN" | "USD" | null): string {
+    if (normalized === "USD") return "US$";
+    if (normalized === "PEN") return "S/";
+    return original != null && original.toUpperCase().includes("US$") ? "US$" : "S/";
+  }
+
+  private membershipFromStatus(status: string | null): string {
+    switch (status?.trim()) {
+      case "A": return "ACTIVE";
+      case "E": return "STUDENT";
+      case "V": return "Vitalicio";
+      case "H": return "Honorario";
+      case "F": return "Fallecido";
+      case "R": return "Renunciante";
+      case "X": return "Separado";
+      case "U": return "Anulado";
+      case "T": return "Adherente";
+      default: return status?.trim() || "UNKNOWN";
+    }
+  }
+
+  private financialState(value: string): QuotaFinancialState {
+    const normalized = value.trim().toUpperCase();
+    if (normalized === "PAGADA" || normalized === "PARCIAL" || normalized === "PENDIENTE"
+        || normalized === "EXONERADA" || normalized === "ANULADA" || normalized === "DESCONOCIDA") {
+      return normalized as QuotaFinancialState;
+    }
+    return "DESCONOCIDA";
   }
 
   normalizeAll(

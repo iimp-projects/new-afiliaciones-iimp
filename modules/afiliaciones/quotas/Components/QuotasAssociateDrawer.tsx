@@ -2,12 +2,13 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, CheckCircle2, ChevronDown, FileQuestion, FileSearch, Plus, RefreshCcw, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, FileQuestion, FileSearch, Plus, Receipt, RefreshCcw, X } from "lucide-react";
 import { Skeleton } from "@/modules/shared/Components/Skeleton";
 import { AppSelect } from "@/modules/shared/Components/Form";
 import type { QuotaAssociateDetail } from "../Models/QuotaAdmin";
 import { CategoryBadge } from "./CategoryBadge";
 import { QuotaCreationModal } from "./QuotaCreationModal";
+import { VoucherRequestModal } from "./VoucherRequestModal";
 import { accountingStatusLabel, accountingStatusTone, coverageLabel, coverageTone, errorCodeLabel, formatDate, formatDateTime, formatMoney, formatNumber, initials, isFutureYear, membershipLabel, parseAmount, quotaPeriodLabel } from "./quotaUi";
 import styles from "./quotasDrawer.module.css";
 
@@ -82,6 +83,7 @@ export function QuotasAssociateDrawer({ personId, canCreateQuota = false, onClos
   const [showTechnical, setShowTechnical] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
+  const [voucherOpen, setVoucherOpen] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -91,11 +93,11 @@ export function QuotasAssociateDrawer({ personId, canCreateQuota = false, onClos
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
   const requestClose = useCallback(() => {
-    if (closingRef.current || createOpen) return;
+    if (closingRef.current || createOpen || voucherOpen) return;
     closingRef.current = true;
     setClosing(true);
     window.setTimeout(() => onCloseRef.current(), 200);
-  }, [createOpen]);
+  }, [createOpen, voucherOpen]);
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -203,6 +205,11 @@ export function QuotasAssociateDrawer({ personId, canCreateQuota = false, onClos
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {canCreateQuota && detail?.identity.institutionalCode && (
+            <button type="button" onClick={() => setVoucherOpen(true)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#E4E2E0] bg-white px-3 text-xs font-semibold text-[#7F561E] transition-colors hover:bg-[#FDFBF8]">
+              <Receipt size={14} strokeWidth={2.5} /> Solicitar voucher
+            </button>
+          )}
+          {canCreateQuota && detail?.identity.institutionalCode && (
             <button type="button" onClick={() => setCreateOpen(true)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#7F561E] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#5F3E11]">
               <Plus size={14} strokeWidth={2.5} /> Crear cuota
             </button>
@@ -281,5 +288,6 @@ export function QuotasAssociateDrawer({ personId, canCreateQuota = false, onClos
       </div>
     </aside>
     {createOpen && detail && <QuotaCreationModal personId={detail.identity.personId} onClose={() => setCreateOpen(false)} onCreated={() => setReloadToken((value) => value + 1)} />}
+    {voucherOpen && detail && <VoucherRequestModal personId={detail.identity.personId} onClose={() => setVoucherOpen(false)} onChanged={() => setReloadToken((value) => value + 1)} />}
   </div>, document.body);
 }

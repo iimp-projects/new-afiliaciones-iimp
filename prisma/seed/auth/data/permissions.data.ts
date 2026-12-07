@@ -114,6 +114,14 @@ export const permissionsData: Prisma.PermissionCreateManyInput[] = [
   { action: "sync", subject: "quotas", description: "Ejecutar sincronizaciones de cuotas." },
   { action: "create", subject: "quotas", description: "Generar cuotas individuales en SIE." },
 
+  // QUOTA TARIFFS (SIE-TARIFFS-01)
+  { action: "read", subject: "quota-tariffs", description: "Consultar tarifas anuales de cuotas." },
+  { action: "create", subject: "quota-tariffs", description: "Crear configuraciones anuales de tarifas." },
+  { action: "update", subject: "quota-tariffs", description: "Modificar tarifas anuales." },
+  { action: "retire", subject: "quota-tariffs", description: "Retirar tarifas futuras." },
+  { action: "import", subject: "quota-tariffs", description: "Importar tarifas desde ABTSO10." },
+  { action: "reconcile", subject: "quota-tariffs", description: "Conciliar tarifas contra ABTSO10." },
+
   // ===========================================================================
   // CARDS (carnet virtual)
   // ===========================================================================

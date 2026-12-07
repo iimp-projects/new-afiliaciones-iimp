@@ -1,7 +1,20 @@
-import type { AssociateRequestPayloadSnapshot } from "../Models/AssociateIntegration";
+import type { AssociatePaymentSnapshot, AssociateRequestPayloadSnapshot, SieAssociateOperation, SiePaymentType } from "../Models/AssociateIntegration";
 import { getMembershipYear } from "../Utils/MembershipYear";
 
-type Identity = Omit<AssociateRequestPayloadSnapshot, "Tipo" | "servicios">;
+type Identity = Omit<AssociateRequestPayloadSnapshot, "Tipo" | "servicios" | "Operacion" | "Pago">;
+
+const LIMA_UTC_OFFSET_MS = 5 * 60 * 60 * 1000;
+
+/** Datos del pago persistido que determinan Operacion/TipoPago/Fecha/NumeroOperacion. */
+export type AssociateSnapshotPayment = {
+  id?: number;
+  gateway?: string | null;
+  method?: string | null;
+  brand?: string | null;
+  channel?: string | null;
+  cardType?: string | null;
+  fecha?: Date | null;
+};
 
 export type AssociateSnapshotSource = {
   documentType: string;
@@ -18,16 +31,16 @@ export class AssociateSnapshotBuildError extends Error {
 
 /** Builds immutable, payload-shaped snapshots; it performs no external I/O. */
 export class AssociateIntegrationSnapshotBuilder {
-  active(identity: Identity, effectiveAt: Date, amounts: { registration: number; monthlyFee: number }): AssociateRequestPayloadSnapshot {
-    return { ...identity, Tipo: "A", servicios: [service("INSCRIPCION", effectiveAt, amounts.registration, false), service("CUOTA", effectiveAt, amounts.monthlyFee, false)] };
+  active(identity: Identity, effectiveAt: Date, amounts: { registration: number; monthlyFee: number }, payment?: AssociateSnapshotPayment, operation: SieAssociateOperation = "PAGO_PASARELA"): AssociateRequestPayloadSnapshot {
+    return { ...identity, ...this.paymentFields(identity.NumDocumento, effectiveAt, payment, operation), Tipo: "A", servicios: [service("INSCRIPCION", effectiveAt, amounts.registration, false), service("CUOTA", effectiveAt, amounts.monthlyFee, false)] };
   }
   student(identity: Identity, effectiveAt: Date): AssociateRequestPayloadSnapshot {
     return { ...identity, Tipo: "E", servicios: [service("INSCRIPCION", effectiveAt, 0, true), service("CUOTA", effectiveAt, 0, true)] };
   }
 
-  activeFrom(source: AssociateSnapshotSource, effectiveAt: Date, amounts: { registration: number; monthlyFee: number; total: number }): AssociateRequestPayloadSnapshot {
+  activeFrom(source: AssociateSnapshotSource, effectiveAt: Date, amounts: { registration: number; monthlyFee: number; total: number }, payment?: AssociateSnapshotPayment, operation: SieAssociateOperation = "PAGO_PASARELA"): AssociateRequestPayloadSnapshot {
     if (!Number.isFinite(amounts.registration) || !Number.isFinite(amounts.monthlyFee) || !Number.isFinite(amounts.total) || amounts.registration < 0 || amounts.monthlyFee < 0 || Math.round((amounts.registration + amounts.monthlyFee) * 100) !== Math.round(amounts.total * 100)) throw new AssociateSnapshotBuildError("INVALID_PAYMENT_BREAKDOWN", "El desglose persistido del pago no coincide con el total.");
-    return this.active(this.identity(source, true), effectiveAt, { registration: amounts.registration, monthlyFee: amounts.monthlyFee });
+    return this.active(this.identity(source, true), effectiveAt, { registration: amounts.registration, monthlyFee: amounts.monthlyFee }, payment, operation);
   }
 
   studentFrom(source: AssociateSnapshotSource, effectiveAt: Date): AssociateRequestPayloadSnapshot {
@@ -60,7 +73,8 @@ export class AssociateIntegrationSnapshotBuilder {
 
   /**
    * The single permitted P0-B mutation of an active initial snapshot. Amounts,
-   * currency and billing remain persisted local values; SIE determines anno.
+   * currency, billing, Operacion and Pago remain persisted/frozen values; SIE
+   * determines anno. NumeroOperacion is intentionally preserved for idempotency.
    */
   renewalFromInitialActiveSnapshot(snapshot: AssociateRequestPayloadSnapshot, anno: number): AssociateRequestPayloadSnapshot {
     if (snapshot.Tipo !== "A" || !Number.isSafeInteger(anno) || anno < 2000 || anno > 9999) {
@@ -71,7 +85,24 @@ export class AssociateIntegrationSnapshotBuilder {
     if (cuota.length !== 1 || inscription.length !== 1) {
       throw new AssociateSnapshotBuildError("INVALID_RENEWAL_SNAPSHOT", "El snapshot activo inicial no contiene INSCRIPCION y CUOTA validas.");
     }
+    if (!snapshot.Operacion || !snapshot.Pago) throw new AssociateSnapshotBuildError("INVALID_RENEWAL_SNAPSHOT", "El snapshot activo inicial no contiene Operacion/Pago.");
     return { ...snapshot, servicios: [{ ...cuota[0], anno }] };
+  }
+
+  private paymentFields(documentNumber: string, effectiveAt: Date, payment?: AssociateSnapshotPayment, operation: SieAssociateOperation = "PAGO_PASARELA"): { Operacion: SieAssociateOperation; Pago: AssociatePaymentSnapshot } {
+    // El contrato solo documenta TipoPago 5 = tarjeta de crédito. No se inventa un
+    // código para débito: el pago se conserva y la integración queda pendiente.
+    if (payment?.cardType === "D") {
+      throw new AssociateSnapshotBuildError("UNSUPPORTED_DEBIT_CARD", "El contrato solo documenta tarjeta de crédito (TipoPago 5); el pago con débito queda pendiente de integración institucional.");
+    }
+    return {
+      Operacion: operation,
+      Pago: {
+        NumeroOperacion: payment?.id ? `OP-${payment.id}` : deriveLocalOperationNumber(documentNumber, effectiveAt),
+        TipoPago: siegePaymentType(payment),
+        Fecha: limaYmd(payment?.fecha ?? effectiveAt),
+      },
+    };
   }
 
   private identity(source: AssociateSnapshotSource, useBilling: boolean): Identity {
@@ -92,4 +123,25 @@ export class AssociateIntegrationSnapshotBuilder {
 function service(concepto: "INSCRIPCION" | "CUOTA", effectiveAt: Date, monto: number, cortesia: boolean) {
   if (!Number.isFinite(monto) || monto < 0 || (monto === 0 && !cortesia)) throw new Error(`Monto inválido para ${concepto}.`);
   return { concepto, anno: getMembershipYear(effectiveAt), moneda: "S/" as const, monto, cortesia };
+}
+
+/** Mapea el medio de pago al TipoPago institucional documentado. */
+export function siegePaymentType(payment?: AssociateSnapshotPayment): SiePaymentType {
+  if (!payment) return 5;
+  const brand = (payment.brand ?? "").toUpperCase();
+  if (brand.includes("YAPE") || brand.includes("PLIN")) return 4;
+  if (payment.gateway === "BANK_TRANSFER") return payment.method === "CASH" ? 2 : 1;
+  if (payment.method === "CASH") return 2;
+  if (payment.method === "WALLET") return 4;
+  return 5;
+}
+
+/** AAAA-MM-DD en hora de America/Lima (sin DST). */
+export function limaYmd(date: Date): string {
+  return new Date(date.getTime() - LIMA_UTC_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function deriveLocalOperationNumber(documentNumber: string, effectiveAt: Date): string {
+  const doc = documentNumber.replace(/[^A-Za-z0-9]/g, "").slice(0, 20) || "LOCAL";
+  return `OP-${doc}-${limaYmd(effectiveAt).replace(/-/g, "")}`.slice(0, 40);
 }

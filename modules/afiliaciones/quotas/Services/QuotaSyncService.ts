@@ -233,7 +233,17 @@ export class QuotaSyncService {
   }
 
   private async queryCandidate(candidate: Candidate) {
-    if (candidate.institutionalCode && this.sie.queryBySocCod) {
+    if (candidate.institutionalCode) {
+      if (!this.sie.queryBySocCod) {
+        return {
+          kind: "FAILED" as const,
+          error: { code: "SIE_CODE_QUERY_UNAVAILABLE" as const, attempts: 0 },
+          attempts: 0,
+          retries: 0,
+          queriedBy: "SOC_COD" as const,
+          expectedInstitutionalCode: candidate.institutionalCode,
+        };
+      }
       return this.sie.queryBySocCod(candidate.institutionalCode);
     }
     return this.sie.query({ tipoDocumento: candidate.documentType, numDocumento: candidate.documentNumber });
@@ -269,6 +279,8 @@ export class QuotaSyncService {
       documentType: candidate.documentType,
       documentNumber: candidate.documentNumber,
       institutionalCode: candidate.institutionalCode,
+      expectedInstitutionalCode: query.expectedInstitutionalCode ?? null,
+      queriedBy: query.queriedBy,
     };
     if (query.kind === "STATE") return this.ingestion.ingest({ ...shared, state: query.state });
     if (query.kind === "NOT_FOUND") return this.ingestion.ingest({ ...shared, state: { status: false, message: query.message } });

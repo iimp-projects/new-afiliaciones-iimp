@@ -132,16 +132,45 @@ function eligibility(
  * Cuenta las cuotas de membresía pendientes y exigibles (excluye años futuros,
  * que son la próxima cuota a pagar) según la tabla local sincronizada desde SIE.
  */
+export type PendingQuotaIdentity = { sourceKey: string; concept: string; year: number; currency: string; quotaNumber?: number | null };
+export type CoverageIdentity = { sourceKey: string | null; concept: string; year: number; currency: string; quotaNumber: number | null };
+
+/**
+ * Determina si una cuota pendiente está cubierta financieramente por un pago manual.
+ * Precisión: si la cobertura tiene la identidad exacta (sourceKey/quotaNumber) solo
+ * excluye esa obligación; sin identidad exacta, excluye únicamente cuando es la única
+ * obligación pendiente de su grupo (concepto+año+moneda) para evitar sobre-exclusión.
+ */
+export function isQuotaCovered(row: PendingQuotaIdentity, coverages: CoverageIdentity[], sameGroupPendingCount: number): boolean {
+  for (const coverage of coverages) {
+    if (coverage.concept !== row.concept || coverage.year !== row.year || coverage.currency !== row.currency) continue;
+    if (coverage.sourceKey) {
+      if (coverage.sourceKey === row.sourceKey) return true;
+      continue;
+    }
+    if (coverage.quotaNumber != null) {
+      if (coverage.quotaNumber === row.quotaNumber) return true;
+      continue;
+    }
+    if (sameGroupPendingCount === 1) return true;
+  }
+  return false;
+}
+
 async function countPendingQuotas(personId: number, db: Database): Promise<number> {
-  return db.associateQuota.count({
-    where: {
-      personId,
-      concept: "CUOTA",
-      accountingStatus: "PENDIENTE",
-      year: { lte: currentQuotaYear() },
-      isPresentInLastSuccessfulSync: true,
-    },
-  });
+  const quotaModel = db.associateQuota as unknown as {
+    count: (args: unknown) => Promise<number>;
+    findMany?: (args: unknown) => Promise<PendingQuotaIdentity[]>;
+  };
+  const where = { personId, concept: "CUOTA", accountingStatus: "PENDIENTE", year: { lte: currentQuotaYear() }, isPresentInLastSuccessfulSync: true };
+  if (!quotaModel.findMany) return quotaModel.count({ where });
+  const pending = await quotaModel.findMany({ where, select: { sourceKey: true, concept: true, year: true, currency: true, quotaNumber: true } });
+  const coverageModel = (db as unknown as { manualPaymentCoverage?: { findMany: (args: unknown) => Promise<CoverageIdentity[]> } }).manualPaymentCoverage;
+  const coverages = coverageModel ? await coverageModel.findMany({ where: { personId, status: "ACTIVE" }, select: { sourceKey: true, concept: true, year: true, currency: true, quotaNumber: true } }) : [];
+  if (coverages.length === 0) return pending.length;
+  const groupCounts = new Map<string, number>();
+  for (const row of pending) { const key = `${row.concept}|${row.year}|${row.currency}`; groupCounts.set(key, (groupCounts.get(key) ?? 0) + 1); }
+  return pending.filter((row) => !isQuotaCovered(row, coverages, groupCounts.get(`${row.concept}|${row.year}|${row.currency}`) ?? 1)).length;
 }
 
 /**

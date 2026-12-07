@@ -1,10 +1,11 @@
-import type { SieAssociateState, SieAssociateStateRequest } from "@/modules/afiliaciones/associates-integration/Models/AssociateIntegration";
+import type { SieAssociateState, SieAssociateStateRequest, SieFinancialQuotaState } from "@/modules/afiliaciones/associates-integration/Models/AssociateIntegration";
 import { AssociatesApiError } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiError";
 
 export type QuotaStateSource = {
   getAssociateState(input: SieAssociateStateRequest): Promise<SieAssociateState>;
   getAssociateStateForQuotas?(input: SieAssociateStateRequest): Promise<SieAssociateState>;
   getQuotaStateBySocCod?(socCod: string): Promise<SieAssociateState>;
+  getFinancialQuotaStateBySocCod?(socCod: string): Promise<SieFinancialQuotaState>;
 };
 
 export type QuotaSieErrorCode =
@@ -17,6 +18,8 @@ export type QuotaSieErrorCode =
   | "SIE_TRANSPORT"
   | "SIE_INVALID_RESPONSE"
   | "SIE_CIRCUIT_OPEN"
+  | "SIE_IDENTITY_MISMATCH"
+  | "SIE_CODE_QUERY_UNAVAILABLE"
   | "SIE_UNKNOWN";
 
 export type QuotaSieError = {
@@ -26,10 +29,22 @@ export type QuotaSieError = {
   retryAfterMs?: number;
 };
 
-export type QuotaSieQueryResult =
+type QuotaSieQueryMeta = {
+  queriedBy?: "SOC_COD" | "DOCUMENT";
+  expectedInstitutionalCode?: string | null;
+};
+
+export type QuotaSieQueryResult = (
   | { kind: "STATE"; state: SieAssociateState; attempts: number; retries: number }
   | { kind: "NOT_FOUND"; message: string; attempts: number; retries: number }
-  | { kind: "FAILED"; error: QuotaSieError; attempts: number; retries: number };
+  | { kind: "FAILED"; error: QuotaSieError; attempts: number; retries: number }
+) & QuotaSieQueryMeta;
+
+export type QuotaFinancialSieQueryResult = (
+  | { kind: "STATE"; state: SieFinancialQuotaState; attempts: number; retries: number }
+  | { kind: "NOT_FOUND"; message: string; attempts: number; retries: number }
+  | { kind: "FAILED"; error: QuotaSieError; attempts: number; retries: number }
+) & QuotaSieQueryMeta;
 
 export type QuotaSieClientOptions = {
   maxAttempts?: number;
@@ -72,14 +87,29 @@ export class QuotaSieClient {
   }
 
   async queryBySocCod(socCod: string): Promise<QuotaSieQueryResult> {
-    if (!this.source.getQuotaStateBySocCod) return { kind: "FAILED", error: { code: "SIE_UNKNOWN", attempts: 0 }, attempts: 0, retries: 0 };
-    return this.runQuery(() => this.source.getQuotaStateBySocCod!(socCod));
+    if (!this.source.getQuotaStateBySocCod) {
+      return { kind: "FAILED", error: { code: "SIE_UNKNOWN", attempts: 0 }, attempts: 0, retries: 0, queriedBy: "SOC_COD", expectedInstitutionalCode: socCod };
+    }
+    const result = await this.runQuery(() => this.source.getQuotaStateBySocCod!(socCod));
+    return { ...result, queriedBy: "SOC_COD", expectedInstitutionalCode: socCod };
   }
 
   async query(input: SieAssociateStateRequest): Promise<QuotaSieQueryResult> {
-    return this.runQuery(() => this.source.getAssociateStateForQuotas
+    const result = await this.runQuery(() => this.source.getAssociateStateForQuotas
       ? this.source.getAssociateStateForQuotas(input)
       : this.source.getAssociateState(input));
+    return { ...result, queriedBy: "DOCUMENT", expectedInstitutionalCode: null };
+  }
+
+  async queryFinancialBySocCod(socCod: string): Promise<QuotaFinancialSieQueryResult> {
+    if (!this.source.getFinancialQuotaStateBySocCod) {
+      return { kind: "FAILED", error: { code: "SIE_UNKNOWN", attempts: 0 }, attempts: 0, retries: 0, queriedBy: "SOC_COD", expectedInstitutionalCode: socCod };
+    }
+    const result = await this.runFinancialQuery(() => this.source.getFinancialQuotaStateBySocCod!(socCod));
+    if (result.kind === "STATE" && result.state.status === true && result.state.socCod.trim() !== socCod.trim()) {
+      return { kind: "FAILED", error: { code: "SIE_IDENTITY_MISMATCH", attempts: result.attempts }, attempts: result.attempts, retries: result.retries, queriedBy: "SOC_COD", expectedInstitutionalCode: socCod };
+    }
+    return { ...result, queriedBy: "SOC_COD", expectedInstitutionalCode: socCod };
   }
 
   private async runQuery(load: () => Promise<SieAssociateState>): Promise<QuotaSieQueryResult> {
@@ -128,6 +158,50 @@ export class QuotaSieClient {
     };
   }
 
+  private async runFinancialQuery(load: () => Promise<SieFinancialQuotaState>): Promise<QuotaFinancialSieQueryResult> {
+    if (this.clock() < this.circuitOpenUntil) {
+      return { kind: "FAILED", error: { code: "SIE_CIRCUIT_OPEN", attempts: 0 }, attempts: 0, retries: 0 };
+    }
+
+    let lastError: QuotaSieError | null = null;
+    for (let attempt = 1; attempt <= this.maxAttempts; attempt += 1) {
+      try {
+        const state = await load();
+        assertValidFinancialState(state);
+        this.consecutiveTransientFailures = 0;
+        this.circuitOpenUntil = 0;
+        if (state.status === false) {
+          return { kind: "NOT_FOUND", message: state.message, attempts: attempt, retries: attempt - 1 };
+        }
+        return { kind: "STATE", state, attempts: attempt, retries: attempt - 1 };
+      } catch (error) {
+        if (!(error instanceof AssociatesApiError)) {
+          lastError = { code: "SIE_UNKNOWN", attempts: attempt };
+          break;
+        }
+        const classified = classify(error, attempt);
+        lastError = classified;
+        if (!isRetryable(error)) break;
+        this.consecutiveTransientFailures += 1;
+        if (this.consecutiveTransientFailures >= this.circuitBreakerThreshold) {
+          this.circuitOpenUntil = this.clock() + this.circuitBreakerCooldownMs;
+          lastError = { ...classified, code: "SIE_CIRCUIT_OPEN" };
+          break;
+        }
+        if (attempt >= this.maxAttempts) break;
+        await this.sleep(this.backoffMs(attempt, error.retryAfterMs));
+      }
+    }
+
+    const attempts = lastError?.attempts ?? this.maxAttempts;
+    return {
+      kind: "FAILED",
+      error: lastError ?? { code: "SIE_UNKNOWN", attempts },
+      attempts,
+      retries: Math.max(0, attempts - 1),
+    };
+  }
+
   private backoffMs(attempt: number, retryAfterMs?: number): number {
     const exponential = this.baseDelayMs * 2 ** (attempt - 1);
     const jitter = exponential * (0.5 + this.random() * 0.5);
@@ -152,6 +226,18 @@ function classify(error: AssociatesApiError, attempt: number): QuotaSieError {
   if (error.kind === "INVALID_RESPONSE") return { ...base, code: "SIE_INVALID_RESPONSE" };
   if (error.kind === "TRANSPORT_ERROR") return { ...base, code: "SIE_TRANSPORT" };
   return { ...base, code: "SIE_UNKNOWN" };
+}
+
+function assertValidFinancialState(state: SieFinancialQuotaState): void {
+  if (!state || typeof state.status !== "boolean") {
+    throw new AssociatesApiError("Respuesta financiera SIE invalida.", { retryable: false, operation: "GET_FINANCIAL_QUOTA_STATE", kind: "INVALID_RESPONSE" });
+  }
+  if (state.status === true && (!Array.isArray(state.cuotas) || typeof state.socCod !== "string")) {
+    throw new AssociatesApiError("Respuesta financiera SIE invalida.", { retryable: false, operation: "GET_FINANCIAL_QUOTA_STATE", kind: "INVALID_RESPONSE" });
+  }
+  if (state.status === false && typeof state.message !== "string") {
+    throw new AssociatesApiError("Respuesta financiera SIE invalida.", { retryable: false, operation: "GET_FINANCIAL_QUOTA_STATE", kind: "INVALID_RESPONSE" });
+  }
 }
 
 function assertValidState(state: SieAssociateState): void {

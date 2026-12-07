@@ -103,8 +103,9 @@ function invoiceSection(payment: PaymentConfirmationDetails): string {
   return section("COMPROBANTE", content);
 }
 
-export function buildPaymentConfirmationEmail(payment: PaymentConfirmationDetails): string {
+export function buildPaymentConfirmationEmail(payment: PaymentConfirmationDetails, options?: { voucher?: number | null }): string {
   const name = personName(payment);
+  const voucher = options?.voucher ?? null;
   const associateRows = rows([
     ["Nombre completo", name],
     ["Documento", payment.application.documentType + " " + payment.application.documentNumber],
@@ -122,6 +123,7 @@ export function buildPaymentConfirmationEmail(payment: PaymentConfirmationDetail
     ${section("DETALLE DEL PAGO", paymentRows(payment) + breakdownRows(payment) + totalCard(payment))}
     ${billingSection(payment)}
     ${invoiceSection(payment)}
+    ${voucher != null ? section("VOUCHER INSTITUCIONAL", rows([["Número de voucher", String(voucher)]]) + '<p style="margin:10px 0 0;color:#667085;font-size:12px;line-height:18px;">La factura o boleta solicitada se encuentra en proceso de emisión por el área de Facturación. Una vez emitida, recibirás el comprobante por correo electrónico.</p>') : ""}
     <p style="margin:24px 0 0;padding-top:18px;border-top:1px solid #e8e2d8;color:#667085;font-size:12px;line-height:18px;">Si tienes alguna consulta sobre tu afiliación, escríbenos a <a href="mailto:${CONTACT_EMAIL}" style="color:#9A681F;text-decoration:none;font-weight:bold;">${CONTACT_EMAIL}</a>.</p>
     <p style="margin:10px 0 0;color:#667085;font-size:11px;line-height:17px;">Por seguridad, nunca compartas información sensible de tus medios de pago.</p>
   `;
