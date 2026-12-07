@@ -11,29 +11,36 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout release SHA
+        uses: actions/checkout@v4
         with:
-          ref: master
-      - uses: aws-actions/configure-aws-credentials@v4
+          ref: d03557b9cea920146365dbf3c7a18dc510f890f2
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verificar commit exacto
+        run: test "$(git rev-parse HEAD)" = "d03557b9cea920146365dbf3c7a18dc510f890f2"
+      - name: Configure AWS credentials through OIDC
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.PROD_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ vars.PROD_PUBLISH_ROLE_ARN }}
           aws-region: us-east-2
-      - uses: aws-actions/amazon-ecr-login@v2
-        with:
-          registries: |
-            564914947461.dkr.ecr.us-east-2.amazonaws.com
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+          role-session-name: afiliaciones-migration-build-${{ github.run_id }}
+      - name: Log in to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push migration image (linux/amd64)
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile
           target: migration
           push: true
           platforms: linux/amd64
-          tags: 564914947461.dkr.ecr.us-east-2.amazonaws.com/afiliaciones-prod-app:migration-d03557b
-      - name: Verify digest
+          tags: ${{ steps.ecr-login.outputs.registry }}/afiliaciones-prod-app:migration-d03557b
+      - name: Verify image digest in ECR
         run: |
           set -euo pipefail
           digest="$(aws ecr describe-images --region us-east-2 --repository-name afiliaciones-prod-app --image-ids "imageTag=migration-d03557b" --query 'imageDetails[0].imageDigest' --output text)"
-          echo "MIGRATION_IMAGE_DIGEST=$digest"
           echo "Digest: $digest"
