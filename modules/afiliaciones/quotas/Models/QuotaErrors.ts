@@ -9,7 +9,13 @@ export type QuotaErrorCode =
   | "INVALID_MEMBERSHIP_TYPE"
   | "INVALID_DATE"
   | "AMBIGUOUS_QUOTA_IDENTITY"
-  | "PERSON_MISMATCH";
+  | "PERSON_MISMATCH"
+  | "INVALID_SOC_COD"
+  | "INVALID_QUOTA_ITEM"
+  | "INVALID_QUOTA_TYPE"
+  | "INVALID_FINANCIAL_PAYLOAD"
+  | "QUOTA_NOT_FOUND"
+  | "IDENTITY_CONFLICT";
 
 export class QuotaDomainError extends Error {
   constructor(

@@ -6,6 +6,8 @@ export type UniverseSieRecord = {
   sourceDocumentType: string | null;
   documentNumber: string | null;
   sourceType: string;
+  /** SieLinkStatus serializado (LINKED/UNLINKED/CONFLICT/...). */
+  linkStatus?: string;
 };
 
 export type UniversePerson = {

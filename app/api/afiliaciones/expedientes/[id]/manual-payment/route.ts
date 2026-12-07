@@ -3,6 +3,7 @@ import { PaymentMethod } from "@prisma/client";
 import { ApiAuthorizationError, requireApiPermission } from "@/modules/auth/context/api-authorization";
 import { canManageApplicantNotifications } from "@/modules/afiliaciones/expedientes/Utils/applicantNotificationPermissions";
 import { ManualPaymentError, ManualPaymentRegistrationService } from "@/modules/afiliaciones/payments/Services/ManualPaymentRegistrationService";
+import type { BillingDataInput } from "@/modules/afiliaciones/payments/DTOs/billing.schema";
 
 function parseApplicationId(value: string): number | null {
   const id = Number(value);
@@ -48,6 +49,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const paidDate = new Date(`${paidAt}T12:00:00.000Z`);
     if (!paidAt || Number.isNaN(paidDate.getTime())) return NextResponse.json({ success: false, message: "Ingrese una fecha de pago válida." }, { status: 400 });
 
+    const billingTipoDocumento = String(form.get("billingTipoDocumento") ?? "").trim();
+    const billing = billingTipoDocumento
+      ? ({
+          tipoDocumento: billingTipoDocumento,
+          numeroDocumento: String(form.get("billingNumeroDocumento") ?? "").trim(),
+          razonSocial: String(form.get("billingRazonSocial") ?? "").trim(),
+          direccionFiscal: String(form.get("billingDireccionFiscal") ?? "").trim(),
+          responsable: String(form.get("billingResponsable") ?? "").trim(),
+          emailFacturacion: String(form.get("billingEmailFacturacion") ?? "").trim(),
+        } as BillingDataInput)
+      : null;
+
     const data = await new ManualPaymentRegistrationService().register({
       applicationId,
       actorUserId: user.id,
@@ -61,6 +74,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         mimeType: proof.type,
         sizeBytes: proof.size,
       },
+      billing,
       ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined,
       userAgent: request.headers.get("user-agent") || undefined,
     });

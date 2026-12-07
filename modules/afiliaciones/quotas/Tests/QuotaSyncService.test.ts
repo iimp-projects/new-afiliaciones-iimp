@@ -240,13 +240,20 @@ class FakeSie {
     this.active -= 1;
     return this.responses.get(input.numDocumento) ?? { kind: "FAILED", error: { code: "SIE_UNKNOWN", attempts: 1 }, attempts: 1, retries: 0 };
   }
+
+  async queryBySocCod(code: string): Promise<QuotaSieQueryResult> {
+    if (this.responses.has(code)) return this.query({ numDocumento: code });
+    const first = this.responses.values().next().value;
+    if (first) { this.calls.push(code); return first; }
+    return this.query({ numDocumento: code });
+  }
 }
 
 const candidate = (personId: number, documentNumber: string, overrides: Partial<QuotaUniverseCandidate> = {}): QuotaUniverseCandidate => ({
   personId,
   documentType: "1",
   documentNumber,
-  institutionalCode: "000123",
+  institutionalCode: documentNumber,
   category: "A",
   ...overrides,
 });
@@ -359,7 +366,7 @@ describe("QuotaSyncService", () => {
     const { service, runs, items, quotas, sie } = setup([candidateWithoutPerson]);
     const run = await runs.createRun({ scope: "PERSON" });
     await runs.markRunning(run.id, new Date());
-    await items.createOrGet({ syncRunId: run.id, personId: null, institutionalCode: "000123", identityHash: identityHash("00123456") });
+    await items.createOrGet({ syncRunId: run.id, personId: null, institutionalCode: candidateWithoutPerson.institutionalCode, identityHash: identityHash("00123456") });
     sie.responses.set("00123456", state([quotaFixture()]));
 
     const result = await service.run({ mode: "PERSON", resumeRunId: run.id });
@@ -367,11 +374,33 @@ describe("QuotaSyncService", () => {
     expect([...quotas.records.values()][0].personId).toBeNull();
   });
 
+  it("cae a consulta por documento si el cliente no soporta queryBySocCod (Opcion B)", async () => {
+    const { service, sie } = setup([candidate(1, "00123456")]);
+    (sie as unknown as { queryBySocCod?: () => unknown }).queryBySocCod = undefined;
+    sie.responses.set("00123456", state([quotaFixture()]));
+    const result = await service.run({ mode: "PERSON", personIds: [1], dryRun: false });
+    expect(result.report).toMatchObject({ synced: 1, failed: 0 });
+    expect(sie.calls).toEqual(["00123456"]);
+  });
+
+  it("cae a documento y recupera cuotas EnVoucher cuando SOC_COD devuelve FAILED", async () => {
+    const { service, sie } = setup([candidate(1, "00123456")]);
+    const fakeSie = sie as unknown as { queryBySocCod: (code: string) => Promise<{ kind: string; error?: { code: string; attempts: number }; attempts: number; retries: number; queriedBy: string; expectedInstitutionalCode: string }> };
+    fakeSie.queryBySocCod = async () => ({ kind: "FAILED", error: { code: "SIE_UNKNOWN", attempts: 1 }, attempts: 1, retries: 0, queriedBy: "SOC_COD", expectedInstitutionalCode: "00123456" });
+    sie.responses.set("00123456", state([
+      quotaFixture({ concepto: "INSCRIPCION", numero: null, anno: 2026, estadoContable: "EnVoucher" }),
+      quotaFixture({ estadoContable: "EnVoucher" }),
+    ]));
+    const result = await service.run({ mode: "PERSON", personIds: [1], dryRun: false });
+    expect(result.report).toMatchObject({ synced: 1, failed: 0, quotasRecovered: 2 });
+    expect(sie.calls).toEqual(["00123456"]);
+  });
+
   it("reanuda solo items pendientes", async () => {
     const { service, runs, items, sie } = setup([candidate(1, "00123456"), candidate(2, "00123457")]);
     const run = await runs.createRun({ scope: "BATCH" });
     await runs.markRunning(run.id, new Date());
-    const item = await items.createOrGet({ syncRunId: run.id, personId: 1, institutionalCode: "000123", identityHash: identityHash("00123456") });
+    const item = await items.createOrGet({ syncRunId: run.id, personId: 1, institutionalCode: "00123456", identityHash: identityHash("00123456") });
     expect(item.status).toBe("PENDING");
     sie.responses.set("00123456", state([quotaFixture()]));
 
@@ -383,7 +412,7 @@ describe("QuotaSyncService", () => {
   it("reintenta solo items fallidos", async () => {
     const { service, runs, items, sie } = setup([candidate(1, "00123456")]);
     const run = await runs.createRun({ scope: "PERSON" });
-    const item = await items.createOrGet({ syncRunId: run.id, personId: 1, institutionalCode: "000123", identityHash: identityHash("00123456") });
+    const item = await items.createOrGet({ syncRunId: run.id, personId: 1, institutionalCode: "00123456", identityHash: identityHash("00123456") });
     item.status = "FAILED";
     item.errorCode = "SIE_SERVER_ERROR";
     sie.responses.set("00123456", state([quotaFixture()]));
@@ -412,7 +441,7 @@ describe("QuotaSyncService", () => {
   it("reintenta solo los códigos de error indicados", async () => {
     const { service, runs, items, sie } = setup([candidate(1, "00123456"), candidate(2, "00123457")]);
     const run = await runs.createRun({ scope: "BATCH" });
-    const retryable = await items.createOrGet({ syncRunId: run.id, personId: 1, institutionalCode: "000123", identityHash: identityHash("00123456") });
+    const retryable = await items.createOrGet({ syncRunId: run.id, personId: 1, institutionalCode: "00123456", identityHash: identityHash("00123456") });
     const blocked = await items.createOrGet({ syncRunId: run.id, personId: 2, institutionalCode: "000123", identityHash: identityHash("00123457") });
     retryable.status = "FAILED";
     retryable.errorCode = "SIE_INVALID_RESPONSE";
@@ -432,7 +461,7 @@ describe("QuotaSyncService", () => {
     const { service, runs, items, sie } = setup([candidate(1, "00123456"), candidate(2, "00123457")]);
     const run = await runs.createRun({ scope: "BATCH" });
     Object.assign(run, { totalAssociates: 2, processedAssociates: 2, failedAssociates: 2 });
-    const retryable = await items.createOrGet({ syncRunId: run.id, personId: 1, institutionalCode: "000123", identityHash: identityHash("00123456") });
+    const retryable = await items.createOrGet({ syncRunId: run.id, personId: 1, institutionalCode: "00123456", identityHash: identityHash("00123456") });
     const blocked = await items.createOrGet({ syncRunId: run.id, personId: 2, institutionalCode: "000123", identityHash: identityHash("00123457") });
     retryable.status = "FAILED";
     retryable.errorCode = "SIE_INVALID_RESPONSE";

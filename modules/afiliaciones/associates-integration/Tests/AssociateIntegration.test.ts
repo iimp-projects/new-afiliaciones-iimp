@@ -109,11 +109,32 @@ describe("Associate integration Phase A", () => {
     const repository = new MemoryRepository();
     const client = { createAssociate: vi.fn().mockRejectedValue(new Error("must not be called")) };
     const service = new AssociatesIntegrationService(repository, undefined, client as never);
-    const record = await service.prepareActivePayment({ applicationId: 20, documentType: "DNI", documentNumber: "72183002", email: "max@example.com", phone: "987654321", person: { firstName: "Max", paternalLastName: "Ichijaya", maternalLastName: "Sanchez", gender: "MALE", addresses: [{ street: "Av. Costa Azul", isPrimary: true }] }, billing: null, payment: { id: 99, status: "PAID", registrationAmount: null, membershipFeeAmount: null, totalAmount: 150, currency: "PEN", paymentDate: new Date() } }, {} as never);
+    const record = await service.prepareActivePayment({ applicationId: 20, documentType: "DNI", documentNumber: "72183002", email: "max@example.com", phone: "987654321", person: { firstName: "Max", paternalLastName: "Ichijaya", maternalLastName: "Sanchez", gender: "MALE", addresses: [{ street: "Av. Costa Azul", isPrimary: true }] }, billing: null, payment: { id: 99, status: "PAID", gateway: "NIUBIZ", paymentMethod: "CARD", paymentBrand: null, paymentChannel: null, cardType: null, registrationAmount: null, membershipFeeAmount: null, totalAmount: 150, currency: "PEN", paymentDate: new Date() } }, {} as never);
     expect(record).toMatchObject({ status: AssociateIntegrationStatus.FAILED, lastErrorCode: "MISSING_PAYMENT_BREAKDOWN" });
     await service.processAfterCommit(record!.id);
     expect((await repository.findByApplicationId(20))?.status).toBe(AssociateIntegrationStatus.FAILED);
     expect(client.createAssociate).not.toHaveBeenCalled();
+  });
+
+  it("construye PAGO_MANUAL (solo voucher) para pagos manuales", async () => {
+    const repository = new MemoryRepository();
+    const service = new AssociatesIntegrationService(repository);
+    const record = await service.prepareManualPayment(
+      {
+        applicationId: 22,
+        documentType: "DNI",
+        documentNumber: "72183002",
+        email: "max@example.com",
+        phone: "987654321",
+        person: { firstName: "Max", paternalLastName: "Ichijaya", maternalLastName: "Sanchez", gender: "MALE", addresses: [{ street: "Av. Costa Azul", isPrimary: true }] },
+        billing: { taxId: "72183002", businessName: "Max Ichijaya", billingAddress: "Av. Costa Azul", billingEmail: "max@example.com", documentType: "DNI", receiptType: "BOLETA", billingContact: "Max" },
+        payment: { id: 77, status: "PAID", gateway: "BANK_TRANSFER", paymentMethod: "BANK_TRANSFER", paymentBrand: null, paymentChannel: null, cardType: null, registrationAmount: 150, membershipFeeAmount: 150, totalAmount: 300, currency: "PEN", paymentDate: new Date("2026-12-07T15:00:00Z") },
+      },
+      {} as never,
+    );
+    expect(record?.requestPayloadSnapshot.Operacion).toBe("PAGO_MANUAL");
+    expect(record?.requestPayloadSnapshot.Pago?.TipoPago).toBe(1);
+    expect(record?.requestPayloadSnapshot.Pago?.NumeroOperacion).toBe("OP-77");
   });
 
   it("does not create an attempt when mapper validation fails before transport", async () => {

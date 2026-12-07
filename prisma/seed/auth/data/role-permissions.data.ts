@@ -51,6 +51,13 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["sync", "quotas"],
     ["create", "quotas"],
 
+    ["read", "quota-tariffs"],
+    ["create", "quota-tariffs"],
+    ["update", "quota-tariffs"],
+    ["retire", "quota-tariffs"],
+    ["import", "quota-tariffs"],
+    ["reconcile", "quota-tariffs"],
+
     ["read", "audit"],
 
     ["read", "access_control"],
@@ -67,6 +74,7 @@ export const rolePermissionsData: RolePermissionMatrix = {
   GERENCIA_GENERAL: [
     ["read", "quotas"],
     ["export", "quotas"],
+    ["read", "quota-tariffs"],
   ],
 
   COMITE_EVALUADOR: [
@@ -98,6 +106,12 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["export", "quotas"],
     ["sync", "quotas"],
     ["create", "quotas"],
+    ["read", "quota-tariffs"],
+    ["create", "quota-tariffs"],
+    ["update", "quota-tariffs"],
+    ["retire", "quota-tariffs"],
+    ["import", "quota-tariffs"],
+    ["reconcile", "quota-tariffs"],
   ],
 
   CONTABILIDAD: [
@@ -106,6 +120,7 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["read", "reports"],
     ["read", "quotas"],
     ["export", "quotas"],
+    ["read", "quota-tariffs"],
   ],
 
   CAJA: [
@@ -113,6 +128,7 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["read", "payments"],
     ["validate", "payments"],
     ["read", "quotas"],
+    ["read", "quota-tariffs"],
   ],
 
   ATENCION_ASOCIADO: [
@@ -174,6 +190,7 @@ export const rolePermissionsData: RolePermissionMatrix = {
     ["read", "reports"],
     ["read", "quotas"],
     ["export", "quotas"],
+    ["read", "quota-tariffs"],
     ["read", "access_control"],
     ["export", "access_control"],
   ],

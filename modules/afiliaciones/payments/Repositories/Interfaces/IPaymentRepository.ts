@@ -27,6 +27,7 @@ export interface PaymentApplicationSnapshot {
   deletedAt: Date | null;
   email: string;
   phone: string;
+  documentType: string;
   documentNumber: string;
   person: {
     firstName: string;
@@ -80,7 +81,7 @@ export interface PersistedPayment {
   status: PaymentStatus;
 }
 
-export type ActivePaymentIntegrationSource = AssociateSnapshotSource & { applicationId: number; payment: { id: number; status: PaymentStatus; registrationAmount: number | null; membershipFeeAmount: number | null; totalAmount: number; currency: "PEN"; paymentDate: Date | null } };
+export type ActivePaymentIntegrationSource = AssociateSnapshotSource & { applicationId: number; payment: { id: number; status: PaymentStatus; gateway: PaymentGateway; registrationAmount: number | null; membershipFeeAmount: number | null; totalAmount: number; currency: "PEN"; paymentDate: Date | null; paymentMethod: PaymentMethod | null; paymentBrand: string | null; paymentChannel: string | null; cardType: string | null } };
 
 export interface PaymentConfirmationDetails extends PersistedPayment {
   transactionId?: string;

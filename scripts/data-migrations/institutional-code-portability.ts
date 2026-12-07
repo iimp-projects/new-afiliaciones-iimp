@@ -26,6 +26,7 @@ export type ExportRecord = {
   sourceEvidence: string;
   createdAt: string | null;
   lastSyncedAt: string | null;
+  assignedAt?: string | null;
 };
 
 export type ExportException = {
@@ -273,6 +274,7 @@ export function buildExportPackage(input: {
     organizationCode: string | null;
     createdAt: Date;
     lastSyncedAt: Date | null;
+    assignedAt?: Date | null;
   }>;
   persons: PersonRow[];
   epeMap?: Record<string, { epe: string }>;
@@ -348,6 +350,7 @@ export function buildExportPackage(input: {
       sourceEvidence: "LOCAL_SIE_RECONCILED",
       createdAt: iso(record.createdAt),
       lastSyncedAt: iso(record.lastSyncedAt),
+      assignedAt: iso(record.assignedAt ?? null),
     });
   }
 
@@ -572,6 +575,10 @@ export async function applyImport(
           where: { externalCode: decision.code },
         });
         const categoryId = categoryByCode.get(decision.record.sourceType) ?? null;
+        const assignedAt = decision.record.assignedAt ? new Date(decision.record.assignedAt) : null;
+        const lastSyncedAt = decision.record.lastSyncedAt ? new Date(decision.record.lastSyncedAt) : null;
+        if (assignedAt && Number.isNaN(assignedAt.getTime())) throw new Error("ASSIGNED_AT_INVALID");
+        if (lastSyncedAt && Number.isNaN(lastSyncedAt.getTime())) throw new Error("LAST_SYNCED_AT_INVALID");
         if (current) {
           if (current.personId != null && current.personId !== decision.personId) throw new Error("IDENTITY_CONFLICT");
           if (current.linkStatus === "LINKED" && current.personId === decision.personId) {
@@ -620,9 +627,10 @@ export async function applyImport(
             origin: decision.record.origin as "SIE_MIGRATED" | "AFILIACIONES_GENERATED",
             incorporationKey: decision.record.incorporationKey ?? null,
             organizationCode: decision.record.organizationCode ?? "001",
-            assignedAt: null,
+            assignedAt,
             assignedBy: null,
             sequenceId: null,
+            lastSyncedAt,
           },
         });
         await tx.auditLog.create({

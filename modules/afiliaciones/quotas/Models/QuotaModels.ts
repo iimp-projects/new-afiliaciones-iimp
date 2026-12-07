@@ -2,6 +2,7 @@ import type {
   DocumentType,
   QuotaAccountingStatus,
   QuotaConcept,
+  QuotaFinancialState,
   QuotaSyncItemStatus,
   QuotaSyncRunStatus,
   QuotaSyncScope,
@@ -20,6 +21,38 @@ export type QuotaIdentity = {
   documentType: DocumentType;
   documentNumberHash: string;
   sourceKey: string;
+};
+
+export type QuotaFinancialPayload = {
+  orgCode: string;
+  socCod: string;
+  socPagIte: number;
+  quotaType: string;
+  originalAmount: string | null;
+  originalCurrency: string | null;
+  currencyNormalized: string | null;
+  paidAmount: string | null;
+  balanceAmount: string | null;
+  financialStatus: QuotaFinancialState;
+  documentTypeCode: string | null;
+  documentDate: string | null;
+  documentSerie: string | null;
+  documentNumber: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  paidAt: string | null;
+  legacyKey: string;
+  fallbackSourceKey: string | null;
+  contractVersion: "v2";
+  serviceReferences: unknown;
+  financialDataQuality: unknown;
+  financialEnrichedAt: string;
+  estadoFinancieroOriginal: string;
+  indicadores: string[];
+  clasificacionDatosDesconocidos: string | null;
+  saldoConsistente: boolean | null;
+  periodoValido: boolean | null;
+  importesConocidos: boolean | null;
 };
 
 export type NormalizedQuota = {
@@ -42,6 +75,7 @@ export type NormalizedQuota = {
   periodEnd: string | null;
   receiptSerie: string | null;
   receiptNumber: string | null;
+  financial?: QuotaFinancialPayload;
 };
 
 export type AssociateQuotaRecord = {
@@ -65,6 +99,23 @@ export type AssociateQuotaRecord = {
   periodEnd: string | null;
   receiptSerie: string | null;
   receiptNumber: string | null;
+  orgCode?: string | null;
+  socCod?: string | null;
+  socPagIte?: number | null;
+  quotaType?: string | null;
+  originalAmount?: string | null;
+  originalCurrency?: string | null;
+  currencyNormalized?: string | null;
+  paidAmount?: string | null;
+  balanceAmount?: string | null;
+  financialStatus?: QuotaFinancialState | null;
+  documentTypeCode?: string | null;
+  documentDate?: string | null;
+  legacyKey?: string | null;
+  contractVersion?: string | null;
+  serviceReferences?: unknown;
+  financialDataQuality?: unknown;
+  financialEnrichedAt?: Date | null;
   isPresentInLastSuccessfulSync: boolean;
   firstSeenAt: Date;
   lastSeenAt: Date;
@@ -137,6 +188,8 @@ export type QuotaIngestionInput = {
   documentType: string;
   documentNumber: string;
   institutionalCode?: string | null;
+  expectedInstitutionalCode?: string | null;
+  queriedBy?: "SOC_COD" | "DOCUMENT";
   state: SieAssociateState;
 };
 
