@@ -28,7 +28,7 @@ export type SieAssociateStateQuota = {
 
 export type SieAssociateState =
   | { status: false; message: string }
-  | { status: true; cuotas: SieAssociateStateQuota[] };
+  | { status: true; cuotas: SieAssociateStateQuota[]; codigo?: number | null };
 
 export type SieAssociateStateRequest = {
   tipoDocumento: "1" | "4" | "7";
