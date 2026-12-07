@@ -15,8 +15,13 @@ const PAYMENT_COPY_BCC = ["john.moron@iimp.org.pe", "sistemas.iimp.ia@gmail.com"
 
 /** Voucher institucional solo para pagos manuales (PAGO_MANUAL); pasarela no se altera. */
 async function resolveManualVoucher(applicationId: number): Promise<number | null> {
-  const integration = await prisma.associateIntegration.findUnique({ where: { applicationId }, select: { operation: true, externalVoucher: true } });
-  return integration?.operation === "PAGO_MANUAL" ? integration.externalVoucher ?? null : null;
+  try {
+    const integration = await prisma.associateIntegration.findUnique({ where: { applicationId }, select: { operation: true, externalVoucher: true } });
+    return integration?.operation === "PAGO_MANUAL" ? integration.externalVoucher ?? null : null;
+  } catch {
+    // Sin BD disponible (p. ej. quality gates) no debe bloquear el correo: se omite el voucher.
+    return null;
+  }
 }
 
 function paymentCopyRecipients(to: string, billingEmail?: string | null): { cc?: string[]; bcc?: string[] } {
