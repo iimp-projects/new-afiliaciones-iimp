@@ -1,8 +1,11 @@
 import { AssociateIntegrationAttemptResult, AssociateIntegrationStatus, AssociateIntegrationTrigger } from "@prisma/client";
+import { ManualPostVoucherTaskService } from "../../payments/Services/ManualPostVoucherTaskService";
 import type {
   AssociateIntegrationRecord,
   AssociateIntegrationAttemptOutcome,
+  AssociateIntegrationSyncResult,
   AssociateRequestPayloadSnapshot,
+  SieAssociateOperation,
   SieAssociateState,
   SieAssociateStateQuota,
 } from "../Models/AssociateIntegration";
@@ -54,9 +57,18 @@ export class AssociatesIntegrationService {
     return this.repository.createFailedIfAbsent(input, tx);
   }
 
+  /** Pago manual ya recibido y validado: genera solo voucher (PAGO_MANUAL). */
+  prepareManualPayment(
+    source: ActivePaymentIntegrationSource,
+    tx: AssociateIntegrationTransaction,
+  ): Promise<AssociateIntegrationRecord | null> {
+    return this.prepareActivePayment(source, tx, "PAGO_MANUAL");
+  }
+
   async prepareActivePayment(
     source: ActivePaymentIntegrationSource,
     tx: AssociateIntegrationTransaction,
+    operation: SieAssociateOperation = "PAGO_PASARELA",
   ): Promise<AssociateIntegrationRecord | null> {
     if (source.payment.status !== "PAID") return null;
 
@@ -99,6 +111,16 @@ export class AssociatesIntegrationService {
               monthlyFee: source.payment.membershipFeeAmount,
               total: source.payment.totalAmount,
             },
+            {
+              id: source.payment.id,
+              gateway: source.payment.gateway,
+              method: source.payment.paymentMethod,
+              brand: source.payment.paymentBrand,
+              channel: source.payment.paymentChannel,
+              cardType: source.payment.cardType,
+              fecha: source.payment.paymentDate,
+            },
+            operation,
           ),
         },
         tx,
@@ -204,16 +226,7 @@ export class AssociatesIntegrationService {
 
   markSynced(
     applicationId: number,
-    result: {
-      externalAssociateCode: number;
-      externalMessage?: string;
-      receipt?: {
-        type?: string;
-        serie?: string;
-        number?: string;
-        pdfReference?: string;
-      };
-    },
+    result: AssociateIntegrationSyncResult,
     tx?: AssociateIntegrationTransaction,
   ) {
     return this.repository.markSynced(applicationId, result, tx);
@@ -270,7 +283,12 @@ export class AssociatesIntegrationService {
       billing: toSafeBilling(billing),
       services: snapshot.servicios.map((service) => ({ concepto: service.concepto, anno: service.anno, moneda: service.moneda, monto: service.monto, cortesia: service.cortesia })),
       result: {
+        operation: item.operation ?? snapshot.Operacion ?? null,
+        ingreso: item.ingreso ?? null,
         externalAssociateCode: item.externalAssociateCode,
+        codigoAnterior: item.externalCodigoAnterior ?? null,
+        voucher: item.externalVoucher ?? null,
+        cuotas: Array.isArray(item.externalCuotas) ? item.externalCuotas : null,
         externalMessage: sanitizeText(item.externalMessage),
         receiptType: item.externalReceiptType,
         serie: item.externalReceiptSerie,
@@ -557,7 +575,7 @@ export class AssociatesIntegrationService {
         externalMessage: sanitizeText(result.externalMessage),
         durationMs: Date.now() - startedAt.getTime(),
       };
-      integration = await this.repository.markSynced(claimed.applicationId, result);
+      integration = await this.repository.markSynced(claimed.applicationId, { ...result, operation: payload.Operacion ?? null });
     } catch (error) {
       const mapped = sanitizePersistedError(toPersistedError(error));
       const uncertain = isUncertainPostOutcome(error);
@@ -602,6 +620,18 @@ export class AssociatesIntegrationService {
       durationMs: outcome.durationMs,
       errorCode: outcome.errorCode ?? null,
     });
+
+    // Tarea durable de efectos locales (cobertura/vigencia/carnet/correos) para
+    // PAGO_MANUAL confirmado. Recuperable por worker/reinicio sin reenviar POST.
+    if (integration?.status === AssociateIntegrationStatus.SYNCED && claimed.requestPayloadSnapshot.Operacion === "PAGO_MANUAL") {
+      const tasks = new ManualPostVoucherTaskService();
+      await tasks.enqueue(integration.applicationId, integration.id).catch((error) => {
+        console.warn("[SIE_MANUAL_COVERAGE] No se pudo encolar la tarea post-voucher.", { integrationId: integration.id, errorName: error instanceof Error ? error.name : "unknown" });
+      });
+      await tasks.process(integration.applicationId).catch((error) => {
+        console.warn("[SIE_MANUAL_COVERAGE] Tarea post-voucher pendiente de recuperación.", { integrationId: integration.id, errorName: error instanceof Error ? error.name : "unknown" });
+      });
+    }
     return integration;
   }
 }
@@ -626,7 +656,7 @@ function toSafeBilling(billing: { receiptType?: string | null; documentType?: st
 }
 
 function toSanitizedPayloadPreview(snapshot: AssociateRequestPayloadSnapshot) {
-  return { TipoDocumento: snapshot.TipoDocumento, NumDocumento: maskDocument(snapshot.NumDocumento), Nombres: snapshot.Nombres, ApellidoPaterno: snapshot.ApellidoPaterno, ApellidoMaterno: snapshot.ApellidoMaterno, Tipo: snapshot.Tipo, TipoFacturacion: snapshot.TipoFacturacion, TipDocFacturacion: snapshot.TipDocFacturacion, NumDocFacturacion: maskDocument(snapshot.NumDocFacturacion), RazonSocial: snapshot.RazonSocial ?? null, Email: maskEmail(snapshot.Email), Telefono: maskPhone(snapshot.Telefono), servicios: snapshot.servicios.map((service) => ({ concepto: service.concepto, anno: service.anno, moneda: service.moneda, monto: service.monto, cortesia: service.cortesia })) };
+  return { Operacion: snapshot.Operacion ?? null, NumeroOperacion: snapshot.Pago?.NumeroOperacion ?? null, TipoPago: snapshot.Pago?.TipoPago ?? null, TipoDocumento: snapshot.TipoDocumento, NumDocumento: maskDocument(snapshot.NumDocumento), Nombres: snapshot.Nombres, ApellidoPaterno: snapshot.ApellidoPaterno, ApellidoMaterno: snapshot.ApellidoMaterno, Tipo: snapshot.Tipo, TipoFacturacion: snapshot.TipoFacturacion, TipDocFacturacion: snapshot.TipDocFacturacion, NumDocFacturacion: maskDocument(snapshot.NumDocFacturacion ?? ""), RazonSocial: snapshot.RazonSocial ?? null, Email: maskEmail(snapshot.Email), Telefono: maskPhone(snapshot.Telefono), servicios: snapshot.servicios.map((service) => ({ concepto: service.concepto, anno: service.anno, moneda: service.moneda, monto: service.monto, cortesia: service.cortesia })) };
 }
 
 function maskEmail(value?: string | null) { if (!value || !value.includes("@")) return "—"; const [local, domain] = value.split("@"); return `${local.slice(0, 2)}***@${domain}`; }

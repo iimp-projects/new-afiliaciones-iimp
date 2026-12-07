@@ -42,6 +42,13 @@ export class QuotaIngestionService {
     });
     const running = await this.items.markRunning(item.id, startedAt);
 
+    if (input.expectedInstitutionalCode && institutionalCode !== input.expectedInstitutionalCode) {
+      return this.finish(running, "FAILED", 0, 0, 0, "IDENTITY_CONFLICT");
+    }
+    if (input.queriedBy === "DOCUMENT" && institutionalCode) {
+      return this.finish(running, "FAILED", 0, 0, 0, "DOCUMENT_QUERY_WITH_CODE");
+    }
+
     if (!input.state || input.state.status === false) {
       return this.finish(running, "NOT_FOUND", 0, 0, 0);
     }

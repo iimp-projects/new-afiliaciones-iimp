@@ -44,7 +44,18 @@ export class MailServiceError extends Error {
   }
 }
 
+const TEST_MAIL_RECIPIENT = "sistemas.ia.iimp@gmail.com";
 const TEMPORARY_SMTP_CODES = new Set([421, 429, 450, 451, 452]);
+
+/**
+ * Redirección central de correos para LOCAL/QA: cualquier envío fuera de
+ * PRODUCCIÓN va únicamente a la cuenta de pruebas (sin CC/BCC reales).
+ */
+function resolveRecipients(options: { to: string; cc?: string[]; bcc?: string[] }) {
+  const environment = (process.env.PAYMENT_ENVIRONMENT ?? "").trim().toUpperCase();
+  if (environment === "PRODUCTION") return { to: options.to, cc: options.cc, bcc: options.bcc };
+  return { to: TEST_MAIL_RECIPIENT, cc: undefined, bcc: undefined };
+}
 const QUOTA_TEXT = /daily user sending limit|limit exceeded|sending quota|quota/i;
 
 /** Mensaje sanitizado canónico para fallos de autenticación SMTP (usado también por el circuit-breaker). */
@@ -99,12 +110,13 @@ export class MailService {
 
   public async sendMail(options: SendMailOptions): Promise<SendMailResult> {
     const transporter = this.getTransporter();
+    const recipients = resolveRecipients(options);
     try {
       const info = await transporter.sendMail({
         from: `"${options.fromName ?? "IIMP Portal de Afiliaciones"}" <${this.from}>`,
-        to: options.to,
-        cc: options.cc,
-        bcc: options.bcc,
+        to: recipients.to,
+        cc: recipients.cc,
+        bcc: recipients.bcc,
         subject: options.subject,
         html: options.html,
         text: options.text,

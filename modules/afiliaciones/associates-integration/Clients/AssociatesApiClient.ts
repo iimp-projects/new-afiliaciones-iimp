@@ -1,14 +1,14 @@
 import { getAssociatesApiConfig, type AssociatesApiConfig } from "../Config/AssociatesApiConfig";
 import { parseAssociateListPage, parseAssociateListPageWithClave } from "../Mappers/SieAssociateListMapper";
-import type { AssociateRequestPayloadSnapshot, SieAssociateState, SieAssociateStateQuota, SieAssociateStateRequest } from "../Models/AssociateIntegration";
+import type { AssociateRequestPayloadSnapshot, SieAssociateCuotaResult, SieAssociateReceipt, SieAssociateState, SieAssociateStateQuota, SieAssociateStateRequest, SieFinancialQuota, SieFinancialQuotaState, SieFinancialServiceReference } from "../Models/AssociateIntegration";
 import type { SieAssociateListPage, SieAssociateListPageWithClave, SieAssociateListRequest } from "../Models/SieAssociateList";
 import type { SieQuotaPreview } from "@/modules/afiliaciones/quotas/Models/QuotaCreation";
 import { AssociatesApiError } from "./AssociatesApiError";
 
 type FetchLike = typeof fetch;
-type Operation = "LOGIN" | "CREATE_ASSOCIATE" | "GET_ASSOCIATE_STATE" | "LIST_ASSOCIATES" | "PREVIEW_NEW_QUOTA" | "CREATE_NEW_QUOTA" | "GET_QUOTA_STATE";
+type Operation = "LOGIN" | "CREATE_ASSOCIATE" | "GET_ASSOCIATE_STATE" | "LIST_ASSOCIATES" | "PREVIEW_NEW_QUOTA" | "CREATE_NEW_QUOTA" | "GET_QUOTA_STATE" | "GET_FINANCIAL_QUOTA_STATE";
 type TokenCache = { token: string; expiresAt: number };
-export type AssociatesCreateResult = { externalAssociateCode: number; externalMessage: string; httpStatus: number; receipt?: { type?: string; serie?: string; number?: string; pdfReference?: string } };
+export type AssociatesCreateResult = { externalAssociateCode: number; externalMessage: string; httpStatus: number; ingreso?: string; codigoAnterior?: number | null; voucher?: number | null; receipt?: SieAssociateReceipt; cuotas?: SieAssociateCuotaResult[] };
 type ErrorBody = { codigo?: string; mensaje?: string; identificador?: string; detalles?: string[] };
 type AssociateStateParseOptions = { allowEmptyInvoicedPaidDate?: boolean };
 
@@ -111,6 +111,13 @@ export class AssociatesApiClient {
     return parseAssociateState(await this.json(response, "GET_QUOTA_STATE"), { allowEmptyInvoicedPaidDate: true });
   }
 
+  async getFinancialQuotaStateBySocCod(socCod: string): Promise<SieFinancialQuotaState> {
+    const path = `/integraciones/afi/v2/cuotas-socios/asociados/${encodeURIComponent(socCod)}/estado`;
+    const response = await this.request(path, { method: "GET", headers: { authorization: `Bearer ${await this.token()}` } }, "GET_FINANCIAL_QUOTA_STATE");
+    if (!response.ok) throw await this.toError(response, "GET_FINANCIAL_QUOTA_STATE");
+    return parseFinancialQuotaState(await this.json(response, "GET_FINANCIAL_QUOTA_STATE"));
+  }
+
   async previewNewQuota(socCod: string): Promise<SieQuotaPreview> {
     const path = `/integraciones/afi/cuotas-socios/asociados/${encodeURIComponent(socCod)}/preview`;
     const response = await this.request(path, { method: "GET", headers: { authorization: `Bearer ${await this.token()}` } }, "PREVIEW_NEW_QUOTA");
@@ -135,7 +142,17 @@ export class AssociatesApiClient {
     if (!response.ok) throw await this.toError(response, "CREATE_ASSOCIATE");
     const body = await this.json(response, "CREATE_ASSOCIATE");
     if (body?.estado !== true || !Number.isInteger(body.codigo)) throw new AssociatesApiError("La API de asociados devolvió una respuesta de éxito inválida.", { retryable: false, operation: "CREATE_ASSOCIATE", kind: "INVALID_RESPONSE" });
-    return { externalAssociateCode: body.codigo, externalMessage: typeof body.msg === "string" ? body.msg : "Success", httpStatus: response.status, receipt: body.contable ? { type: stringOrUndefined(body.contable.tipoDocumento), serie: stringOrUndefined(body.contable.serie), number: stringOrUndefined(body.contable.numero), pdfReference: stringOrUndefined(body.contable.pdfUrl) } : undefined };
+    const contable = isRecord(body.contable) ? body.contable : undefined;
+    return {
+      externalAssociateCode: body.codigo,
+      externalMessage: typeof body.msg === "string" ? body.msg : "Success",
+      httpStatus: response.status,
+      ...(typeof body.ingreso === "string" && body.ingreso.trim() ? { ingreso: body.ingreso.trim() } : {}),
+      codigoAnterior: Number.isInteger(body.codigoAnterior) ? body.codigoAnterior : null,
+      voucher: Number.isInteger(body.voucher) ? body.voucher : null,
+      receipt: contable ? { type: stringOrUndefined(contable.tipoDocumento), serie: stringOrUndefined(contable.serie), number: stringOrUndefined(contable.numero), pdfReference: stringOrUndefined(contable.pdfUrl) } : undefined,
+      cuotas: Array.isArray(body.cuotas) ? (body.cuotas.map(parseAssociateCuotaResult) as Array<SieAssociateCuotaResult | null>).filter((item): item is SieAssociateCuotaResult => item !== null) : undefined,
+    };
   }
 
   private async getAssociateStateOnce(input: SieAssociateStateRequest, options?: AssociateStateParseOptions): Promise<SieAssociateState> {
@@ -178,6 +195,22 @@ export class AssociatesApiClient {
 }
 
 function stringOrUndefined(value: unknown) { return typeof value === "string" && value.trim() ? value : undefined; }
+
+function parseAssociateCuotaResult(value: unknown): SieAssociateCuotaResult | null {
+  if (!isRecord(value)) return null;
+  if (value.concepto !== "INSCRIPCION" && value.concepto !== "CUOTA") return null;
+  if (typeof value.anno !== "number" || !Number.isSafeInteger(value.anno)) return null;
+  if (typeof value.monto !== "number" || !Number.isFinite(value.monto)) return null;
+  if (typeof value.moneda !== "string") return null;
+  return {
+    concepto: value.concepto,
+    anno: value.anno,
+    monto: value.monto,
+    moneda: value.moneda,
+    ...(typeof value.fechaInicio === "string" && value.fechaInicio ? { fechaInicio: value.fechaInicio } : {}),
+    ...(typeof value.fechaFin === "string" && value.fechaFin ? { fechaFin: value.fechaFin } : {}),
+  };
+}
 
 function parseRetryAfterMs(value: string | null): number | undefined {
   if (!value) return undefined;
@@ -243,7 +276,7 @@ function parseStateQuota(value: unknown, options?: AssociateStateParseOptions): 
   const monto = finiteNumber(value.monto);
   if (monto < 0) throw invalidStateResponse("La API de asociados devolvió un monto inválido.");
   const anno = finiteInteger(value.anno);
-  const estadoContable = oneOf(value.estadoContable, ["Facturado", "Pendiente"] as const);
+  const estadoContable = oneOf(value.estadoContable, ["Facturado", "Pendiente", "EnVoucher"] as const);
   const fechaPago = dateField(value.fechaPago, estadoContable, options?.allowEmptyInvoicedPaidDate ?? false);
   const fechaInicio = dateField(value.fechaInicio, estadoContable, concepto === "INSCRIPCION");
   const fechaFin = dateField(value.fechaFin, estadoContable, concepto === "INSCRIPCION");
@@ -260,6 +293,7 @@ function parseStateQuota(value: unknown, options?: AssociateStateParseOptions): 
     fechaFin,
     docGSer: stringField(value.docGSer),
     docGNro: stringField(value.docGNro),
+    ...(Number.isInteger(value.voucher) ? { voucher: value.voucher as number } : {}),
   };
 }
 
@@ -268,10 +302,10 @@ function parseInscriptionNumber(value: unknown): null {
   throw invalidStateResponse("La API de asociados devolvió un número de cuota inválido.");
 }
 
-function dateField(value: unknown, estadoContable: "Facturado" | "Pendiente", allowEmptyInvoiced = false): string {
+function dateField(value: unknown, estadoContable: "Facturado" | "Pendiente" | "EnVoucher", allowEmptyInvoiced = false): string {
   if (typeof value !== "string") throw invalidStateResponse("La API de asociados devolvió una fecha inválida.");
   if (!value) {
-    if (estadoContable === "Pendiente" || allowEmptyInvoiced) return value;
+    if (estadoContable !== "Facturado" || allowEmptyInvoiced) return value;
     throw invalidStateResponse("La API de asociados devolvió una fecha facturada vacía.");
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw invalidStateResponse("La API de asociados devolvió una fecha inválida.");
@@ -288,3 +322,134 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T { if 
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function invalidStateResponse(message: string): AssociatesApiError { return new AssociatesApiError(message, { retryable: false, operation: "GET_ASSOCIATE_STATE", kind: "INVALID_RESPONSE" }); }
 function httpErrorKind(status: number): import("./AssociatesApiError").AssociatesApiErrorKind { if (status === 400) return "HTTP_400"; if (status === 401) return "HTTP_401"; if (status === 403) return "HTTP_403"; if (status === 409) return "HTTP_409"; return "HTTP_5XX"; }
+
+function parseFinancialQuotaState(value: unknown): SieFinancialQuotaState {
+  if (!isRecord(value) || typeof value.status !== "boolean") throw invalidFinancialResponse("La API financiera devolvio un estado invalido.");
+  if (value.status === false) {
+    if (typeof value.message !== "string") throw invalidFinancialResponse("La API financiera devolvio un mensaje invalido.");
+    return { status: false, message: value.message };
+  }
+  if (!Array.isArray(value.cuotas)) throw invalidFinancialResponse("La API financiera devolvio cuotas invalidas.");
+  return {
+    status: true,
+    orgCod: requiredString(value.orgCod, "orgCod"),
+    socCod: requiredString(value.socCod, "socCod"),
+    estadoAsociado: optionalString(value.estadoAsociado),
+    codigoPersona: optionalString(value.codigoPersona),
+    sistemaOrigen: optionalString(value.sistemaOrigen) ?? "SIE",
+    versionContrato: optionalString(value.versionContrato) ?? "v2",
+    fechaConsulta: optionalString(value.fechaConsulta) ?? "",
+    cuotas: value.cuotas.map(parseFinancialQuota),
+  };
+}
+
+function parseFinancialQuota(value: unknown): SieFinancialQuota {
+  if (!isRecord(value)) throw invalidFinancialResponse("La API financiera devolvio una cuota invalida.");
+  const socPagIte = integerValue(value.socPagIte, "socPagIte");
+  const anio = integerValue(value.anio, "anio");
+  return {
+    orgCod: requiredString(value.orgCod, "orgCod"),
+    socCod: requiredString(value.socCod, "socCod"),
+    socPagIte,
+    tipoLineaOriginal: requiredString(value.tipoLineaOriginal, "tipoLineaOriginal"),
+    numeroCuotaFuncional: optionalInteger(value.numeroCuotaFuncional),
+    estadoAsociado: optionalString(value.estadoAsociado),
+    codigoPersona: optionalString(value.codigoPersona),
+    importeOriginal: decimalString(value.importeOriginal),
+    importeAbonado: decimalString(value.importeAbonado),
+    saldoPendiente: decimalString(value.saldoPendiente),
+    monedaOriginal: optionalString(value.monedaOriginal),
+    monedaNormalizada: optionalString(value.monedaNormalizada),
+    estadoFinanciero: optionalString(value.estadoFinanciero) ?? "DESCONOCIDA",
+    anio,
+    periodoInicio: optionalDateString(value.periodoInicio),
+    periodoFin: optionalDateString(value.periodoFin),
+    periodoInicioOriginal: optionalDateString(value.periodoInicioOriginal),
+    periodoFinOriginal: optionalDateString(value.periodoFinOriginal),
+    fechaEmision: optionalDateString(value.fechaEmision),
+    fechaEmisionOriginal: optionalDateString(value.fechaEmisionOriginal),
+    estadoContable: optionalString(value.estadoContable) ?? "PENDIENTE",
+    documentoTipo: optionalString(value.documentoTipo),
+    documentoSerie: optionalString(value.documentoSerie),
+    documentoNumero: optionalString(value.documentoNumero),
+    documentoFecha: optionalDateString(value.documentoFecha),
+    documentoFechaOriginal: optionalDateString(value.documentoFechaOriginal),
+    fechaPago: optionalDateString(value.fechaPago),
+    fechaPagoOriginal: optionalDateString(value.fechaPagoOriginal),
+    referenciasServiciosContables: Array.isArray(value.referenciasServiciosContables)
+      ? value.referenciasServiciosContables.map(parseFinancialServiceReference)
+      : [],
+    estadoLegacy: optionalString(value.estadoLegacy),
+    saldoConsistente: optionalBoolean(value.saldoConsistente),
+    periodoValido: optionalBoolean(value.periodoValido),
+    importesConocidos: optionalBoolean(value.importesConocidos),
+    indicadoresCalidadFinanciera: Array.isArray(value.indicadoresCalidadFinanciera)
+      ? value.indicadoresCalidadFinanciera.filter((item): item is string => typeof item === "string")
+      : [],
+    clasificacionDatosDesconocidos: optionalString(value.clasificacionDatosDesconocidos),
+  };
+}
+
+function parseFinancialServiceReference(value: unknown): SieFinancialServiceReference {
+  if (!isRecord(value)) throw invalidFinancialResponse("La API financiera devolvio una referencia de servicio invalida.");
+  return {
+    item: integerValue(value.item, "item"),
+    tipoServicio: optionalInteger(value.tipoServicio),
+    servicioCodigo: optionalInteger(value.servicioCodigo),
+    estadoFacturacion: optionalString(value.estadoFacturacion),
+    cortesia: optionalBoolean(value.cortesia),
+    encontrado: value.encontrado === true,
+  };
+}
+
+function requiredString(value: unknown, field: string): string {
+  if (typeof value !== "string" || !value.trim()) throw invalidFinancialResponse(`La API financiera no devolvio ${field}.`);
+  return value.trim();
+}
+
+function optionalString(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value !== "string") throw invalidFinancialResponse("La API financiera devolvio un texto invalido.");
+  const normalized = value.trim();
+  return normalized ? normalized : null;
+}
+
+function optionalBoolean(value: unknown): boolean | null {
+  if (value == null) return null;
+  if (typeof value !== "boolean") throw invalidFinancialResponse("La API financiera devolvio un booleano invalido.");
+  return value;
+}
+
+function optionalInteger(value: unknown): number | null {
+  if (value == null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw invalidFinancialResponse("La API financiera devolvio un entero invalido.");
+  return value;
+}
+
+function integerValue(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw invalidFinancialResponse(`La API financiera no devolvio ${field}.`);
+  return value;
+}
+
+function decimalString(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw invalidFinancialResponse("La API financiera devolvio un importe invalido.");
+    return String(value);
+  }
+  if (typeof value !== "string" || !/^-?\d+(\.\d+)?$/.test(value.trim())) throw invalidFinancialResponse("La API financiera devolvio un importe invalido.");
+  return value.trim();
+}
+
+function optionalDateString(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value !== "string") throw invalidFinancialResponse("La API financiera devolvio una fecha invalida.");
+  const normalized = value.trim();
+  if (!normalized) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) throw invalidFinancialResponse("La API financiera devolvio una fecha invalida.");
+  return normalized;
+}
+
+function invalidFinancialResponse(message: string): AssociatesApiError {
+  return new AssociatesApiError(message, { retryable: false, operation: "GET_FINANCIAL_QUOTA_STATE", kind: "INVALID_RESPONSE" });
+}

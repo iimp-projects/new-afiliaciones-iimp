@@ -6,9 +6,14 @@ import type { QuotaUpsertAction } from "../Models/QuotaModels";
  * actualiza el mismo registro y nunca crea una cuota nueva.
  */
 export function planQuotaUpsert(
-  existing: { sourcePayloadHash: string } | null,
-  incoming: { sourcePayloadHash: string },
+  existing: { sourcePayloadHash: string; contractVersion?: string | null } | null,
+  incoming: { sourcePayloadHash: string; financial?: unknown },
 ): QuotaUpsertAction {
   if (!existing) return "INSERTED";
+  if (incoming.financial != null) {
+    return existing.sourcePayloadHash === incoming.sourcePayloadHash ? "UNCHANGED" : "UPDATED";
+  }
+  // Una cuota ya enriquecida por v2 no se degrada con una respuesta v1.
+  if (existing.contractVersion === "v2") return "UNCHANGED";
   return existing.sourcePayloadHash === incoming.sourcePayloadHash ? "UNCHANGED" : "UPDATED";
 }

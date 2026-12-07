@@ -32,6 +32,7 @@ import type { PaymentProvider } from "../Providers/PaymentProvider";
 import type { IPaymentRepository, PaymentGatewayResult, PaymentTransaction, PendingPaymentData, PersistedPayment } from "../Repositories/Interfaces/IPaymentRepository";
 import { PaymentAmountResolver } from "../Services/PaymentAmountResolver";
 import { PaymentService, PaymentServiceError } from "../Services/PaymentService";
+import { ReservationUnavailableError } from "../Reservations/FinancialObligationReservationService";
 import { NiubizAuthorizationHttpError, NiubizAuthorizationNetworkError } from "../Services/Niubiz/NiubizAuthorizationService";
 import { NiubizSecurityHttpError } from "../Services/Niubiz/NiubizSecurityService";
 import { SystemSettingsError } from "../../../security/system-settings/Services/SystemSettingsService";
@@ -98,6 +99,7 @@ class PaymentRepositoryFake implements IPaymentRepository {
       deletedAt: null,
       email: "applicant@example.com",
       phone: "999999999",
+      documentType: "DNI",
       documentNumber: "12345678",
       person: { firstName: "Ana", paternalLastName: "Pérez", createdAt: new Date("2026-01-15T12:00:00Z"), address: { street: "Av. Prueba 123", city: "Lima", state: "Lima", countryCode: "PE", postalCode: "15024" } },
     };
@@ -227,6 +229,13 @@ describe("PaymentService", () => {
 
     expect(result.status).toBe(PaymentStatus.PAID);
     expect(repository.result?.status).toBe(PaymentStatus.PAID);
+  });
+
+  it("bloquea el inicio (fail-closed) cuando la reserva no puede verificarse", async () => {
+    const repository = new PaymentRepositoryFake();
+    const reservations = { reserve: vi.fn().mockRejectedValue(new ReservationUnavailableError(new Error("db down"))), release: vi.fn(), markUncertain: vi.fn(), markConfirmed: vi.fn(), listActiveGatewayOwnerRefs: vi.fn() };
+    const service = new PaymentService(undefined, new MockPaymentProvider("PAID"), repository, { recalculate: vi.fn() } as never, authorizedPayment, false, undefined, undefined, undefined, undefined, reservations as never);
+    await expect(service.initiate(input, "authorized")).rejects.toMatchObject({ status: 503, code: "PAYMENT_RESERVATION_UNAVAILABLE" });
   });
 
   it.each(["PAID", "FAILED", "PENDING"] as const)("persiste y devuelve el resultado MOCK %s", async (scenario) => {

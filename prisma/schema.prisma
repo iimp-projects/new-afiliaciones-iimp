@@ -49,6 +49,11 @@ model User {
   accessMovementsRegistered  AccessMovement[]              @relation("AccessMovementRegisteredBy")
   accessOperatorAssignments  AccessOperatorAssignment[]
   siePersonLinksCreated      SiePersonLink[]               @relation("SiePersonLinkLinkedBy")
+  quotaTariffsCreated        QuotaTariff[]                 @relation("QuotaTariffCreatedBy")
+  quotaTariffsUpdated        QuotaTariff[]                 @relation("QuotaTariffUpdatedBy")
+  quotaTariffRevisions       QuotaTariffRevision[]
+  quotaTariffImportRuns      QuotaTariffImportRun[]
+  quotaFinancialBackfillRuns QuotaFinancialBackfillRun[]
 
   @@index([email])
   @@index([status])
@@ -751,7 +756,12 @@ model AssociateIntegration {
   trigger                     AssociateIntegrationTrigger
   status                      AssociateIntegrationStatus    @default(PENDING)
   requestPayloadSnapshot      Json                          @map("request_payload_snapshot")
+  operation                   String?                       @db.VarChar(20)
+  ingreso                     String?                       @db.VarChar(20)
   externalAssociateCode       Int?                          @map("external_associate_code")
+  externalCodigoAnterior      Int?                          @map("external_codigo_anterior")
+  externalVoucher             Int?                          @map("external_voucher")
+  externalCuotas              Json?                         @map("external_cuotas")
   externalMessage             String?                       @map("external_message") @db.VarChar(500)
   attempts                    Int                           @default(0)
   lastAttemptAt               DateTime?                     @map("last_attempt_at")
@@ -795,6 +805,118 @@ model AssociateIntegrationAttempt {
   @@unique([integrationId, attemptNumber])
   @@index([integrationId, startedAt])
   @@map("associate_integration_attempts")
+}
+
+// SIE-ASOCIADOS-MANUAL-VOUCHER-02. Solicitud explícita de voucher (PAGO_MANUAL).
+// Separada del pago: no crea Payment, no marca cuotas pagadas ni extiende vigencia.
+enum AssociateVoucherRequestStatus {
+  PENDING
+  PROCESSING
+  GENERATED
+  RETRYABLE
+  UNCERTAIN
+  FAILED
+  RECONCILED
+  CANCELLED
+}
+
+model AssociateVoucherRequest {
+  id                     Int                           @id @default(autoincrement())
+  personId               Int?                          @map("person_id")
+  applicationId          Int?                          @map("application_id")
+  status                 AssociateVoucherRequestStatus @default(PENDING)
+  operationNumber        String                        @unique @map("operation_number") @db.VarChar(40)
+  payloadHash            String                        @map("payload_hash") @db.VarChar(64)
+  requestPayload         Json                          @map("request_payload")
+  tipoPago               Int                           @map("tipo_pago")
+  totalAmount            Decimal                       @map("total_amount") @db.Decimal(12, 2)
+  currency               String                        @db.VarChar(8)
+  services               Json
+  externalAssociateCode  Int?                          @map("external_associate_code")
+  ingreso                String?                       @db.VarChar(20)
+  voucher                Int?
+  contable               Json?
+  cuotas                 Json?
+  attempts               Int                           @default(0)
+  lastAttemptAt          DateTime?                     @map("last_attempt_at")
+  lastErrorHttpStatus    Int?                          @map("last_error_http_status")
+  lastErrorCode          String?                       @map("last_error_code") @db.VarChar(100)
+  lastErrorMessage       String?                       @map("last_error_message") @db.Text
+  lastErrorIdentifier    String?                       @map("last_error_identifier") @db.VarChar(255)
+  requestedByUserId      Int?                          @map("requested_by_user_id")
+  generatedAt            DateTime?                     @map("generated_at")
+  reconciledAt           DateTime?                     @map("reconciled_at")
+  createdAt              DateTime                      @default(now()) @map("created_at")
+  updatedAt              DateTime                      @updatedAt @map("updated_at")
+
+  @@index([personId])
+  @@index([applicationId])
+  @@index([status])
+  @@map("associate_voucher_requests")
+}
+
+// SIE-ASOCIADOS-PAYMENT-HARDENING-03. Reserva persistente de obligaciones
+// financieras para exclusión mutua entre pasarela y voucher manual. La identidad
+// es documental (persona + concepto + periodo + moneda), nunca solo el código
+// institucional. Se libera solo con certeza (terminal) nunca en incertidumbre.
+enum FinancialReservationStatus {
+  ACTIVE
+  CONFIRMED
+  RELEASED
+  EXPIRED
+  UNCERTAIN
+}
+
+model FinancialObligationReservation {
+  id                 Int                        @id @default(autoincrement())
+  obligationKey      String                     @unique @map("obligation_key") @db.VarChar(200)
+  documentType       String                     @map("document_type") @db.VarChar(20)
+  documentNumberHash String                     @map("document_number_hash") @db.VarChar(64)
+  personId           Int?                       @map("person_id")
+  concept            String                     @db.VarChar(20)
+  year               Int
+  currency           String                     @db.VarChar(8)
+  kind               String                     @db.VarChar(30)
+  status             FinancialReservationStatus @default(ACTIVE)
+  ownerType          String                     @map("owner_type") @db.VarChar(30)
+  ownerRef           String                     @map("owner_ref") @db.VarChar(80)
+  expiresAt          DateTime?                  @map("expires_at")
+  createdAt          DateTime                   @default(now()) @map("created_at")
+  updatedAt          DateTime                   @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([documentNumberHash])
+  @@index([personId])
+  @@index([ownerType, ownerRef])
+  @@map("financial_obligation_reservations")
+}
+
+// SIE-MANUAL-FINANCIAL-COVERAGE-11. Cobertura financiera local de una
+// obligación respaldada por un pago real + voucher PAGO_MANUAL confirmado.
+// Independiente del estado contable SIE (EnVoucher/Facturado). No duplica cuotas.
+model ManualPaymentCoverage {
+  id            Int       @id @default(autoincrement())
+  coverageKey   String    @unique @map("coverage_key") @db.VarChar(200)
+  personId      Int?      @map("person_id")
+  paymentId     Int       @map("payment_id")
+  voucher       Int?
+  concept       String    @db.VarChar(20)
+  year          Int
+  currency      String    @db.VarChar(8)
+  amount        Decimal   @db.Decimal(12, 2)
+  membershipType String   @map("membership_type") @db.VarChar(40)
+  sourceKey     String?   @map("source_key") @db.VarChar(160)
+  quotaNumber   Int?      @map("quota_number")
+  periodStart   DateTime? @map("period_start") @db.Date
+  periodEnd     DateTime? @map("period_end") @db.Date
+  status        String    @default("ACTIVE") @db.VarChar(20)
+  coveredAt     DateTime  @default(now()) @map("covered_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([personId])
+  @@index([paymentId])
+  @@map("manual_payment_coverage")
 }
 
 model Country {
@@ -1276,6 +1398,7 @@ enum QuotaConcept {
 enum QuotaAccountingStatus {
   FACTURADO
   PENDIENTE
+  EN_VOUCHER
 }
 
 enum QuotaSyncRunStatus {
@@ -1875,6 +1998,33 @@ model AssociateQuota {
   periodEnd                   DateTime?             @map("period_end") @db.Date
   receiptSerie                String?               @map("receipt_serie") @db.VarChar(20)
   receiptNumber               String?               @map("receipt_number") @db.VarChar(30)
+
+  // SIE-ASOCIADOS-MANUAL-VOUCHER-02: vínculo con la solicitud de voucher manual.
+  // Additivo; no altera importes ni estado financiero existente.
+  voucherNumber               Int?                  @map("voucher_number")
+  voucherRequestId            Int?                  @map("voucher_request_id")
+  voucherGeneratedAt          DateTime?             @map("voucher_generated_at")
+
+  // Contrato financiero v2 (SIE-QUOTAS-FINANCIAL-02). Nullable: los registros
+  // v1 permanecen explicitamente como desconocidos hasta el backfill.
+  orgCode                     String?               @map("org_code") @db.VarChar(7)
+  socCod                      String?               @map("soc_cod") @db.VarChar(10)
+  socPagIte                   Int?                  @map("soc_pag_ite")
+  quotaType                   String?               @map("quota_type") @db.VarChar(2)
+  originalAmount              Decimal?              @map("original_amount") @db.Decimal(12, 4)
+  originalCurrency            String?               @map("original_currency") @db.VarChar(8)
+  currencyNormalized          String?               @map("currency_normalized") @db.VarChar(8)
+  paidAmount                  Decimal?              @map("paid_amount") @db.Decimal(12, 4)
+  balanceAmount               Decimal?              @map("balance_amount") @db.Decimal(12, 4)
+  financialStatus             QuotaFinancialState?  @map("financial_status")
+  documentTypeCode            String?               @map("document_type_code") @db.VarChar(2)
+  documentDate                DateTime?             @map("document_date") @db.Date
+  legacyKey                   String?               @unique @map("legacy_key") @db.VarChar(160)
+  contractVersion             String?               @map("contract_version") @db.VarChar(10)
+  serviceReferences           Json?                 @map("service_references")
+  financialDataQuality        Json?                 @map("financial_data_quality")
+  financialEnrichedAt         DateTime?             @map("financial_enriched_at")
+
   isPresentInLastSuccessfulSync Boolean             @default(true) @map("is_present_in_last_successful_sync")
   firstSeenAt                 DateTime              @default(now()) @map("first_seen_at")
   lastSeenAt                  DateTime              @default(now()) @map("last_seen_at")
@@ -1890,7 +2040,51 @@ model AssociateQuota {
   @@index([accountingStatus])
   @@index([isPresentInLastSuccessfulSync])
   @@index([lastSeenAt])
+  @@index([orgCode, socCod, socPagIte])
+  @@index([financialStatus])
+  @@index([contractVersion])
+  @@index([financialEnrichedAt])
   @@map("associate_quotas")
+}
+
+enum QuotaFinancialState {
+  PAGADA
+  PARCIAL
+  PENDIENTE
+  EXONERADA
+  ANULADA
+  DESCONOCIDA
+}
+
+model QuotaFinancialBackfillRun {
+  id                  Int       @id @default(autoincrement())
+  mode                String    @db.VarChar(20)
+  status              String    @default("RUNNING") @db.VarChar(20)
+  checkpoint          Json?
+  requestedByUserId   Int?      @map("requested_by_user_id")
+  correlationId       String?   @map("correlation_id") @db.VarChar(100)
+  totalCodes          Int       @default(0) @map("total_codes")
+  processedCodes      Int       @default(0) @map("processed_codes")
+  quotasFound         Int       @default(0) @map("quotas_found")
+  quotasMatched       Int       @default(0) @map("quotas_matched")
+  quotasEnriched      Int       @default(0) @map("quotas_enriched")
+  quotasInserted      Int       @default(0) @map("quotas_inserted")
+  quotasAmbiguous     Int       @default(0) @map("quotas_ambiguous")
+  quotasMissingInTarget Int     @default(0) @map("quotas_missing_in_target")
+  quotasMissingInSource Int     @default(0) @map("quotas_missing_in_source")
+  issues              Json?
+  summary             Json?
+  startedAt           DateTime  @default(now()) @map("started_at")
+  finishedAt          DateTime? @map("finished_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  requestedBy User? @relation(fields: [requestedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([startedAt])
+  @@index([requestedByUserId])
+  @@map("quota_financial_backfill_runs")
 }
 
 model QuotaSyncRun {
@@ -1955,6 +2149,153 @@ model AssociateCodeSequence {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("associate_code_sequence")
+}
+
+// ===========================================================================
+// TARIFAS DE CUOTAS (SIE-TARIFFS-01)
+// ===========================================================================
+
+enum QuotaTariffCategory {
+  ACTIVO
+  ESTUDIANTE
+  EG
+  OTHER
+}
+
+enum QuotaTariffVariant {
+  STANDARD
+  COLLABORATOR
+  STUDENT
+  OTHER
+}
+
+enum QuotaTariffSource {
+  SIE_ABTSO10
+  MANUAL
+  IMPORT
+}
+
+enum QuotaTariffStatus {
+  ACTIVE
+  RETIRED
+  INERT
+}
+
+enum QuotaTariffImportStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
+enum QuotaTariffIssueSeverity {
+  INFO
+  WARNING
+  ERROR
+}
+
+model QuotaTariff {
+  id                    Int                 @id @default(autoincrement())
+  year                  Int
+  membershipCategory    QuotaTariffCategory @map("membership_category")
+  variant               QuotaTariffVariant
+  amount                Decimal             @db.Decimal(12, 4)
+  currency              String              @db.VarChar(8)
+  source                QuotaTariffSource   @default(SIE_ABTSO10)
+  status                QuotaTariffStatus   @default(ACTIVE)
+
+  // Identificador legacy (ABTSO10)
+  legacyTable           String?             @map("legacy_table") @db.VarChar(30)
+  legacyYear            Int?                @map("legacy_year")
+  legacyColumn          String?             @map("legacy_column") @db.VarChar(30)
+  legacyCurrency        String?             @map("legacy_currency") @db.VarChar(8)
+  legacyImportedAt      DateTime?           @map("legacy_imported_at")
+
+  createdByUserId       Int?                @map("created_by_user_id")
+  updatedByUserId       Int?                @map("updated_by_user_id")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+
+  createdBy             User?               @relation("QuotaTariffCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy             User?               @relation("QuotaTariffUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  revisions             QuotaTariffRevision[]
+
+  @@unique([year, membershipCategory, variant, currency], name: "quota_tariff_natural_key")
+  @@index([year])
+  @@index([membershipCategory, variant])
+  @@index([status])
+  @@index([currency])
+  @@map("quota_tariffs")
+}
+
+model QuotaTariffRevision {
+  id                Int               @id @default(autoincrement())
+  tariffId          Int               @map("tariff_id")
+  previousAmount    Decimal?          @map("previous_amount") @db.Decimal(12, 4)
+  newAmount         Decimal           @map("new_amount") @db.Decimal(12, 4)
+  previousCurrency  String?           @map("previous_currency") @db.VarChar(8)
+  newCurrency       String            @map("new_currency") @db.VarChar(8)
+  previousStatus    QuotaTariffStatus? @map("previous_status")
+  newStatus         QuotaTariffStatus @map("new_status")
+  reason            String?           @db.VarChar(250)
+  source            QuotaTariffSource
+  changedByUserId   Int?              @map("changed_by_user_id")
+  correlationId     String?           @map("correlation_id") @db.VarChar(100)
+  payloadHash       String?           @map("payload_hash") @db.VarChar(64)
+  createdAt         DateTime          @default(now()) @map("created_at")
+
+  tariff            QuotaTariff       @relation(fields: [tariffId], references: [id], onDelete: Restrict)
+  changedBy         User?             @relation(fields: [changedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([tariffId, createdAt])
+  @@index([changedByUserId])
+  @@map("quota_tariff_revisions")
+}
+
+model QuotaTariffImportRun {
+  id                Int                     @id @default(autoincrement())
+  source            QuotaTariffSource
+  status            QuotaTariffImportStatus @default(PENDING)
+  startedAt         DateTime                @default(now()) @map("started_at")
+  finishedAt        DateTime?               @map("finished_at")
+  rowsRead          Int                     @default(0) @map("rows_read")
+  rowsExpected      Int                     @default(0) @map("rows_expected")
+  rowsInserted      Int                     @default(0) @map("rows_inserted")
+  rowsUpdated       Int                     @default(0) @map("rows_updated")
+  rowsUnchanged     Int                     @default(0) @map("rows_unchanged")
+  rowsSkipped       Int                     @default(0) @map("rows_skipped")
+  rowsFailed        Int                     @default(0) @map("rows_failed")
+  summary           Json?
+  correlationId     String?                 @map("correlation_id") @db.VarChar(100)
+  requestedByUserId Int?                    @map("requested_by_user_id")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+
+  requestedBy       User?                   @relation(fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  issues            QuotaTariffImportIssue[]
+
+  @@index([status])
+  @@index([startedAt])
+  @@map("quota_tariff_import_runs")
+}
+
+model QuotaTariffImportIssue {
+  id            Int                    @id @default(autoincrement())
+  runId         Int                    @map("run_id")
+  code          String                 @db.VarChar(60)
+  severity      QuotaTariffIssueSeverity
+  legacyYear    Int?                   @map("legacy_year")
+  legacyColumn  String?                @map("legacy_column") @db.VarChar(30)
+  message       String                 @db.VarChar(500)
+  payload       Json?
+  createdAt     DateTime               @default(now()) @map("created_at")
+
+  run           QuotaTariffImportRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, code])
+  @@index([severity])
+  @@map("quota_tariff_import_issues")
 }
 
 // ===========================================================================
