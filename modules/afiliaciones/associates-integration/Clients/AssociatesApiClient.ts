@@ -264,7 +264,7 @@ function parseAssociateState(value: unknown, options?: AssociateStateParseOption
     return { status: false, message: value.message };
   }
   if (!Array.isArray(value.cuotas)) throw invalidStateResponse("La API de asociados devolvió cuotas inválidas.");
-  return { status: true, cuotas: value.cuotas.map((quota) => parseStateQuota(quota, options)) };
+  return { status: true, cuotas: value.cuotas.map((quota) => parseStateQuota(quota, options)), ...(Number.isInteger(value.codigo) ? { codigo: value.codigo as number } : {}) };
 }
 
 function parseStateQuota(value: unknown, options?: AssociateStateParseOptions): SieAssociateStateQuota {
