@@ -234,10 +234,14 @@ export class QuotaSyncService {
 
   private async queryCandidate(candidate: Candidate) {
     if (candidate.institutionalCode) {
-      // Opción B: si la fuente no soporta consulta por SocCod, se cae a consulta
-      // por documento (GET /asociados/estado) para no fallar con SIE_UNKNOWN.
+      // Se intenta por SocCod; si no está disponible o el endpoint falla
+      // (p. ej. SIE_UNKNOWN/404), se cae a consulta por documento
+      // (GET /asociados/estado), que sí está disponible y validado.
       const canByCode = typeof this.sie.canQueryBySocCod === "function" ? this.sie.canQueryBySocCod() : Boolean(this.sie.queryBySocCod);
-      if (canByCode && this.sie.queryBySocCod) return this.sie.queryBySocCod(candidate.institutionalCode);
+      if (canByCode && this.sie.queryBySocCod) {
+        const byCode = await this.sie.queryBySocCod(candidate.institutionalCode);
+        if (byCode.kind !== "FAILED") return byCode;
+      }
     }
     return this.sie.query({ tipoDocumento: candidate.documentType, numDocumento: candidate.documentNumber });
   }
