@@ -49,7 +49,7 @@ export class QuotaIngestionService {
       // Consulta por documento: valida que el código devuelto por el SIE corresponda
       // a la identidad del candidato (evita mezclar múltiples SocCod).
       const stateCode = input.state && input.state.status === true ? input.state.codigo : null;
-      if (stateCode != null && String(stateCode) !== String(institutionalCode)) {
+      if (stateCode == null || String(stateCode) !== String(institutionalCode)) {
         return this.finish(running, "FAILED", 0, 0, 0, "IDENTITY_CONFLICT");
       }
     }

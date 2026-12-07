@@ -7,6 +7,8 @@ function harness(eligible = true, quotaMatches: Array<{ sourceKey: string; quota
   const db = {
     manualPaymentCoverage: {
       findUnique: async ({ where }: { where: { coverageKey: string } }) => rows.get(where.coverageKey) ?? null,
+      findFirst: async ({ where }: { where: { personId: number; concept: string; year: number; currency: string } }) =>
+        [...rows.values()].find((row) => row.personId === where.personId && row.concept === where.concept && row.year === where.year && row.currency === where.currency) ?? null,
       create: async ({ data }: { data: Record<string, unknown> }) => { rows.set(String(data.coverageKey), data); return data; },
       findMany: async ({ where }: { where: { personId: number; status: string } }) =>
         [...rows.values()].filter((row) => row.personId === where.personId && row.status === where.status),
