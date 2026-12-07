@@ -1,0 +1,9 @@
+[Unit]
+Description=Afiliaciones post-voucher tasks (one-shot)
+After=network-online.target docker.service
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/afiliaciones-post-voucher.sh

@@ -1,5 +1,6 @@
 import { AssociateIntegrationAttemptResult, AssociateIntegrationStatus, AssociateIntegrationTrigger } from "@prisma/client";
 import { ManualPostVoucherTaskService } from "../../payments/Services/ManualPostVoucherTaskService";
+import { isInternalCodeGenerationEnabled } from "../../asociados/Services/InstitutionalAssociateCodeService";
 import type {
   AssociateIntegrationRecord,
   AssociateIntegrationAttemptOutcome,
@@ -470,6 +471,19 @@ export class AssociatesIntegrationService {
         numDocumento: integration.requestPayloadSnapshot.NumDocumento,
       });
       finalizedSnapshot = this.finalizeActiveSnapshot(integration.requestPayloadSnapshot, state);
+      if (state.status === false && isInternalCodeGenerationEnabled()) {
+        // Afiliaciones es autoridad del código: bloquear altas externas que harían
+        // que el SIE genere un código distinto al interno. Los flujos de asociados
+        // existentes (renovaciones) no se ven afectados.
+        return this.repository.markFailed(integration.applicationId, {
+          retryable: false,
+          httpStatus: null,
+          code: "SIE_CODE_AUTHORITY_PENDING",
+          message: "Alta bloqueada: el SIE generaría un código institucional distinto al de Afiliaciones.",
+          identifier: null,
+          details: null,
+        } as never);
+      }
     } catch (error) {
       const persisted = sanitizePersistedError(toPersistedError(error));
       // P0-C owns external retry/reconciliation. Until then this must be the
