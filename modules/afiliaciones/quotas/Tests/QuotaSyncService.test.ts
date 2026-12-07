@@ -383,6 +383,19 @@ describe("QuotaSyncService", () => {
     expect(sie.calls).toEqual(["00123456"]);
   });
 
+  it("cae a documento y recupera cuotas EnVoucher cuando SOC_COD devuelve FAILED", async () => {
+    const { service, sie } = setup([candidate(1, "00123456")]);
+    const fakeSie = sie as unknown as { queryBySocCod: (code: string) => Promise<{ kind: string; error?: { code: string; attempts: number }; attempts: number; retries: number; queriedBy: string; expectedInstitutionalCode: string }> };
+    fakeSie.queryBySocCod = async () => ({ kind: "FAILED", error: { code: "SIE_UNKNOWN", attempts: 1 }, attempts: 1, retries: 0, queriedBy: "SOC_COD", expectedInstitutionalCode: "00123456" });
+    sie.responses.set("00123456", state([
+      quotaFixture({ concepto: "INSCRIPCION", numero: null, anno: 2026, estadoContable: "EnVoucher" }),
+      quotaFixture({ estadoContable: "EnVoucher" }),
+    ]));
+    const result = await service.run({ mode: "PERSON", personIds: [1], dryRun: false });
+    expect(result.report).toMatchObject({ synced: 1, failed: 0, quotasRecovered: 2 });
+    expect(sie.calls).toEqual(["00123456"]);
+  });
+
   it("reanuda solo items pendientes", async () => {
     const { service, runs, items, sie } = setup([candidate(1, "00123456"), candidate(2, "00123457")]);
     const run = await runs.createRun({ scope: "BATCH" });
