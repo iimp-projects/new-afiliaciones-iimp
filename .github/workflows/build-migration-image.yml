@@ -1,68 +1,38 @@
-name: Build migration image
+name: build-migration-image
 
 on:
   workflow_dispatch:
-    inputs:
-      ref:
-        description: "Referencia (rama/SHA) con el Dockerfile y prisma/ a construir"
-        type: string
-        required: true
-        default: master
-      image_tag:
-        description: "Tag de la imagen de migración en ECR"
-        type: string
-        required: true
-        default: migration-d03557b
-
-permissions:
-  id-token: write
-  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
-      - name: Checkout contexto (ref aprobado)
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Configurar credenciales AWS
-        uses: aws-actions/configure-aws-credentials@v4
+          ref: master
+      - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.PROD_DEPLOY_ROLE_ARN }}
           aws-region: us-east-2
-          role-session-name: afiliaciones-migration-build-${{ github.run_id }}
-
-      - name: Login a ECR
-        uses: aws-actions/amazon-ecr-login@v2
+      - uses: aws-actions/amazon-ecr-login@v2
         with:
-          registries: 564914947461.dkr.ecr.us-east-2.amazonaws.com
-
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Construir y publicar target migration
-        uses: docker/build-push-action@v6
+          registries: |
+            564914947461.dkr.ecr.us-east-2.amazonaws.com
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile
           target: migration
           push: true
           platforms: linux/amd64
-          tags: 564914947461.dkr.ecr.us-east-2.amazonaws.com/afiliaciones-prod-app:${{ inputs.image_tag }}
-
-      - name: Verificar digest en ECR
+          tags: 564914947461.dkr.ecr.us-east-2.amazonaws.com/afiliaciones-prod-app:migration-d03557b
+      - name: Verify digest
         run: |
           set -euo pipefail
-          digest="$(aws ecr describe-images \
-            --region us-east-2 \
-            --repository-name afiliaciones-prod-app \
-            --image-ids "imageTag=${{ inputs.image_tag }}" \
-            --query 'imageDetails[0].imageDigest' \
-            --output text)"
-          echo "MIGRATION_IMAGE_DIGEST=$digest" >> "$GITHUB_OUTPUT"
-          echo "Imagen publicada: 564914947461.dkr.ecr.us-east-2.amazonaws.com/afiliaciones-prod-app:${{ inputs.image_tag }}"
+          digest="$(aws ecr describe-images --region us-east-2 --repository-name afiliaciones-prod-app --image-ids "imageTag=migration-d03557b" --query 'imageDetails[0].imageDigest' --output text)"
+          echo "MIGRATION_IMAGE_DIGEST=$digest"
           echo "Digest: $digest"
