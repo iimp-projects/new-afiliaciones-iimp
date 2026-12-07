@@ -1263,6 +1263,11 @@ enum SieLinkStatus {
   CONFLICT
 }
 
+enum InstitutionalCodeOrigin {
+  SIE_MIGRATED
+  AFILIACIONES_GENERATED
+}
+
 enum QuotaConcept {
   INSCRIPCION
   CUOTA
@@ -1670,19 +1675,45 @@ model SieAssociateRecord {
   personId           Int?                @map("person_id")
   categoryId         Int?                @map("category_id")
   linkStatus         SieLinkStatus       @default(UNLINKED) @map("link_status")
+  origin             InstitutionalCodeOrigin @default(SIE_MIGRATED)
+  incorporationKey   String?             @unique @map("incorporation_key") @db.VarChar(120)
+  organizationCode   String?             @map("organization_code") @db.VarChar(10)
+  assignedAt         DateTime?           @map("assigned_at")
+  assignedBy         Int?                @map("assigned_by")
+  sequenceId         Int?                @map("sequence_id")
   lastSyncedAt       DateTime?           @map("last_synced_at")
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
   person             Person?             @relation(fields: [personId], references: [id], onDelete: SetNull)
   category           MembershipCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sequence           InstitutionalCodeSequence? @relation(fields: [sequenceId], references: [id], onDelete: SetNull)
 
   @@unique([provider, externalCode])
+  @@unique([externalCode])
   @@index([personId])
   @@index([documentNumber])
   @@index([sourceType])
   @@index([linkStatus])
   @@index([categoryId])
   @@map("sie_associate_records")
+}
+
+model InstitutionalCodeSequence {
+  id               Int      @id @default(autoincrement())
+  sequenceType     String   @map("sequence_type") @db.VarChar(30)
+  organizationCode String   @map("organization_code") @db.VarChar(10)
+  lastValue        Int      @default(0) @map("last_value")
+  paddingLength    Int      @default(5) @map("padding_length")
+  enabled          Boolean  @default(false)
+  initializedAt    DateTime? @map("initialized_at")
+  initializedBy    Int?     @map("initialized_by")
+  source           String   @default("NOT_INITIALIZED") @db.VarChar(50)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  records          SieAssociateRecord[]
+
+  @@unique([sequenceType, organizationCode])
+  @@map("institutional_code_sequences")
 }
 
 model SiePersonLink {

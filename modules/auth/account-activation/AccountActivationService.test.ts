@@ -35,7 +35,7 @@ describe("AccountActivationService", () => {
     process.env.NEXT_PUBLIC_APP_URL = "https://portal.example";
     const tx = {
       $executeRaw: vi.fn(),
-      user: { findUnique: vi.fn().mockResolvedValue({ id: 7, email: "ana@example.com", status: "PENDING", deletedAt: null, roleId: 2, person: { id: 7, firstName: "Ana", paternalLastName: "Pérez", associateCode: "A-00007" }, credentials: [] }) },
+      user: { findUnique: vi.fn().mockResolvedValue({ id: 7, email: "ana@example.com", status: "PENDING", deletedAt: null, roleId: 2, person: { id: 7, firstName: "Ana", paternalLastName: "Pérez", associateCode: "A-00007", sieAssociateRecords: [{ externalCode: "00452", linkStatus: "LINKED", sourceType: "A", category: { code: "A", mappedAffiliateType: "ACTIVE" } }] }, credentials: [] }) },
       verificationToken: { deleteMany: vi.fn(), create: vi.fn() },
     };
     db.$transaction.mockImplementationOnce((callback: (client: typeof tx) => unknown) => callback(tx));
@@ -46,7 +46,7 @@ describe("AccountActivationService", () => {
     const stored = tx.verificationToken.create.mock.calls[0][0].data.token;
     expect(stored).toMatch(/^[a-f0-9]{64}$/);
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "ana@example.com", html: expect.stringContaining("activar-cuenta?token=") }));
-    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining("A-00007") }));
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining("00452") }));
   });
 
   it("createActivationUrl emite token y devuelve URL sin enviar correo", async () => {

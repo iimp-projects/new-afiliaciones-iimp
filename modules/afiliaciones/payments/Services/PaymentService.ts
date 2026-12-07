@@ -8,6 +8,7 @@ import { NiubizPaymentProvider, NiubizProviderConfigurationError, NiubizProvider
 import { PaymentRepository } from "../Repositories/PaymentRepository";
 import type { BillingTraceability, IPaymentRepository, PaymentGatewayResult, PersistedPayment } from "../Repositories/Interfaces/IPaymentRepository";
 import { ApplicationStatusCalculatorService } from "../../postulacion/Services/ApplicationStatusCalculatorService";
+import { institutionalIncorporationCodeCoordinator } from "../../asociados/Services/InstitutionalIncorporationCodeCoordinator";
 import { paymentConfig } from "../Config/PaymentConfig";
 import { PaymentAmountResolver } from "./PaymentAmountResolver";
 import { paymentAuthorizationService } from "./PaymentAuthorizationService";
@@ -232,6 +233,9 @@ export class PaymentService {
       const source = await this.repository.findActivePaymentIntegrationSource(updated.id, tx);
       const integration = source ? await this.associatesIntegrationService.prepareActivePayment(source, tx) : null;
       return { updated, integrationId: recalculatedIntegrationId ?? integration?.id };
+    });
+    await institutionalIncorporationCodeCoordinator.ensureCodeForCompletedApplication(persisted.updated.applicationId, {
+      sourceEvent: "PAYMENT_CONFIRMATION",
     });
     if (persisted.integrationId) {
       try { await this.associatesIntegrationService.processAfterCommit(persisted.integrationId); }

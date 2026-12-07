@@ -4,6 +4,7 @@ import { S3StorageService } from "@/modules/shared/Services/S3StorageService";
 import { ApplicationStatusCalculatorService } from "@/modules/afiliaciones/postulacion/Services/ApplicationStatusCalculatorService";
 import { AssociatesIntegrationService } from "@/modules/afiliaciones/associates-integration/Services/AssociatesIntegrationService";
 import { AssociateProvisioningService } from "@/modules/afiliaciones/asociados/Services/AssociateProvisioningService";
+import { institutionalIncorporationCodeCoordinator } from "@/modules/afiliaciones/asociados/Services/InstitutionalIncorporationCodeCoordinator";
 import { PaymentRepository } from "../Repositories/PaymentRepository";
 import { PaymentConfirmationEmailService } from "./PaymentConfirmationEmailService";
 import { PaymentAmountResolver } from "./PaymentAmountResolver";
@@ -213,6 +214,10 @@ export class ManualPaymentRegistrationService {
       });
     });
 
+    await institutionalIncorporationCodeCoordinator.ensureCodeForCompletedApplication(input.applicationId, {
+      sourceEvent: "MANUAL_PAYMENT",
+      authorizedByUserId: input.actorUserId,
+    });
     if (integrationId !== null) {
       try {
         await this.integration.processAfterCommit(integrationId);

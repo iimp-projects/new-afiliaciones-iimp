@@ -103,7 +103,7 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
       WITH cat AS (
         SELECT DISTINCT ON (person_id) person_id, source_type
         FROM sie_associate_records
-        WHERE provider = 'SIE' AND person_id IS NOT NULL
+        WHERE provider IN ('SIE','AFILIACIONES') AND person_id IS NOT NULL
         ORDER BY person_id, id
       )
       SELECT COALESCE(cat.source_type, 'SIN_CATEGORIA'::text) AS category_code,
@@ -211,7 +211,7 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
       cat AS (
         SELECT DISTINCT ON (person_id) person_id, source_type
         FROM sie_associate_records
-        WHERE provider = 'SIE' AND person_id IS NOT NULL
+        WHERE provider IN ('SIE','AFILIACIONES') AND person_id IS NOT NULL
         ORDER BY person_id, id
       ),
       app AS (
@@ -314,7 +314,7 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
         maternalLastName: true,
         documentType: true,
         documentNumber: true,
-        sieAssociateRecords: { where: { provider: "SIE" }, orderBy: { id: "asc" }, take: 1, select: { sourceType: true, externalCode: true } },
+        sieAssociateRecords: { where: { provider: { in: ["SIE", "AFILIACIONES"] } }, orderBy: { id: "asc" }, take: 1, select: { sourceType: true, externalCode: true } },
         applications: { where: { status: "COMPLETED", deletedAt: null }, orderBy: { id: "desc" }, take: 1, select: { affiliateType: true } },
         quotas: { orderBy: [{ year: "asc" }, { concept: "asc" }, { quotaNumber: "asc" }], select: {
           id: true, personId: true, institutionalCode: true, concept: true, quotaNumber: true, year: true, currency: true, amount: true,
@@ -442,7 +442,7 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
     const categoryByPerson = new Map<number, string>();
     if (personIds.length) {
       const sieRecords = await this.db.sieAssociateRecord.findMany({
-        where: { provider: "SIE", personId: { in: personIds } },
+        where: { provider: { in: ["SIE", "AFILIACIONES"] }, personId: { in: personIds } },
         orderBy: [{ personId: "asc" }, { id: "asc" }],
         select: { personId: true, sourceType: true },
       });
@@ -503,7 +503,7 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
       this.db.quotaSyncItem.findMany({ where, orderBy: [{ status: "desc" }, { id: "asc" }], skip: (filters.page - 1) * filters.pageSize, take: filters.pageSize }),
     ]);
     const codes = items.map((item) => item.institutionalCode).filter((code): code is string => Boolean(code));
-    const sieRecords = codes.length ? await this.db.sieAssociateRecord.findMany({ where: { provider: "SIE", externalCode: { in: codes } }, select: { externalCode: true, sourceType: true } }) : [];
+    const sieRecords = codes.length ? await this.db.sieAssociateRecord.findMany({ where: { provider: { in: ["SIE", "AFILIACIONES"] }, externalCode: { in: codes } }, select: { externalCode: true, sourceType: true } }) : [];
     const categoryByCode = new Map(sieRecords.map((record) => [record.externalCode, record.sourceType]));
     return {
       data: items.map((item) => ({
@@ -557,6 +557,3 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
     };
   }
 }
-
-
-

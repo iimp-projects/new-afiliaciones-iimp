@@ -2,6 +2,7 @@ import { ApplicationStatus, ValidationStatus, EndorsementStatus, PaymentStatus, 
 import { prisma } from "@/lib/prisma";
 import { AssociatesIntegrationService } from "../../associates-integration/Services/AssociatesIntegrationService";
 import { AssociateProvisioningService } from "../../asociados/Services/AssociateProvisioningService";
+import { institutionalIncorporationCodeCoordinator } from "../../asociados/Services/InstitutionalIncorporationCodeCoordinator";
 
 export class ApplicationStatusCalculatorService {
   constructor(private readonly associatesIntegrationService: Pick<AssociatesIntegrationService, "prepareStudentCompletion" | "processAfterCommit"> = new AssociatesIntegrationService()) {}
@@ -9,6 +10,11 @@ export class ApplicationStatusCalculatorService {
   async recalculate(applicationId: number, tx?: any, onIntegrationPrepared?: (integrationId: number) => void): Promise<ApplicationStatus> {
     if (tx) return (await this.recalculateInTransaction(applicationId, tx, onIntegrationPrepared)).status;
     const result = await prisma.$transaction((transaction) => this.recalculateInTransaction(applicationId, transaction));
+    if (result.status === "COMPLETED") {
+      await institutionalIncorporationCodeCoordinator.ensureCodeForCompletedApplication(applicationId, {
+        sourceEvent: "APPLICATION_STATUS_CALCULATOR",
+      });
+    }
     if (result.integrationId) {
       await this.associatesIntegrationService.processAfterCommit(result.integrationId);
       await new AssociateProvisioningService().provisionCompletedApplication(applicationId);
