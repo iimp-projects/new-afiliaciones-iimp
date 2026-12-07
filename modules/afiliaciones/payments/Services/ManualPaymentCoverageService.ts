@@ -86,11 +86,13 @@ export class ManualPaymentCoverageService {
       }
       const exact = matches.length === 1 ? matches[0] : null;
       await this.upsertObligation(input, line, coveredAt, personHash);
-      // La clave única incluye la identidad exacta para no colisionar entre
-      // obligaciones diferentes (mismo año/concepto/moneda, distinto sourceKey).
-      const identityRef = exact ? `S:${exact.sourceKey}` : "NEW";
-      const coverageKey = sha256(`${personHash}|${line.concept}|${line.anno}|${line.moneda}|${identityRef}`);
-      const existing = await this.db.manualPaymentCoverage.findUnique({ where: { coverageKey } });
+      // Idempotencia por identidad de obligación (persona+concepto+año+moneda),
+      // independiente de si la cuota local ya existe (sourceKey) o no.
+      const coverageKey = sha256(`${personHash}|${line.concept}|${line.anno}|${line.moneda}`);
+      const existing = await this.db.manualPaymentCoverage.findFirst({
+        where: { personId: input.personId, concept: line.concept, year: line.anno, currency: line.moneda },
+        select: { id: true },
+      });
       if (existing) { skipped += 1; continue; }
       await this.db.manualPaymentCoverage.create({
         data: {
