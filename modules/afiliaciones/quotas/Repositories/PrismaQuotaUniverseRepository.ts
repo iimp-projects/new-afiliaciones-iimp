@@ -13,6 +13,7 @@ export class PrismaQuotaUniverseRepository implements IQuotaUniverseRepository {
         sourceDocumentType: true,
         documentNumber: true,
         sourceType: true,
+        linkStatus: true,
       },
       orderBy: { id: "asc" },
     });

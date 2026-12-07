@@ -254,7 +254,7 @@ function describe(prepared: Prepared): Record<string, unknown> {
     facturacion: {
       tipo: payload.TipoFacturacion,
       docTipo: payload.TipDocFacturacion,
-      documento: maskDocument(payload.NumDocFacturacion),
+      documento: maskDocument(payload.NumDocFacturacion ?? ""),
       razonSocial: payload.RazonSocial ?? null,
     },
     servicios: payload.servicios,

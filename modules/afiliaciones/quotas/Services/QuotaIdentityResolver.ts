@@ -59,6 +59,17 @@ export class QuotaIdentityResolver {
     };
   }
 
+  resolveLegacyKey(input: { provider?: string; orgCod: string; socCod: string; socPagIte: number }): string {
+    const provider = (input.provider ?? "SIE").trim().toUpperCase() || "SIE";
+    const orgCod = input.orgCod.trim();
+    const socCod = input.socCod.trim();
+    if (!orgCod || !socCod) throw new QuotaDomainError("INVALID_SOC_COD", "El OrgCod y el SocCod son obligatorios.");
+    if (!Number.isSafeInteger(input.socPagIte) || input.socPagIte < 0) {
+      throw new QuotaDomainError("INVALID_QUOTA_ITEM", "El item de cuota no es valido.");
+    }
+    return `${provider}|${orgCod}|${socCod}|${input.socPagIte}`;
+  }
+
   resolve(input: QuotaIdentityInput): QuotaIdentity {
     const person = this.resolvePerson(input);
     const provider = (input.provider ?? "SIE").trim().toUpperCase() || "SIE";

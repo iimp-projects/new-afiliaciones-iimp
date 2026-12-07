@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Eye, RefreshCcw, UserRound, X } from "lucide-react";
+import { AlertCircle, Eye, RefreshCcw, UserRound, Wallet, X } from "lucide-react";
 import { DataEmptyState, DataPagination, DataTable, type DataTableColumn } from "@/modules/shared/Components/DataManagement";
 import type { QuotaHistoryRow } from "../Models/QuotaAdmin";
 import { QuotasAssociateDrawer } from "./QuotasAssociateDrawer";
 import { QuotasFilterBar, type QuotaFilterValues } from "./QuotasFilterBar";
 import { CategoryBadge } from "./CategoryBadge";
-import { accountingStatusLabel, accountingStatusTone, conceptLabel, formatDate, formatMoney, formatNumber } from "./quotaUi";
+import { QuotaFinancialDetailModal } from "./QuotaFinancialDetailModal";
+import { accountingStatusLabel, accountingStatusTone, conceptLabel, financialStateLabel, financialStateTone, formatDate, formatMoney, formatNumber } from "./quotaUi";
 
 type HistoryRow = QuotaHistoryRow & { sequence: number };
 
@@ -23,6 +24,7 @@ export function QuotasHistoryView({ canCreateQuota }: { canCreateQuota: boolean 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [detailPersonId, setDetailPersonId] = useState<number | null>(null);
+  const [financialDetail, setFinancialDetail] = useState<QuotaHistoryRow | null>(null);
 
   const values = useMemo<QuotaFilterValues>(() => {
     const result: QuotaFilterValues = {};
@@ -75,16 +77,19 @@ export function QuotasHistoryView({ canCreateQuota }: { canCreateQuota: boolean 
     { key: "sequence", header: "#", align: "center", width: "44px", render: (row) => <span className="text-xs font-semibold tabular-nums text-slate-400">{row.sequence}</span> },
     { key: "associate", header: "Asociado", minWidth: "190px", render: (row) => <button type="button" onClick={() => row.personId && setDetailPersonId(row.personId)} className="text-left"><span className="block text-sm font-bold text-slate-800 hover:text-[#a67c00]">{row.personName ?? "Sin nombre"}</span><span className="mt-0.5 block font-mono text-[11px] text-slate-500">{row.institutionalCode ?? "Sin código"}</span></button> },
     { key: "category", header: "Categoría", width: "128px", render: (row) => <CategoryBadge code={row.categoryCode} name={row.categoryName} /> },
+    { key: "socCod", header: "SocCod / ítem", width: "112px", render: (row) => <span className="whitespace-nowrap font-mono text-[11px] text-slate-600">{row.socCod ?? row.institutionalCode ?? "—"}{row.socPagIte != null ? ` · ${row.socPagIte}` : ""}</span> },
     { key: "concept", header: "Concepto", width: "92px", render: (row) => <span className="text-xs font-semibold text-slate-700">{conceptLabel(row.concept)}</span> },
     { key: "year", header: "Año", width: "58px", render: (row) => <span className="text-xs font-bold text-slate-700">{row.year}</span> },
     { key: "number", header: "N°", width: "48px", render: (row) => <span className="text-xs font-semibold text-slate-500">{row.quotaNumber ?? "—"}</span> },
     { key: "period", header: "Período", width: "155px", render: (row) => <span className="whitespace-nowrap text-[11px] text-slate-500">{row.periodStart ? `${formatDate(row.periodStart)}${row.periodEnd ? ` – ${formatDate(row.periodEnd)}` : ""}` : "—"}</span> },
-    { key: "amount", header: "Importe", align: "right", width: "122px", render: (row) => <span className="whitespace-nowrap text-xs font-bold tabular-nums text-slate-800">{formatMoney(row.amount, row.currency)}</span> },
-    { key: "status", header: "Estado", width: "102px", render: (row) => <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${accountingStatusTone(row.accountingStatus)}`}>{accountingStatusLabel(row.accountingStatus)}</span> },
+    { key: "amount", header: "Importe", align: "right", width: "122px", render: (row) => <span className="whitespace-nowrap text-xs font-bold tabular-nums text-slate-800">{displayOriginalAmount(row)}</span> },
+    { key: "status", header: "Estado contable", width: "112px", render: (row) => <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${accountingStatusTone(row.accountingStatus)}`}>{accountingStatusLabel(row.accountingStatus)}</span> },
+    { key: "financialStatus", header: "Estado financiero", width: "126px", render: (row) => <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold ${financialStateTone(row.financialStatus)}`}>{financialStateLabel(row.financialStatus)}</span> },
+    { key: "balance", header: "Saldo", align: "right", width: "128px", render: (row) => <FinancialAmount row={row} /> },
     { key: "paid", header: "Pago", width: "102px", render: (row) => <span className="whitespace-nowrap text-[11px] text-slate-500">{formatDate(row.paidAt)}</span> },
     { key: "receipt", header: "Comprob.", width: "106px", render: (row) => <span className="whitespace-nowrap text-[11px] text-slate-500">{row.receiptSerie || row.receiptNumber ? `${row.receiptSerie ?? ""} ${row.receiptNumber ?? ""}`.trim() : "—"}</span> },
     { key: "present", header: "Presencia", width: "92px", render: (row) => row.isPresentInLastSuccessfulSync ? <span className="rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">Vigente</span> : <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500">Ausente</span> },
-    { key: "actions", header: "", align: "center", width: "46px", render: (row) => <button type="button" title="Ver detalle del asociado" aria-label="Ver detalle del asociado" disabled={!row.personId} onClick={() => row.personId && setDetailPersonId(row.personId)} className="rounded-lg p-1.5 text-slate-500 hover:bg-[#fdfaf5] hover:text-[#a67c00] disabled:opacity-30"><Eye size={15} /></button> },
+    { key: "actions", header: "", align: "center", width: "82px", render: (row) => <div className="flex items-center justify-center gap-1"><button type="button" title="Detalle financiero" aria-label="Detalle financiero" onClick={() => setFinancialDetail(row)} className="rounded-lg p-1.5 text-slate-500 hover:bg-[#fdfaf5] hover:text-[#a67c00]"><Wallet size={15} /></button><button type="button" title="Ver detalle del asociado" aria-label="Ver detalle del asociado" disabled={!row.personId} onClick={() => row.personId && setDetailPersonId(row.personId)} className="rounded-lg p-1.5 text-slate-500 hover:bg-[#fdfaf5] hover:text-[#a67c00] disabled:opacity-30"><Eye size={15} /></button></div> },
   ];
 
   return <div className="space-y-4">
@@ -99,8 +104,46 @@ export function QuotasHistoryView({ canCreateQuota }: { canCreateQuota: boolean 
 
     {error ? <section className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm"><AlertCircle size={32} className="text-rose-400" /><h3 className="font-black text-slate-800">No pudimos cargar el histórico</h3><p className="text-sm text-slate-500">{error}</p><button type="button" onClick={() => void load(new AbortController().signal)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"><RefreshCcw size={15} /> Reintentar</button></section>
       : rows.length === 0 && !isLoading ? <DataEmptyState title="No se encontraron registros" description="Ajusta los filtros, el concepto o el año para ampliar el histórico." action={<button type="button" onClick={clearFilters} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">Limpiar filtros</button>} />
-      : <><DataTable data={numberedRows} columns={columns} rowKey={(row) => row.id} loading={isLoading} minWidth="1280px" /><DataPagination page={meta.page} pageSize={pageSize} total={meta.total} totalPages={meta.totalPages} onPageChange={goToPage} onPageSizeChange={changePageSize} pageSizeOptions={[10]} /></>}
+      : <><DataTable data={numberedRows} columns={columns} rowKey={(row) => row.id} loading={isLoading} minWidth="1500px" /><DataPagination page={meta.page} pageSize={pageSize} total={meta.total} totalPages={meta.totalPages} onPageChange={goToPage} onPageSizeChange={changePageSize} pageSizeOptions={[10]} /></>}
 
     <QuotasAssociateDrawer personId={detailPersonId} canCreateQuota={canCreateQuota} onClose={() => setDetailPersonId(null)} />
+    {financialDetail && <QuotaFinancialDetailModal row={financialDetail} onClose={() => setFinancialDetail(null)} />}
   </div>;
+}
+
+function historyCurrency(row: QuotaHistoryRow): string {
+  if (row.currencyNormalized === "USD") return "US$";
+  if (row.currencyNormalized === "PEN") return "S/";
+  return row.currency;
+}
+
+function historyInconsistent(row: QuotaHistoryRow): boolean {
+  const quality = row.financialDataQuality && typeof row.financialDataQuality === "object"
+    ? row.financialDataQuality as { saldoConsistente?: boolean | null; indicators?: string[] }
+    : null;
+  return quality?.saldoConsistente === false || (quality?.indicators ?? []).includes("BALANCE_INCONSISTENT");
+}
+
+function displayOriginalAmount(row: QuotaHistoryRow): string {
+  if (row.contractVersion === "v2") {
+    return row.originalAmount == null ? "Dato no disponible" : formatMoney(row.originalAmount, historyCurrency(row));
+  }
+  return formatMoney(row.amount, row.currency);
+}
+
+function FinancialAmount({ row }: { row: QuotaHistoryRow }) {
+  if (row.contractVersion !== "v2" || row.balanceAmount == null) {
+    return <span className="text-[11px] font-medium text-slate-400">Dato no disponible</span>;
+  }
+  const zero = Number(row.balanceAmount) === 0;
+  const inconsistent = historyInconsistent(row);
+  return (
+    <span className="inline-flex flex-col items-end gap-0.5">
+      <span className={`whitespace-nowrap text-xs font-bold tabular-nums ${inconsistent ? "text-rose-700" : "text-slate-800"}`}>{formatMoney(row.balanceAmount, historyCurrency(row))}</span>
+      <span className="flex gap-1">
+        {zero && <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-bold text-slate-500">0</span>}
+        {inconsistent && <span className="rounded bg-rose-50 px-1 py-0.5 text-[9px] font-bold text-rose-700">Inconsistente</span>}
+      </span>
+    </span>
+  );
 }

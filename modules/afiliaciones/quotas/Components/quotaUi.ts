@@ -1,4 +1,4 @@
-import type { QuotaAccountingStatus, QuotaConcept, QuotaSyncItemStatus, QuotaSyncRunStatus } from "@prisma/client";
+import type { QuotaAccountingStatus, QuotaConcept, QuotaFinancialState, QuotaSyncItemStatus, QuotaSyncRunStatus } from "@prisma/client";
 import type { QuotaFinancialStatus } from "../Models/QuotaAdmin";
 
 export const QUOTA_CURRENCIES = ["S/", "US$"] as const;
@@ -55,12 +55,15 @@ export function conceptLabel(concept: QuotaConcept): string {
 }
 
 export function accountingStatusLabel(status: QuotaAccountingStatus): string {
-  return status === "FACTURADO" ? "Facturado" : "Pendiente";
+  if (status === "FACTURADO") return "Facturado";
+  if (status === "EN_VOUCHER") return "Pendiente de facturación";
+  return "Pendiente";
 }
 
 export function accountingStatusTone(status: QuotaAccountingStatus | string | null | undefined): string {
   if (status === "FACTURADO") return "border-blue-100 bg-blue-50 text-blue-700";
   if (status === "PENDIENTE") return "border-amber-100 bg-amber-50 text-amber-700";
+  if (status === "EN_VOUCHER") return "border-violet-100 bg-violet-50 text-violet-700";
   return "border-slate-200 bg-slate-50 text-slate-600";
 }
 
@@ -213,4 +216,26 @@ export function initials(name: string): string {
     .join("");
 }
 
-export type QuotaTab = "resumen" | "asociados" | "historico" | "incidencias" | "sincronizaciones";
+export type QuotaTab = "resumen" | "asociados" | "historico" | "tarifas" | "conciliacion" | "incidencias" | "sincronizaciones";
+
+export const FINANCIAL_STATE_LABELS: Record<QuotaFinancialState, string> = {
+  PAGADA: "Pagada",
+  PARCIAL: "Pago parcial",
+  PENDIENTE: "Pendiente de pago",
+  EXONERADA: "Exonerada",
+  ANULADA: "Anulada",
+  DESCONOCIDA: "Dato no disponible",
+};
+
+export function financialStateLabel(value: QuotaFinancialState | null | undefined): string {
+  return value ? FINANCIAL_STATE_LABELS[value] : "Dato no disponible";
+}
+
+export function financialStateTone(value: QuotaFinancialState | null | undefined): string {
+  if (value === "PAGADA") return "border-emerald-100 bg-emerald-50 text-emerald-700";
+  if (value === "PARCIAL") return "border-amber-100 bg-amber-50 text-amber-700";
+  if (value === "PENDIENTE") return "border-rose-100 bg-rose-50 text-rose-700";
+  if (value === "EXONERADA") return "border-sky-100 bg-sky-50 text-sky-700";
+  if (value === "ANULADA") return "border-slate-200 bg-slate-100 text-slate-600";
+  return "border-slate-200 bg-slate-50 text-slate-500";
+}

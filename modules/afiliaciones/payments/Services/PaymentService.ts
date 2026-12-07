@@ -24,6 +24,8 @@ import { findMissingCardholderData } from "../Rules/CardholderDataRules";
 import { ApisNetPeService, type RucLookupResult } from "../../../shared/Services/ApisNetPeService";
 import { AssociatesIntegrationService } from "../../associates-integration/Services/AssociatesIntegrationService";
 import { AssociateProvisioningService } from "../../asociados/Services/AssociateProvisioningService";
+import { FinancialObligationReservationService, ReservationUnavailableError, type ReservationPort } from "../Reservations/FinancialObligationReservationService";
+import { getMembershipYear } from "../../associates-integration/Utils/MembershipYear";
 
 export class PaymentServiceError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
@@ -41,6 +43,7 @@ export class PaymentService {
     private readonly paymentSettingsResolver: Pick<PaymentSettingsResolver, "assertPaymentInitiationAvailable" | "getNiubizCheckoutSettings"> = new PaymentSettingsResolver(),
     private readonly rucLookup: Pick<ApisNetPeService, "getRuc"> = new ApisNetPeService(),
     private readonly associatesIntegrationService: Pick<AssociatesIntegrationService, "prepareActivePayment" | "processAfterCommit"> = new AssociatesIntegrationService(),
+    private readonly reservations: ReservationPort = new FinancialObligationReservationService(),
   ) {}
 
   async initiate(input: CreatePaymentInput, authorization: string | undefined, clientIp?: string): Promise<CreatePaymentResponse> {
@@ -61,6 +64,26 @@ export class PaymentService {
       await this.assertPaymentInitiationAvailable();
       const amount = await this.resolveAmount();
       const payment = await this.repository.createPendingPayment({ applicationId: input.applicationId, billingData, billingTraceability: resolvedBilling.billingTraceability, gateway: provider.gateway, ...amount }, tx);
+      const year = getMembershipYear(new Date());
+      let reservation;
+      try {
+        reservation = await this.reservations.reserve({
+          documentType: application.documentType,
+          documentNumber: application.documentNumber,
+          personId: application.personId,
+          obligations: [
+            ...(amount.registrationAmount > 0 ? [{ concept: "INSCRIPCION" as const, year, currency: amount.currency }] : []),
+            ...(amount.membershipFeeAmount > 0 ? [{ concept: "CUOTA" as const, year, currency: amount.currency }] : []),
+          ],
+          kind: "GATEWAY_ORDER",
+          ownerType: "PAYMENT",
+          ownerRef: String(payment.id),
+        }, tx);
+      } catch (error) {
+        if (error instanceof ReservationUnavailableError) throw new PaymentServiceError("No se pudo verificar la disponibilidad de la obligación. Intente nuevamente.", 503, "PAYMENT_RESERVATION_UNAVAILABLE");
+        throw error;
+      }
+      if (!reservation.ok) throw new PaymentServiceError("Una cuota de esta postulación ya tiene un voucher o pago en curso.", 409, "PAYMENT_OBLIGATION_RESERVED");
       return { payment, application, resumed: false };
     });
 
@@ -227,6 +250,13 @@ export class PaymentService {
   private async persistPaymentResult(payment: PersistedPayment, result: PaymentGatewayResult): Promise<PersistedPayment> {
     const persisted = await this.repository.withTransaction(async (tx) => {
       const updated = await this.repository.updatePaymentResult(payment.id, result, tx);
+      // PAID conserva la protección (CONFIRMED) hasta que SIE confirme Facturado;
+      // FAILED (rechazo definitivo) libera porque no hubo cobro.
+      if (updated.status === PaymentStatus.PAID) {
+        await this.reservations.markConfirmed("PAYMENT", String(payment.id), tx);
+      } else if (updated.status === PaymentStatus.FAILED) {
+        await this.reservations.release("PAYMENT", String(payment.id), tx);
+      }
       if (updated.status !== PaymentStatus.PAID) return { updated };
       let recalculatedIntegrationId: number | undefined;
       await this.statusCalculator.recalculate(updated.applicationId, tx, (integrationId) => { recalculatedIntegrationId = integrationId; });

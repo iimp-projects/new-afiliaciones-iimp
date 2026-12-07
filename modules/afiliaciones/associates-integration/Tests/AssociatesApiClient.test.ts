@@ -172,4 +172,11 @@ describe("AssociatesApiClient", () => {
 
     await expect(new AssociatesApiClient(config, fetcher as typeof fetch).getAssociateState({ tipoDocumento: "1", numDocumento: "test-document" })).resolves.toEqual({ status: true, cuotas: [cuota] });
   });
+
+  it("acepta estadoContable EnVoucher sin fechaPago (cuota bloqueada en voucher)", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ token: "a", expiraEnSegundos: 1800 }))
+      .mockResolvedValueOnce(response(associateState({ cuotas: [stateQuota({ estadoContable: "EnVoucher", fechaPago: "" })] })));
+    await expect(new AssociatesApiClient(config, fetcher as typeof fetch).getAssociateState({ tipoDocumento: "1", numDocumento: "1" })).resolves.toMatchObject({ status: true, cuotas: [{ estadoContable: "EnVoucher", fechaPago: "" }] });
+  });
 });

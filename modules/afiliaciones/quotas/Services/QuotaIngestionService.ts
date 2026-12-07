@@ -42,6 +42,18 @@ export class QuotaIngestionService {
     });
     const running = await this.items.markRunning(item.id, startedAt);
 
+    if (input.expectedInstitutionalCode && institutionalCode !== input.expectedInstitutionalCode) {
+      return this.finish(running, "FAILED", 0, 0, 0, "IDENTITY_CONFLICT");
+    }
+    if (input.queriedBy === "DOCUMENT" && institutionalCode) {
+      // Consulta por documento: valida que el código devuelto por el SIE corresponda
+      // a la identidad del candidato (evita mezclar múltiples SocCod).
+      const stateCode = input.state && input.state.status === true ? input.state.codigo : null;
+      if (stateCode == null || String(stateCode) !== String(institutionalCode)) {
+        return this.finish(running, "FAILED", 0, 0, 0, "IDENTITY_CONFLICT");
+      }
+    }
+
     if (!input.state || input.state.status === false) {
       return this.finish(running, "NOT_FOUND", 0, 0, 0);
     }

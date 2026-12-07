@@ -50,6 +50,7 @@ const snapshot: PaymentApplicationSnapshot = {
   deletedAt: null,
   email: "applicant@example.com",
   phone: "999999999",
+  documentType: "DNI",
   documentNumber: "12345678",
   person: {
     firstName: "Ana",

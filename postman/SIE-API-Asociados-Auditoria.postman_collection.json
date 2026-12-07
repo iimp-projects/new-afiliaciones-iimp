@@ -1,0 +1,237 @@
+{
+  "info": {
+    "name": "SIE API Asociados - Auditoría completa",
+    "description": "Audita todas las páginas de POST /ventas/asociados/lista y verifica totales, códigos, documentos y tipos. No guarda claves ni documentos. Configura apiUser/apiPass en el environment; nunca los commitees.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://secure2.iimp.org:8443/servicio-eventos/api"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "expectedTotal",
+      "value": "11829"
+    },
+    {
+      "key": "expectedUniqueDocs",
+      "value": "11242"
+    },
+    {
+      "key": "expectedDuplicateDocKeys",
+      "value": "284"
+    },
+    {
+      "key": "sieWebTotal",
+      "value": "12628"
+    },
+    {
+      "key": "expectedTypes",
+      "value": "{\"A\":2674,\"E\":3750,\"V\":121,\"H\":8,\"T\":4,\"X\":4275,\"R\":505,\"U\":299,\"F\":193}"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Autenticación",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"usuario\":\"{{apiUser}}\",\"clave\":\"{{apiPass}}\"}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test(\"Login 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Token presente\", () => {",
+                  "  pm.expect(body.token, \"token\").to.be.a(\"string\").and.not.empty;",
+                  "});",
+                  "if (body.token) pm.collectionVariables.set(\"token\", body.token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Auditoría",
+      "item": [
+        {
+          "name": "Descargar todas las páginas y validar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"Pagina\":1,\"TamanioPagina\":500}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/ventas/asociados/lista",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ventas",
+                "asociados",
+                "lista"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const first = pm.response.json();",
+                  "pm.test(\"Listado 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Respuesta con paginacion\", () => {",
+                  "  pm.expect(first).to.have.property(\"TotalRegistros\");",
+                  "  pm.expect(first).to.have.property(\"TotalPaginas\");",
+                  "  pm.expect(first).to.have.property(\"TamanioPagina\");",
+                  "  pm.expect(first).to.have.property(\"Asociados\");",
+                  "});",
+                  "",
+                  "const expectedTotal = Number(pm.collectionVariables.get(\"expectedTotal\"));",
+                  "const expectedUniqueDocs = Number(pm.collectionVariables.get(\"expectedUniqueDocs\"));",
+                  "const expectedDuplicateDocKeys = Number(pm.collectionVariables.get(\"expectedDuplicateDocKeys\"));",
+                  "const sieWebTotal = Number(pm.collectionVariables.get(\"sieWebTotal\"));",
+                  "const expectedTypes = JSON.parse(pm.collectionVariables.get(\"expectedTypes\"));",
+                  "const total = Number(first.TotalRegistros);",
+                  "const pages = Number(first.TotalPaginas);",
+                  "const size = Number(first.TamanioPagina);",
+                  "const codeCounts = new Map();",
+                  "const docCounts = new Map();",
+                  "const typeCounts = {};",
+                  "let records = 0;",
+                  "let missingCode = 0;",
+                  "let missingDoc = 0;",
+                  "let missingType = 0;",
+                  "let unexpectedFinancialField = false;",
+                  "const requiredKeys = [\"Codigo\", \"TipoDocumento\", \"NumDocumento\", \"Tipo\", \"Nombres\", \"ApellidoPaterno\", \"FechaNacimiento\", \"Telefono\", \"Correo\", \"Direccion\"];",
+                  "",
+                  "function addRows(rows) {",
+                  "  for (const row of rows || []) {",
+                  "    records += 1;",
+                  "    const code = String(row.Codigo || \"\").trim();",
+                  "    const doc = String(row.TipoDocumento || \"\").trim() + \"|\" + String(row.NumDocumento || \"\").trim();",
+                  "    const type = String(row.Tipo || \"\").trim();",
+                  "    if (!code) missingCode += 1; else codeCounts.set(code, (codeCounts.get(code) || 0) + 1);",
+                  "    if (!row.NumDocumento) missingDoc += 1; else docCounts.set(doc, (docCounts.get(doc) || 0) + 1);",
+                  "    if (!type) missingType += 1; else typeCounts[type] = (typeCounts[type] || 0) + 1;",
+                  "    if (Object.prototype.hasOwnProperty.call(row, \"Cuotas\") || Object.prototype.hasOwnProperty.call(row, \"Inscripcion\") || Object.prototype.hasOwnProperty.call(row, \"FechaAfiliacion\")) unexpectedFinancialField = true;",
+                  "  }",
+                  "}",
+                  "",
+                  "function countDuplicates(map) {",
+                  "  let duplicates = 0;",
+                  "  for (const value of map.values()) if (value > 1) duplicates += 1;",
+                  "  return duplicates;",
+                  "}",
+                  "",
+                  "function finish() {",
+                  "  const uniqueCodes = codeCounts.size;",
+                  "  const uniqueDocs = docCounts.size;",
+                  "  const duplicateCodes = countDuplicates(codeCounts);",
+                  "  const duplicateDocKeys = countDuplicates(docCounts);",
+                  "  const difference = sieWebTotal - total;",
+                  "",
+                  "  pm.test(\"Total informado = 11,829\", () => pm.expect(total).to.eql(expectedTotal));",
+                  "  pm.test(\"Total descargado = TotalRegistros\", () => pm.expect(records).to.eql(total));",
+                  "  pm.test(\"Códigos únicos = 11,829\", () => pm.expect(uniqueCodes).to.eql(total));",
+                  "  pm.test(\"Sin duplicados de código\", () => pm.expect(duplicateCodes).to.eql(0));",
+                  "  pm.test(\"Documentos únicos = 11,242\", () => pm.expect(uniqueDocs).to.eql(expectedUniqueDocs));",
+                  "  pm.test(\"Claves de documento repetidas = 284\", () => pm.expect(duplicateDocKeys).to.eql(expectedDuplicateDocKeys));",
+                  "  pm.test(\"Sin registros sin código/documento/tipo\", () => {",
+                  "    pm.expect({ missingCode, missingDoc, missingType }).to.eql({ missingCode: 0, missingDoc: 0, missingType: 0 });",
+                  "  });",
+                  "  pm.test(\"Conteo por tipo/estado\", () => pm.expect(typeCounts).to.eql(expectedTypes));",
+                  "  pm.test(\"La API no expone cuotas/inscripción/fecha de afiliación\", () => pm.expect(unexpectedFinancialField).to.eql(false));",
+                  "  pm.test(\"Diferencia SIE web - API = 799\", () => pm.expect(difference).to.eql(799));",
+                  "  pm.test(\"Campos esperados presentes en la primera fila\", () => {",
+                  "    if (!first.Asociados || !first.Asociados.length) return;",
+                  "    for (const key of requiredKeys) pm.expect(first.Asociados[0], key).to.have.property(key);",
+                  "  });",
+                  "",
+                  "  console.log(\"AUDIT \" + JSON.stringify({ total, records, pages, size, uniqueCodes, uniqueDocs, duplicateCodes, duplicateDocKeys, missingCode, missingDoc, missingType, typeCounts, difference }));",
+                  "}",
+                  "",
+                  "addRows(first.Asociados);",
+                  "if (pages <= 1) {",
+                  "  finish();",
+                  "} else {",
+                  "  let page = 2;",
+                  "  const next = () => {",
+                  "    if (page > pages) { finish(); return; }",
+                  "    const url = pm.collectionVariables.get(\"baseUrl\") + \"/ventas/asociados/lista\";",
+                  "    pm.sendRequest({",
+                  "      url,",
+                  "      method: \"POST\",",
+                  "      header: { \"Content-Type\": \"application/json\", \"Authorization\": \"Bearer \" + pm.collectionVariables.get(\"token\") },",
+                  "      body: { mode: \"raw\", raw: JSON.stringify({ Pagina: page, TamanioPagina: size }) }",
+                  "    }, (err, res) => {",
+                  "      if (err) { pm.test(\"Descargar página \" + page, () => { throw err; }); return; }",
+                  "      if (res.code !== 200) { pm.test(\"Descargar página \" + page + \" status 200\", () => pm.expect(res.code).to.eql(200)); return; }",
+                  "      addRows(res.json().Asociados);",
+                  "      page += 1;",
+                  "      next();",
+                  "    });",
+                  "  };",
+                  "  next();",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

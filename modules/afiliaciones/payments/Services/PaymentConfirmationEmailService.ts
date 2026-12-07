@@ -1,4 +1,5 @@
 import { PaymentStatus, TransactionalEmailStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { MailService } from "../../../shared/Services/MailService";
 import type { IPaymentRepository } from "../Repositories/Interfaces/IPaymentRepository";
 import { PaymentSettingsResolver } from "../../../security/system-settings/Services/PaymentSettingsResolver";
@@ -11,6 +12,17 @@ const INCIDENT_EVENT = "AFFILIATION_PAYMENT_INCIDENT";
 const INCIDENT_TEMPLATE = "affiliation-payment-incident";
 const PAYMENT_COPY_CC = ["asociados@iimp.org.pe"] as const;
 const PAYMENT_COPY_BCC = ["john.moron@iimp.org.pe", "sistemas.iimp.ia@gmail.com"] as const;
+
+/** Voucher institucional solo para pagos manuales (PAGO_MANUAL); pasarela no se altera. */
+async function resolveManualVoucher(applicationId: number): Promise<number | null> {
+  try {
+    const integration = await prisma.associateIntegration.findUnique({ where: { applicationId }, select: { operation: true, externalVoucher: true } });
+    return integration?.operation === "PAGO_MANUAL" ? integration.externalVoucher ?? null : null;
+  } catch {
+    // Sin BD disponible (p. ej. quality gates) no debe bloquear el correo: se omite el voucher.
+    return null;
+  }
+}
 
 function paymentCopyRecipients(to: string, billingEmail?: string | null): { cc?: string[]; bcc?: string[] } {
   if ((process.env.PAYMENT_ENVIRONMENT ?? "").trim().toUpperCase() !== "PRODUCTION") return {};
@@ -71,7 +83,7 @@ export class PaymentConfirmationEmailService {
         to: recipient,
         ...copies,
         subject: emailSettings.subject ?? PaymentConfirmationEmailService.defaultSubject,
-        html: buildPaymentConfirmationEmail(payment),
+        html: buildPaymentConfirmationEmail(payment, { voucher: await resolveManualVoucher(payment.applicationId) }),
       });
       await this.transactionalEmails.markAccepted(id, result?.messageId);
       await this.repository.markConfirmationEmailSent(payment.id);
@@ -96,7 +108,7 @@ export class PaymentConfirmationEmailService {
       to: recipient,
       ...copies,
       subject: emailSettings.subject ?? PaymentConfirmationEmailService.defaultSubject,
-      html: buildPaymentConfirmationEmail(payment),
+      html: buildPaymentConfirmationEmail(payment, { voucher: await resolveManualVoucher(payment.applicationId) }),
     });
     await this.repository.markConfirmationEmailSent(payment.id);
   }

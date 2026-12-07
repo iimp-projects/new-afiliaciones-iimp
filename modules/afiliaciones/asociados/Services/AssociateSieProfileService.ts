@@ -26,7 +26,7 @@ export type AssociateSieProfileResponse =
         moneda: "S/" | "US$";
         anno: number;
         tipo: string;
-        estadoContable: "Facturado" | "Pendiente";
+        estadoContable: "Facturado" | "Pendiente" | "EnVoucher";
         fechaPago: string;
         fechaInicio: string;
         fechaFin: string;

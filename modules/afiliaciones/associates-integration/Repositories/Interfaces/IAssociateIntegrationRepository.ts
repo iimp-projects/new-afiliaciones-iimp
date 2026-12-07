@@ -1,5 +1,5 @@
 import type { AssociateIntegrationStatus, AssociateIntegrationTrigger, Prisma } from "@prisma/client";
-import type { AssociateIntegrationAttemptOutcome, AssociateIntegrationAttemptRecord, AssociateIntegrationRecord, AssociateRequestPayloadSnapshot } from "../../Models/AssociateIntegration";
+import type { AssociateIntegrationAttemptOutcome, AssociateIntegrationAttemptRecord, AssociateIntegrationRecord, AssociateIntegrationSyncResult, AssociateRequestPayloadSnapshot } from "../../Models/AssociateIntegration";
 
 export type AssociateIntegrationTransaction = Prisma.TransactionClient;
 
@@ -22,7 +22,7 @@ export interface IAssociateIntegrationRepository {
   claimPendingWithFinalizedPayload(applicationId: number, requestPayloadSnapshot: AssociateRequestPayloadSnapshot, tx?: AssociateIntegrationTransaction): Promise<AssociateIntegrationRecord | null>;
   /** Records a pre-dispatch classification failure without creating a POST attempt. */
   markPendingClassificationFailed(applicationId: number, error: AssociateIntegrationError, tx?: AssociateIntegrationTransaction): Promise<AssociateIntegrationRecord | null>;
-  markSynced(applicationId: number, result: { externalAssociateCode: number; externalMessage?: string; receipt?: { type?: string; serie?: string; number?: string; pdfReference?: string } }, tx?: AssociateIntegrationTransaction): Promise<AssociateIntegrationRecord>;
+  markSynced(applicationId: number, result: AssociateIntegrationSyncResult, tx?: AssociateIntegrationTransaction): Promise<AssociateIntegrationRecord>;
   markSyncedByReconciliation(applicationId: number, tx?: AssociateIntegrationTransaction): Promise<AssociateIntegrationRecord>;
   markRetryable(applicationId: number, error: AssociateIntegrationError, tx?: AssociateIntegrationTransaction): Promise<AssociateIntegrationRecord>;
   markFailed(applicationId: number, error: AssociateIntegrationError, tx?: AssociateIntegrationTransaction): Promise<AssociateIntegrationRecord>;

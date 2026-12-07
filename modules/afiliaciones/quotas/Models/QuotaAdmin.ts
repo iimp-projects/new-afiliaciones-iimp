@@ -1,4 +1,4 @@
-﻿import type { QuotaAccountingStatus, QuotaConcept, QuotaSyncItemStatus, QuotaSyncRunStatus, QuotaSyncScope } from "@prisma/client";
+import type { QuotaAccountingStatus, QuotaConcept, QuotaFinancialState, QuotaSyncItemStatus, QuotaSyncRunStatus, QuotaSyncScope } from "@prisma/client";
 
 export type QuotaFinancialStatus = "WITH_INFO" | "NO_INFO" | "NOT_FOUND" | "FAILED" | "WITH_INCIDENCES";
 export type QuotaSortField = "name" | "institutionalCode" | "pendingPen" | "pendingUsd" | "pendingCount" | "lastSync";
@@ -117,6 +117,19 @@ export type QuotaHistoryRow = {
   receiptSerie: string | null;
   receiptNumber: string | null;
   provider: string;
+  socCod?: string | null;
+  socPagIte?: number | null;
+  quotaType?: string | null;
+  originalAmount?: string | null;
+  paidAmount?: string | null;
+  balanceAmount?: string | null;
+  originalCurrency?: string | null;
+  currencyNormalized?: string | null;
+  financialStatus?: QuotaFinancialState | null;
+  documentTypeCode?: string | null;
+  documentDate?: string | null;
+  contractVersion?: string | null;
+  financialDataQuality?: unknown;
   lastSeenAt: Date;
   isPresentInLastSuccessfulSync: boolean;
 };
