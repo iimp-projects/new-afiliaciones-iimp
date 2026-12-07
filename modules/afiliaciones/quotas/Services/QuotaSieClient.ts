@@ -86,6 +86,11 @@ export class QuotaSieClient {
     this.clock = options.clock ?? Date.now;
   }
 
+  /** Indica si la fuente soporta consulta por SocCod (si no, se usa documento). */
+  canQueryBySocCod(): boolean {
+    return Boolean(this.source.getQuotaStateBySocCod);
+  }
+
   async queryBySocCod(socCod: string): Promise<QuotaSieQueryResult> {
     if (!this.source.getQuotaStateBySocCod) {
       return { kind: "FAILED", error: { code: "SIE_UNKNOWN", attempts: 0 }, attempts: 0, retries: 0, queriedBy: "SOC_COD", expectedInstitutionalCode: socCod };

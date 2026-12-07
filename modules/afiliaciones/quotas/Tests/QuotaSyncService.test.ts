@@ -374,14 +374,13 @@ describe("QuotaSyncService", () => {
     expect([...quotas.records.values()][0].personId).toBeNull();
   });
 
-  it("bloquea la consulta por codigo si el cliente no soporta queryBySocCod y no cae a documento", async () => {
-    const { service, sie, items } = setup([candidate(1, "00123456")]);
+  it("cae a consulta por documento si el cliente no soporta queryBySocCod (Opcion B)", async () => {
+    const { service, sie } = setup([candidate(1, "00123456")]);
     (sie as unknown as { queryBySocCod?: () => unknown }).queryBySocCod = undefined;
+    sie.responses.set("00123456", state([quotaFixture()]));
     const result = await service.run({ mode: "PERSON", personIds: [1], dryRun: false });
-    expect(result.report).toMatchObject({ status: "FAILED", failed: 1, synced: 0 });
-    expect(sie.calls).toEqual([]);
-    const item = [...items.items.values()][0];
-    expect(item?.errorCode).toBe("SIE_CODE_QUERY_UNAVAILABLE");
+    expect(result.report).toMatchObject({ synced: 1, failed: 0 });
+    expect(sie.calls).toEqual(["00123456"]);
   });
 
   it("reanuda solo items pendientes", async () => {

@@ -34,7 +34,7 @@ export type QuotaSyncExecutionResult = {
 };
 
 type UniverseDependency = Pick<QuotaUniverseService, "resolve" | "resolveByInstitutionalCodes">;
-type SieDependency = Pick<QuotaSieClient, "query"> & Partial<Pick<QuotaSieClient, "queryBySocCod">>;
+type SieDependency = Pick<QuotaSieClient, "query"> & Partial<Pick<QuotaSieClient, "queryBySocCod" | "canQueryBySocCod">>;
 type IngestionDependency = Pick<QuotaIngestionService, "ingest" | "fail">;
 
 type Candidate = QuotaUniverseSelection["candidates"][number];
@@ -234,17 +234,10 @@ export class QuotaSyncService {
 
   private async queryCandidate(candidate: Candidate) {
     if (candidate.institutionalCode) {
-      if (!this.sie.queryBySocCod) {
-        return {
-          kind: "FAILED" as const,
-          error: { code: "SIE_CODE_QUERY_UNAVAILABLE" as const, attempts: 0 },
-          attempts: 0,
-          retries: 0,
-          queriedBy: "SOC_COD" as const,
-          expectedInstitutionalCode: candidate.institutionalCode,
-        };
-      }
-      return this.sie.queryBySocCod(candidate.institutionalCode);
+      // Opción B: si la fuente no soporta consulta por SocCod, se cae a consulta
+      // por documento (GET /asociados/estado) para no fallar con SIE_UNKNOWN.
+      const canByCode = typeof this.sie.canQueryBySocCod === "function" ? this.sie.canQueryBySocCod() : Boolean(this.sie.queryBySocCod);
+      if (canByCode && this.sie.queryBySocCod) return this.sie.queryBySocCod(candidate.institutionalCode);
     }
     return this.sie.query({ tipoDocumento: candidate.documentType, numDocumento: candidate.documentNumber });
   }
