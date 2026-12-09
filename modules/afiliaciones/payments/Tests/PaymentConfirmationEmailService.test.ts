@@ -1,8 +1,20 @@
 import { PaymentGateway, PaymentStatus } from "@prisma/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const db = vi.hoisted(() => ({
+  associateIntegration: { findUnique: vi.fn() },
+}));
+
+vi.mock("@/lib/prisma", () => ({ prisma: db }));
+
 import { PaymentConfirmationEmailService } from "../Services/PaymentConfirmationEmailService";
 
 process.env.NEXT_PUBLIC_APP_URL ??= "https://portal.example";
+
+beforeEach(() => {
+  db.associateIntegration.findUnique.mockReset();
+  db.associateIntegration.findUnique.mockResolvedValue(null);
+});
 
 const details = {
   id: 77, applicationId: 42, totalAmount: 300, currency: "PEN" as const, gateway: PaymentGateway.NIUBIZ, status: PaymentStatus.PAID,
@@ -146,6 +158,25 @@ describe("PaymentConfirmationEmailService", () => {
     expect(mailService.sendMail).not.toHaveBeenCalled();
     expect(store.tryMarkSending).not.toHaveBeenCalled();
     expect(repository.markConfirmationEmailSent).toHaveBeenCalledWith(details.id);
+  });
+
+  it("incluye el voucher institucional cuando existe un pago manual con voucher", async () => {
+    db.associateIntegration.findUnique.mockResolvedValue({ operation: "PAGO_MANUAL", externalVoucher: 555 });
+    const repository = { findPaymentConfirmationDetails: vi.fn().mockResolvedValue(details), markConfirmationEmailSent: vi.fn().mockResolvedValue(true) };
+    const mailService = { sendMail: vi.fn().mockResolvedValue(undefined) };
+    await new PaymentConfirmationEmailService(repository, mailService as never, enabledSettings as never, confirmationStore() as never).sendIfNeeded(details.id);
+    const html = mailService.sendMail.mock.calls[0][0].html as string;
+    expect(html).toContain("VOUCHER INSTITUCIONAL");
+    expect(html).toContain("555");
+  });
+
+  it("omite la sección de voucher cuando no existe voucher manual", async () => {
+    db.associateIntegration.findUnique.mockResolvedValue(null);
+    const repository = { findPaymentConfirmationDetails: vi.fn().mockResolvedValue(details), markConfirmationEmailSent: vi.fn().mockResolvedValue(true) };
+    const mailService = { sendMail: vi.fn().mockResolvedValue(undefined) };
+    await new PaymentConfirmationEmailService(repository, mailService as never, enabledSettings as never, confirmationStore() as never).sendIfNeeded(details.id);
+    const html = mailService.sendMail.mock.calls[0][0].html as string;
+    expect(html).not.toContain("VOUCHER INSTITUCIONAL");
   });
 });
 
