@@ -4,6 +4,9 @@ const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   DNI: "DNI",
   CE: "CE",
   PASSPORT: "Pasaporte",
+  RUC: "RUC",
+  DIPLOMATIC: "Carné diplomático",
+  NO_DOMICILIADO: "No domiciliado",
   OTHER: "Documento",
 };
 

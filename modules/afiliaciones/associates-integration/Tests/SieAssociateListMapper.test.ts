@@ -61,14 +61,22 @@ describe("SieAssociateListMapper", () => {
     expect(JSON.stringify(sanitized)).not.toContain("Clave");
   });
 
-  it("mapea tipos de documento conocidos y deja null los desconocidos", () => {
+  it("mapea todos los tipos documentales del contrato y deja null los desconocidos", () => {
+    expect(mapSieDocumentType("0")).toBe("NO_DOMICILIADO");
     expect(mapSieDocumentType("1")).toBe("DNI");
     expect(mapSieDocumentType("4")).toBe("CE");
+    expect(mapSieDocumentType("6")).toBe("RUC");
     expect(mapSieDocumentType("7")).toBe("PASSPORT");
-    expect(mapSieDocumentType("0")).toBeNull();
-    expect(mapSieDocumentType("6")).toBeNull();
-    expect(mapSieDocumentType("A")).toBeNull();
+    expect(mapSieDocumentType("A")).toBe("DIPLOMATIC");
     expect(mapSieDocumentType("")).toBeNull();
+    expect(mapSieDocumentType("9")).toBeNull();
+    expect(mapSieDocumentType("OTRO")).toBeNull();
+  });
+
+  it("expone vigente desde el campo Vigente del contrato (boolean)", () => {
+    expect(sanitizeSieAssociate({ TipoDocumento: "1", NumDocumento: "1", Codigo: "00001", Tipo: "A", Vigente: true }).vigente).toBe(true);
+    expect(sanitizeSieAssociate({ TipoDocumento: "1", NumDocumento: "1", Codigo: "00001", Tipo: "X", Vigente: false }).vigente).toBe(false);
+    expect(sanitizeSieAssociate({ TipoDocumento: "1", NumDocumento: "1", Codigo: "00001", Tipo: "X" }).vigente).toBe(false);
   });
 
   it("parsea la página y sanitiza todos los registros sin exponer Clave", () => {

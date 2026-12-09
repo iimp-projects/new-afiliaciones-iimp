@@ -2,9 +2,12 @@ import { DocumentType } from "@prisma/client";
 import type { SanitizedSieAssociate, SieAssociateListPage, SieAssociateListPageWithClave } from "../Models/SieAssociateList";
 
 const SIE_DOCUMENT_TYPE_MAP: Record<string, DocumentType> = {
+  "0": "NO_DOMICILIADO",
   "1": "DNI",
   "4": "CE",
+  "6": "RUC",
   "7": "PASSPORT",
+  A: "DIPLOMATIC",
 };
 
 export function mapSieDocumentType(value: string): DocumentType | null {
@@ -19,6 +22,7 @@ export function sanitizeSieAssociate(raw: unknown): SanitizedSieAssociate {
     externalCode: text(record.Codigo),
     sourceType: text(record.Tipo),
     sourceDescription: text(record.TipoDescripcion),
+    vigente: record.Vigente === true,
     passwordPresent: typeof record.Clave === "string" && record.Clave.trim().length > 0,
     nombres: nullableText(record.Nombres),
     apellidoPaterno: nullableText(record.ApellidoPaterno),

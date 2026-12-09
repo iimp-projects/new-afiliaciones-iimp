@@ -1315,6 +1315,9 @@ enum DocumentType {
   DNI
   CE
   PASSPORT
+  RUC
+  DIPLOMATIC
+  NO_DOMICILIADO
   OTHER
 }
 
@@ -1799,6 +1802,11 @@ model SieAssociateRecord {
   categoryId         Int?                @map("category_id")
   linkStatus         SieLinkStatus       @default(UNLINKED) @map("link_status")
   origin             InstitutionalCodeOrigin @default(SIE_MIGRATED)
+  // SIE-ASSOCIATE-FULL-MIGRATION-V2-02. Vigencia de origen reportada por el SIE
+  // (campo `Vigente` del contrato). null = aún no sincronizada; true/false = valor
+  // institucional. La selección del código principal es derivada (ver
+  // selectPrincipalInstitutionalCode), no persistida.
+  vigente            Boolean?            @map("vigente")
   incorporationKey   String?             @unique @map("incorporation_key") @db.VarChar(120)
   organizationCode   String?             @map("organization_code") @db.VarChar(10)
   assignedAt         DateTime?           @map("assigned_at")
@@ -1818,6 +1826,7 @@ model SieAssociateRecord {
   @@index([sourceType])
   @@index([linkStatus])
   @@index([categoryId])
+  @@index([personId, vigente])
   @@map("sie_associate_records")
 }
 

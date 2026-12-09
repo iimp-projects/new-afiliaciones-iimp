@@ -10,6 +10,7 @@ export type SanitizedSieAssociate = {
   externalCode: string;
   sourceType: string;
   sourceDescription: string;
+  vigente?: boolean;
   passwordPresent: boolean;
   nombres?: string | null;
   apellidoPaterno?: string | null;

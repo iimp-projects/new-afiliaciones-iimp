@@ -53,11 +53,17 @@ describe("SieIdentityDryRunService", () => {
     expect(classification.reviewReasons).toContain("UNMAPPED_CATEGORY");
   });
 
-  it("document type desconocido (6/RUC) → DOCUMENT_TYPE_UNMAPPED", () => {
-    const classification = classifyRecord(record({ documentType: "6" }), personContext({ person: null }));
+  it("document type desconocido → DOCUMENT_TYPE_UNMAPPED", () => {
+    const classification = classifyRecord(record({ documentType: "9" }), personContext({ person: null }));
     expect(classification.identity).toBe("DOCUMENT_TYPE_UNMAPPED");
     expect(classification.action).toBe("MANUAL_REVIEW");
     expect(classification.reviewReasons).toContain("DOCUMENT_TYPE_UNMAPPED");
+  });
+
+  it("document type 6 (RUC) ahora está mapeado y no cae en DOCUMENT_TYPE_UNMAPPED", () => {
+    const classification = classifyRecord(record({ documentType: "6" }), personContext({ person: null }));
+    expect(classification.identity).toBe("PERSON_NOT_FOUND");
+    expect(classification.reviewReasons).not.toContain("DOCUMENT_TYPE_UNMAPPED");
   });
 
   it("Person inexistente → PERSON_NOT_FOUND", () => {

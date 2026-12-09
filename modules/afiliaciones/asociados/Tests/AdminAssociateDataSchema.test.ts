@@ -82,8 +82,14 @@ describe("adminAssociateDataSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("acepta los tipos documentales del contrato SIE (RUC, diplomático, no domiciliado)", () => {
+    expect(adminAssociateDataSchema.safeParse({ ...base, identity: { ...base.identity, documentType: "RUC" } }).success).toBe(true);
+    expect(adminAssociateDataSchema.safeParse({ ...base, identity: { ...base.identity, documentType: "DIPLOMATIC" } }).success).toBe(true);
+    expect(adminAssociateDataSchema.safeParse({ ...base, identity: { ...base.identity, documentType: "NO_DOMICILIADO" } }).success).toBe(true);
+  });
+
   it("rechaza tipos de documento o nivel de estudio inválidos", () => {
-    expect(adminAssociateDataSchema.safeParse({ ...base, identity: { ...base.identity, documentType: "RUC" } }).success).toBe(false);
+    expect(adminAssociateDataSchema.safeParse({ ...base, identity: { ...base.identity, documentType: "XYZ" } }).success).toBe(false);
     expect(adminAssociateDataSchema.safeParse({
       ...base,
       academic: { studyLevel: "POSTDOC", degreeId: null, universityId: null, specialtyId: null, degreeTitle: null, professionalAssociation: null, licenseNumber: null, graduationYear: null, termOrSemester: null },
