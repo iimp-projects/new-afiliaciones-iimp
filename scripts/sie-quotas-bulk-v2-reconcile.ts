@@ -31,7 +31,7 @@ function main() {
   const catSums: Record<string, Record<string, any>> = {};
   const appliedSums: Record<string, any> = {};
   const exceptionSums: Record<string, any> = {};
-  let sourceSums: Record<string, any> = {};
+  const sourceSums: Record<string, any> = {};
   for (const line of readFileSync(join(OUT, "classification.first.jsonl"), "utf8").split(/\r?\n/)) {
     if (!line.trim()) continue;
     const o = JSON.parse(line);
