@@ -16,6 +16,7 @@ import { formatCalendarDate, formatPeruDate, formatPeruDateTime } from "@/module
 import { documentTypeLabel } from "@/modules/shared/Utils/documentType";
 import { AsociadosMapper } from "../Mappers/AsociadosMapper";
 import { InstitutionalIdentitySection } from "../Components/InstitutionalIdentitySection";
+import { InstitutionalCodesList } from "../Components/InstitutionalCodesList";
 import { AdminCarnetPanel } from "@/modules/afiliaciones/carnet/Views/AdminCarnetPanel";
 import {
   resolveInstitutionalCodeView,
@@ -142,6 +143,7 @@ export function AsociadoDetailContent({ tab, user, canResetSandboxPayments = fal
   if (tab === "resumen") return (
     <div className="space-y-5">
       <AssociateExecutiveSummary user={user} application={application} completion={completion} payments={payments} isHistorical={isHistorical}/>
+      <InstitutionalCodesList records={person.sieAssociateRecords ?? []} />
       <InstitutionalIdentitySection
         personId={Number(person.id)}
         internalCode={person.associateCode ?? null}
