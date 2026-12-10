@@ -67,6 +67,19 @@ function roleForHistorical(affiliateType: string | null | undefined) {
     : { slug: "ASOCIADO_ACTIVO", name: "Asociado Activo" };
 }
 
+// Estados terminales de SIE (Separado/Renunciante/Anulado/Fallecido). La tarjeta
+// V2 mostraba siempre "Activo"/"Estudiante" desde affiliateType e ignoraba el
+// estado real del registro SIE vinculado; si SIE lo tiene en un estado terminal,
+// se refleja esa categoría para no mostrar "Activo" a un no vigente.
+const TERMINAL_MEMBERSHIP_CODES = new Set(["X", "R", "U", "F"]);
+
+function resolveV2MembershipCategory(person: any, affiliateType: string): { code: string; name: string } {
+  const records: any[] = Array.isArray(person?.sieAssociateRecords) ? person.sieAssociateRecords : [];
+  const terminal = records.find((record) => record?.category && TERMINAL_MEMBERSHIP_CODES.has(record.category.code));
+  if (terminal?.category) return { code: terminal.category.code as string, name: terminal.category.name as string };
+  return { code: affiliateType === "STUDENT" ? "E" : "A", name: affiliateType === "STUDENT" ? "Estudiante" : "Activo" };
+}
+
 function mapSieProfileQuotas(response: Awaited<ReturnType<typeof associateSieProfileService.getByPersonId>>, institutionalCode: string) {
   if (!response.registered) return null;
   return response.quotas.map((quota) => ({
@@ -241,7 +254,7 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
           email: person?.user?.email ?? application.email,
           image: person?.user?.image ?? null,
           role: person?.user?.role ?? { slug: application.affiliateType === "STUDENT" ? "ASOCIADO_ESTUDIANTE" : "ASOCIADO_ACTIVO", name: application.affiliateType === "STUDENT" ? "Asociado Estudiante" : "Asociado Activo" },
-          membershipCategory: { code: application.affiliateType === "STUDENT" ? "E" : "A", name: application.affiliateType === "STUDENT" ? "Estudiante" : "Activo" },
+          membershipCategory: resolveV2MembershipCategory(person, application.affiliateType),
           createdAt: person?.user?.createdAt ?? application.createdAt,
           updatedAt: application.updatedAt,
           lastLoginAt: person?.user?.lastLoginAt ?? null,
