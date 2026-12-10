@@ -66,7 +66,7 @@ export default async function AsociadosPage({
       <AsociadosWorkspace
         initialData={data || []}
         total={total || 0}
-        metrics={metrics}
+        totalCodigos={metrics.codigosInstitucionales}
         currentPage={page}
         query={query}
         membershipType={membershipType}
