@@ -1,6 +1,5 @@
 "use client";
 
-import { Building2, Hash, Layers, UserRoundCheck } from "lucide-react";
 import type { DirectoryInstitutionalMetrics } from "../Services/asociadosMetrics";
 
 function formatNumber(value: number): string {
@@ -8,8 +7,8 @@ function formatNumber(value: number): string {
 }
 
 /**
- * Indicadores compactos del padrón institucional (personas únicas vs códigos).
- * Se muestran de forma independiente de los resultados de filtros/búsquedas.
+ * Indicadores institucionales en línea compacta: personas únicas vs códigos.
+ * Calculados dinámicamente (no constantes). Sin dashboard ni iconos.
  */
 export function AsociadosMetricsBar({
   metrics,
@@ -18,50 +17,34 @@ export function AsociadosMetricsBar({
   metrics: DirectoryInstitutionalMetrics;
   onOpenUnlinked?: () => void;
 }) {
-  const items = [
-    { label: "Personas asociadas", value: metrics.personasAsociadas, icon: UserRoundCheck },
-    { label: "Códigos institucionales", value: metrics.codigosInstitucionales, icon: Hash },
-    { label: "Personas con múltiples códigos", value: metrics.personasConMultiplesCodigos, icon: Layers },
-    { label: "Códigos sin vinculación", value: metrics.codigosPendientesVinculacion, icon: Building2 },
-  ];
-
+  const unlinked = metrics.codigosPendientesVinculacion;
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map((item) => {
-        const Icon = item.icon;
-        const isUnlinked = item.label === "Códigos sin vinculación";
-        const clickable = isUnlinked && item.value > 0 && onOpenUnlinked;
-        const content = (
-          <>
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#172a45]/5 text-[#172a45]">
-              <Icon size={18} strokeWidth={2} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-2xl font-black leading-none tracking-tight text-[#172a45]">
-                {formatNumber(item.value)}
-              </p>
-              <p className="mt-1 truncate text-[11px] font-bold leading-tight text-slate-500">{item.label}</p>
-            </div>
-          </>
-        );
-        if (clickable) {
-          return (
-            <button
-              key={item.label}
-              type="button"
-              onClick={onOpenUnlinked}
-              className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-200 hover:bg-amber-50/40"
-            >
-              {content}
-            </button>
-          );
-        }
-        return (
-          <div key={item.label} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            {content}
-          </div>
-        );
-      })}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+      <span className="font-bold text-[#172a45]">
+        {formatNumber(metrics.personasAsociadas)} <span className="font-medium text-slate-500">personas únicas</span>
+      </span>
+      <span aria-hidden="true" className="text-slate-300">·</span>
+      <span className="font-bold text-[#172a45]">
+        {formatNumber(metrics.codigosInstitucionales)} <span className="font-medium text-slate-500">códigos institucionales</span>
+      </span>
+      <span aria-hidden="true" className="text-slate-300">·</span>
+      <span className="font-bold text-[#172a45]">
+        {formatNumber(metrics.personasConMultiplesCodigos)} <span className="font-medium text-slate-500">con múltiples códigos</span>
+      </span>
+      <span aria-hidden="true" className="text-slate-300">·</span>
+      {unlinked > 0 && onOpenUnlinked ? (
+        <button
+          type="button"
+          onClick={onOpenUnlinked}
+          className="font-bold text-[#172a45] underline decoration-dotted underline-offset-2 transition-colors hover:text-[#C5A059]"
+        >
+          {formatNumber(unlinked)} <span className="font-medium text-slate-500">sin vinculación</span>
+        </button>
+      ) : (
+        <span className="font-bold text-[#172a45]">
+          {formatNumber(unlinked)} <span className="font-medium text-slate-500">sin vinculación</span>
+        </span>
+      )}
     </div>
   );
 }
