@@ -5,6 +5,7 @@ import { ApplicationStatusCalculatorService } from "@/modules/afiliaciones/postu
 import { AssociatesIntegrationService } from "@/modules/afiliaciones/associates-integration/Services/AssociatesIntegrationService";
 import { processPreparedStudentIntegrationAfterCommit } from "@/modules/afiliaciones/expedientes/Services/AdministrativeStatusPostCommitService";
 import { NotifyComiteService } from "@/modules/afiliaciones/expedientes/Services/NotifyComiteService"; 
+import { NotifyAsociadosApprovalService } from "@/modules/afiliaciones/expedientes/Services/NotifyAsociadosApprovalService";
 import { notifyIncorporationPaymentRequest } from "@/modules/afiliaciones/payments/Services/IncorporationPaymentRequestEmailService";
 import { NotifyApplicantService } from "@/modules/afiliaciones/postulacion/Services/NotifyApplicantService";
 import { OBSERVATION_FIELD_KEYS } from "@/modules/afiliaciones/observations/ObservationFields";
@@ -168,6 +169,9 @@ export async function PATCH(
         if (targetAreaStatus === ValidationStatus.APPROVED) {
             const notifyService = new NotifyComiteService();
             notifyService.execute(appId, false, undefined, undefined, undefined, attachment).catch(console.error);
+            if (deptCode === "ASOCIADOS") {
+                new NotifyAsociadosApprovalService().execute(appId).catch(console.error);
+            }
         } else if (targetAreaStatus === ValidationStatus.OBSERVED) {
             const notifyApplicant = new NotifyApplicantService();
             notifyApplicant.notifyObservationCreated(appId, plainTextReason, normalizedFieldPaths, attachment).catch(console.error);
