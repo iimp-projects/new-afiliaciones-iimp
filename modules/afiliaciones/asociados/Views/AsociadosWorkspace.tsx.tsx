@@ -205,11 +205,7 @@ export function AsociadosWorkspace({
 
   return (
     <div className="relative flex min-h-[calc(100vh-8rem)] flex-col animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="mb-5">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-xs font-black uppercase tracking-widest text-slate-400">Padrón institucional</h2>
-          <span className="text-[11px] font-medium text-slate-400">personas únicas vs códigos</span>
-        </div>
+      <div className="mb-5 flex flex-wrap items-center gap-x-3 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
         <AsociadosMetricsBar metrics={metrics} onOpenUnlinked={() => setShowUnlinkedCodes(true)} />
       </div>
 
