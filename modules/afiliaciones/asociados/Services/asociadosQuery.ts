@@ -272,3 +272,59 @@ export function paginateAssociateEntries<T>(
     entries: entries.slice(skip, skip + safePageSize),
   };
 }
+
+export interface FirstQuotaDateInput {
+  periodStart?: Date | string | null;
+  paidAt?: Date | string | null;
+  year?: number | null;
+}
+
+function toSafeDate(value?: Date | string | null): Date | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Fecha de la primera cuota de membresia a partir del minimo agregado por
+ * persona. Prioriza el inicio del periodo; si no existe usa la fecha de pago
+ * y, como ultimo recurso, el 1 de enero del año.
+ */
+export function resolveFirstQuotaDate(input?: FirstQuotaDateInput | null): Date | null {
+  if (!input) return null;
+  const start = toSafeDate(input.periodStart);
+  if (start) return start;
+  const paid = toSafeDate(input.paidAt);
+  if (paid) return paid;
+  return typeof input.year === "number" && Number.isFinite(input.year)
+    ? new Date(Date.UTC(input.year, 0, 1))
+    : null;
+}
+
+export interface FirstQuotaOrderable {
+  firstQuotaDate: Date | null;
+  updatedAt: Date;
+}
+
+/**
+ * Ordena por la fecha de la primera cuota (mas reciente primero por defecto).
+ * Quienes no tienen fecha de primera cuota quedan al final; el empate se
+ * resuelve por la ultima actualizacion.
+ */
+export function compareByFirstQuotaDate(
+  left: FirstQuotaOrderable,
+  right: FirstQuotaOrderable,
+  direction: "asc" | "desc" = "desc",
+): number {
+  const leftTime = left.firstQuotaDate?.getTime() ?? null;
+  const rightTime = right.firstQuotaDate?.getTime() ?? null;
+  if (leftTime !== null && rightTime === null) return -1;
+  if (leftTime === null && rightTime !== null) return 1;
+  if (leftTime !== null && rightTime !== null && leftTime !== rightTime) {
+    return direction === "desc" ? rightTime - leftTime : leftTime - rightTime;
+  }
+  const leftUpdated = left.updatedAt.getTime();
+  const rightUpdated = right.updatedAt.getTime();
+  if (leftUpdated === rightUpdated) return 0;
+  return direction === "desc" ? rightUpdated - leftUpdated : leftUpdated - rightUpdated;
+}

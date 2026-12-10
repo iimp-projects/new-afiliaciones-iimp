@@ -1,6 +1,7 @@
 ﻿"use server";
 /* eslint-disable @typescript-eslint/no-explicit-any -- legacy action contract is consumed by the shared drawer. */
 
+import { QuotaConcept } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { contextService } from "@/modules/auth/context/service";
 import { resolveAffiliatePhoto } from "@/modules/shared/Services/AffiliatePhotoResolver";
@@ -8,8 +9,10 @@ import { S3StorageService } from "@/modules/shared/Services/S3StorageService";
 import {
   buildHistoricalWhere,
   buildV2Where,
+  compareByFirstQuotaDate,
   dedupeByPersonId,
   paginateAssociateEntries,
+  resolveFirstQuotaDate,
   resolveInstitutionalCode,
 } from "../Services/asociadosQuery";
 import { resolveAssociateAdvancedFilters } from "../Services/asociadosDirectoryFilters";
@@ -99,7 +102,7 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
 
     const [v2Total, v2Light, histLight] = await Promise.all([
       prisma.membershipApplication.count({ where: v2Where }),
-      prisma.membershipApplication.findMany({ where: v2Where, select: { id: true, updatedAt: true }, orderBy: orderByConfig }),
+      prisma.membershipApplication.findMany({ where: v2Where, select: { id: true, personId: true, updatedAt: true }, orderBy: orderByConfig }),
       prisma.sieAssociateRecord.findMany({
         where: histWhere,
         select: { id: true, personId: true, updatedAt: true },
@@ -111,12 +114,35 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
     const uniqueHistorical = dedupeByPersonId(histLight);
     const histTotal = uniqueHistorical.length;
 
+    // Fecha de la primera cuota de membresia por persona para ordenar el
+    // directorio desde la mas reciente.
+    const personIds = Array.from(new Set([
+      ...v2Light.map((item) => item.personId),
+      ...uniqueHistorical.map((item) => item.personId),
+    ].filter((id): id is number => typeof id === "number")));
+    const quotaGroups = personIds.length > 0
+      ? await prisma.associateQuota.groupBy({
+          by: ["personId"],
+          where: { personId: { in: personIds }, concept: QuotaConcept.CUOTA },
+          _min: { periodStart: true, paidAt: true, year: true },
+        })
+      : [];
+    const firstQuotaDateByPerson = new Map<number, Date>();
+    for (const group of quotaGroups) {
+      if (group.personId == null) continue;
+      const date = resolveFirstQuotaDate(group._min);
+      if (date) firstQuotaDateByPerson.set(group.personId, date);
+    }
+
+    const direction = sort === "desc" ? "desc" : "asc";
     const merged = [
-      ...v2Light.map((item) => ({ source: "POSTULACION" as const, id: item.id, updatedAt: item.updatedAt })),
-      ...uniqueHistorical.map((item) => ({ source: "SIE_HISTORICAL" as const, id: item.id, updatedAt: item.updatedAt })),
-    ].sort((left, right) =>
-      sort === "desc" ? right.updatedAt.getTime() - left.updatedAt.getTime() : left.updatedAt.getTime() - right.updatedAt.getTime()
-    );
+      ...v2Light.map((item) => ({ source: "POSTULACION" as const, id: item.id, personId: item.personId, updatedAt: item.updatedAt })),
+      ...uniqueHistorical.map((item) => ({ source: "SIE_HISTORICAL" as const, id: item.id, personId: item.personId, updatedAt: item.updatedAt })),
+    ].map((entry) => ({
+      ...entry,
+      firstQuotaDate: entry.personId != null ? firstQuotaDateByPerson.get(entry.personId) ?? null : null,
+    }));
+    merged.sort((left, right) => compareByFirstQuotaDate(left, right, direction));
 
     const pagination = paginateAssociateEntries(merged, page, pageSize);
     const pageEntries = pagination.entries;
@@ -266,9 +292,11 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
       }));
 
     const data = [...v2Mapped, ...histMapped].sort((left, right) =>
-      sort === "desc"
-        ? new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime()
-        : new Date(left.updatedAt).getTime() - new Date(right.updatedAt).getTime()
+      compareByFirstQuotaDate(
+        { firstQuotaDate: left.person?.id != null ? firstQuotaDateByPerson.get(left.person.id) ?? null : null, updatedAt: new Date(left.updatedAt) },
+        { firstQuotaDate: right.person?.id != null ? firstQuotaDateByPerson.get(right.person.id) ?? null : null, updatedAt: new Date(right.updatedAt) },
+        direction,
+      ),
     );
 
     return {
