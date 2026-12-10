@@ -1,5 +1,6 @@
 import { contextService } from "@/modules/auth/context/service";
 import { fetchAsociadosAction } from "@/modules/afiliaciones/asociados/Actions/asociados.actions";
+import { getDirectoryInstitutionalMetrics } from "@/modules/afiliaciones/asociados/Services/asociadosMetrics";
 import { AsociadosWorkspace } from "@/modules/afiliaciones/asociados/Views/AsociadosWorkspace.tsx"; // Ojo, sin .tsx al final
 import { isSiePersonLookupAvailable } from "@/modules/afiliaciones/associates-integration/Config/SiePersonLookupConfig";
 import { isSiePersonLinkEnabled } from "@/modules/afiliaciones/associates-integration/Config/SiePersonLinkConfig";
@@ -58,11 +59,14 @@ export default async function AsociadosPage({
   const { data, total } = result;
   const loadError = result.success === false ? (result.message ?? "No se pudo cargar el directorio de asociados.") : null;
 
+  const metrics = await getDirectoryInstitutionalMetrics();
+
   return (
     <div className="h-full">
       <AsociadosWorkspace
         initialData={data || []}
         total={total || 0}
+        metrics={metrics}
         currentPage={page}
         query={query}
         membershipType={membershipType}

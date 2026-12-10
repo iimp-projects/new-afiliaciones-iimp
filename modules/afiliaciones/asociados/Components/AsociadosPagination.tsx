@@ -58,7 +58,7 @@ export function AsociadosPagination({ total, currentPage, pageSize = 8 }: Asocia
           Página <span className="text-slate-800 font-black mx-1">{currentPage}</span> de{" "}
           <span className="text-slate-800 font-black ml-1">{totalPages}</span>
           <span className="hidden md:inline font-medium ml-2 opacity-70">
-            ({total} asociados)
+            ({total} personas)
           </span>
         </div>
 
