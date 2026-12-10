@@ -39,7 +39,7 @@ export class ApplicationRepository implements IApplicationRepository {
       const reusableDraft = existing.find(item => isUnstartedDraft(item.status, item.draftData));
       const blocking = existing.filter(item => blocksNewApplication(item.status) && !isUnstartedDraft(item.status, item.draftData));
       if (!isReincorporation && blocking.length) throw new ApplicationFlowError("APPLICATION_EXISTS", "Encontramos una solicitud asociada a este documento. Verifica tu identidad para continuar.");
-      if (!reusableDraft && existing.length && !existing.some(item => authorizedIds.includes(item.id))) throw new ApplicationFlowError("VERIFICATION_REQUIRED", "Verifica tu identidad antes de iniciar una nueva postulación.", 401);
+      if (!isReincorporation && !reusableDraft && existing.length && !existing.some(item => authorizedIds.includes(item.id))) throw new ApplicationFlowError("VERIFICATION_REQUIRED", "Verifica tu identidad antes de iniciar una nueva postulación.", 401);
       if (!isReincorporation) await this.assertContactUnique(tx, { phone: application.phone, excludeApplicationId: reusableDraft?.id });
       if (!isReincorporation && person?.user?.type === "AFFILIATE") throw new ApplicationFlowError("APPLICATION_EXISTS", "No es posible iniciar otra postulación. Consulta tu solicitud o contacta al IIMP.");
       if (reusableDraft) {

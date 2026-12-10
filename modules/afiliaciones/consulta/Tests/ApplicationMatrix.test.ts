@@ -62,6 +62,13 @@ describe("private lookup and verified authorization", () => {
     for (const secret of ["maria@example.com", "999111812", "Maria", "private-7", "PENDING", "REJECTED", "documentNumber"]) expect(body).not.toContain(secret);
     expect(queryAuthorization.allowedIds(result.context)).toEqual([]);
   });
+  it("treats a terminal-state (reincorporable) person as a new applicant at lookup", async () => {
+    db.membershipApplication.findMany.mockResolvedValue([app("COMPLETED")]);
+    db.person.findUnique.mockResolvedValue({ sieAssociateRecords: [{ linkStatus: "LINKED", category: { code: "X" } }] });
+    const result = await new ApplicationLookupService().lookup({ documentType: "DNI", documentNumber: "12345678", affiliateType: "ACTIVE" });
+    expect(result.hasApplication).toBe(false);
+    expect(result.requiresVerification).toBe(false);
+  });
   it("authorizes only siblings sharing the actual verified destination", async () => {
     db.membershipApplication.findMany.mockResolvedValue([app(), app("PENDING", 8), { ...app("PENDING", 9), email: "different@example.com" }]);
     const access = await new ApplicationAccessService().grantVerified(7, { channel: "EMAIL", destination: "maria@example.com" });

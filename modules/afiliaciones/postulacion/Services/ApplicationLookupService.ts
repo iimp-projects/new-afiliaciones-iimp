@@ -11,7 +11,14 @@ export class ApplicationLookupService {
   async lookup(input: unknown) {
     const parsed = applicationIdentitySchema.safeParse(input);
     if (!parsed.success) throw new VerificationError("Revisa el tipo y número de documento.");
-    const found = await new ApplicationLookupRepository().find(parsed.data.documentType, parsed.data.documentNumber, parsed.data.affiliateType);
+    const repository = new ApplicationLookupRepository();
+    // Reincorporación: una persona en estado SIE terminal (Separado/Renunciante/
+    // Anulado/Fallecido) puede volver a postular aunque tenga solicitud previa.
+    // Se trata como postulante nuevo para habilitar el formulario.
+    if (await repository.isReincorporable(parsed.data.documentType, parsed.data.documentNumber)) {
+      return { hasApplication: false, requiresVerification: false, context: undefined, channels: [], options: [] };
+    }
+    const found = await repository.find(parsed.data.documentType, parsed.data.documentNumber, parsed.data.affiliateType);
     // Un borrador sin datos personales no es recuperable: si se ofrece como
     // postulación existente, el postulante queda atrapado entre la verificación
     // OTP, un formulario bloqueado y un borrador que nunca se puede completar.
