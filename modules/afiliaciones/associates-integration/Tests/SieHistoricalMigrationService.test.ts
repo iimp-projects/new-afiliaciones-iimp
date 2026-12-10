@@ -36,8 +36,12 @@ const existing = (overrides: Partial<ExistingPerson> = {}): ExistingPerson => ({
 });
 
 describe("SieHistoricalMigrationService", () => {
-  it("clasifica DOCUMENT_TYPE_UNMAPPED", () => {
-    expect(classifyPerson(record({ documentType: "0" }), null).kind).toBe("DOCUMENT_TYPE_UNMAPPED");
+  it("clasifica DOCUMENT_TYPE_UNMAPPED para un tipo desconocido", () => {
+    expect(classifyPerson(record({ documentType: "9" }), null).kind).toBe("DOCUMENT_TYPE_UNMAPPED");
+  });
+
+  it("mapea el tipo 0 (No domiciliado) como documento válido y crea persona", () => {
+    expect(classifyPerson(record({ documentType: "0" }), null).kind).toBe("CREATE");
   });
 
   it("vincula persona existente compatible", () => {
@@ -81,7 +85,7 @@ describe("SieHistoricalMigrationService", () => {
       buildPlan(record(), null, { countryId: 1, countryIsPeru: true, departmentId: 2, provinceId: 3, districtId: 4 }),
       buildPlan(record({ documentNumber: "2" }), existing(), { countryId: 1, countryIsPeru: true, departmentId: 2, provinceId: 3, districtId: null }),
       buildPlan(record({ documentNumber: "3" }), existing({ firstName: "Otro" }), { countryId: 1, countryIsPeru: true, departmentId: 2, provinceId: 3, districtId: null }),
-      buildPlan(record({ documentNumber: "4", documentType: "0" }), null, { countryId: null, countryIsPeru: false, departmentId: null, provinceId: null, districtId: null }),
+      buildPlan(record({ documentNumber: "4", documentType: "9" }), null, { countryId: null, countryIsPeru: false, departmentId: null, provinceId: null, districtId: null }),
     ];
     const report = buildDryRunReport(plans);
     expect(report.targetRecords).toBe(4);

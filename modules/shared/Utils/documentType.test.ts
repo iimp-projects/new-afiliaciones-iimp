@@ -18,6 +18,12 @@ describe("documentTypeLabel", () => {
     expect(documentTypeLabel("OTHER")).toBe("Documento");
   });
 
+  it("muestra etiquetas para los tipos del contrato SIE", () => {
+    expect(documentTypeLabel("RUC")).toBe("RUC");
+    expect(documentTypeLabel("DIPLOMATIC")).toBe("Carné diplomático");
+    expect(documentTypeLabel("NO_DOMICILIADO")).toBe("No domiciliado");
+  });
+
   it("muestra Documento para null y undefined", () => {
     expect(documentTypeLabel(null)).toBe("Documento");
     expect(documentTypeLabel(undefined)).toBe("Documento");

@@ -44,7 +44,7 @@ describe("institutional code portability package", () => {
       records: [
         record("00452"),
         record("99990004"),
-        record("00110", { sourceDocumentType: "0", documentNumber: "X-1", personId: 2 }),
+        record("00110", { sourceDocumentType: "9", documentNumber: "X-1", personId: 2 }),
         record("00111", { documentNumber: "DUP", personId: 3 }),
       ],
       persons: [
