@@ -52,27 +52,6 @@ function toPlain<T>(value: T): T {
 
 export type AssociateSource = "POSTULACION" | "SIE_HISTORICAL";
 
-export type UnlinkedInstitutionalCode = {
-  externalCode: string;
-  sourceType: string;
-  sourceDescription: string | null;
-  sourceDocumentType: string | null;
-};
-
-/**
- * Códigos institucionales sin persona vinculada (excepciones de identidad).
- * Solo lectura, para consulta administrativa; no asigna identidades.
- */
-export async function fetchUnlinkedInstitutionalCodesAction(): Promise<UnlinkedInstitutionalCode[]> {
-  await contextService.requirePermission("read", "associates");
-  const records = await prisma.sieAssociateRecord.findMany({
-    where: { provider: "SIE", personId: null },
-    select: { externalCode: true, sourceType: true, sourceDescription: true, sourceDocumentType: true },
-    orderBy: { externalCode: "asc" },
-  });
-  return records;
-}
-
 async function resolveUserAvatar(image: string | null | undefined): Promise<string | null> {
   if (!image) return null;
   try {

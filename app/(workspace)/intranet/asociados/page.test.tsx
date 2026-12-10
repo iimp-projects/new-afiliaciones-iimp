@@ -38,12 +38,7 @@ describe("Directorio de Asociados — página", () => {
     mocks.hasPermission.mockResolvedValue(true);
     mocks.requireAuth.mockResolvedValue({ role: { slug: "COMITE_EVALUADOR" } });
     mocks.fetchAsociadosAction.mockResolvedValue({ data: [], total: 0 });
-    mocks.getDirectoryInstitutionalMetrics.mockResolvedValue({
-      personasAsociadas: 0,
-      codigosInstitucionales: 0,
-      personasConMultiplesCodigos: 0,
-      codigosPendientesVinculacion: 0,
-    });
+    mocks.getDirectoryInstitutionalMetrics.mockResolvedValue({ codigosInstitucionales: 0 });
   });
 
   it("exige read:associates y consulta read:memberships sin bloquear el directorio", async () => {

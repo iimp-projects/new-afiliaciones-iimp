@@ -162,7 +162,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-export function AsociadosFilterBar({ total, currentQuery, currentType, currentEstado, currentSort }: { total: number; currentQuery: string; currentType: string; currentEstado: "ALL" | "ACTIVE" | "INACTIVE"; currentSort: string }) {
+export function AsociadosFilterBar({ totalCodigos, currentQuery, currentType, currentEstado, currentSort }: { totalCodigos: number; currentQuery: string; currentType: string; currentEstado: "ALL" | "ACTIVE" | "INACTIVE"; currentSort: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -322,7 +322,7 @@ export function AsociadosFilterBar({ total, currentQuery, currentType, currentEs
       <div className="flex h-[46px] flex-row items-center justify-between rounded-b-2xl border-t border-slate-100 bg-slate-50/50 px-6 py-2.5">
         <span className="flex items-center gap-2 text-xs font-medium text-slate-500">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#C5A059]" />
-          {total} persona{total !== 1 ? "s" : ""} única{total !== 1 ? "s" : ""}
+          {totalCodigos} asociado{totalCodigos !== 1 ? "s" : ""} registrado{totalCodigos !== 1 ? "s" : ""}
         </span>
         <div className="flex items-center gap-1.5 sm:gap-2">
           <span className="hidden items-center gap-1 text-[10px] font-medium uppercase tracking-widest text-slate-400 sm:flex">
