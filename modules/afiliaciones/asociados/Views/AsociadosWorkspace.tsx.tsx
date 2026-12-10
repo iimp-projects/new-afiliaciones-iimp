@@ -16,11 +16,15 @@ import { AssociateAccessDialog } from "../Components/AssociateAccessDialog";
 import { AdminCarnetDialog } from "@/modules/afiliaciones/carnet/Views/AdminCarnetDialog";
 import { AsociadosFilterBar } from "../Components/AsociadosFilterBar";
 import { AsociadosPagination } from "../Components/AsociadosPagination";
+import { AsociadosMetricsBar } from "../Components/AsociadosMetricsBar";
+import { UnlinkedCodesDialog } from "../Components/UnlinkedCodesDialog";
+import type { DirectoryInstitutionalMetrics } from "../Services/asociadosMetrics";
 import { QuotaCreationModal } from "@/modules/afiliaciones/quotas/Components/QuotaCreationModal";
 
 interface AsociadosWorkspaceProps {
   initialData: any[];
   total: number;
+  metrics: DirectoryInstitutionalMetrics;
   currentPage: number;
   query: string;
   membershipType: string;
@@ -70,6 +74,7 @@ function downloadBlob(blob: Blob, fallbackName: string) {
 export function AsociadosWorkspace({
   initialData,
   total,
+  metrics,
   currentPage,
   query,
   membershipType,
@@ -97,6 +102,7 @@ export function AsociadosWorkspace({
   const [isDownloadingDocuments, setIsDownloadingDocuments] = useState(false);
   const [downloadDocumentsProgress, setDownloadDocumentsProgress] = useState(0);
   const [showDownloadAllModal, setShowDownloadAllModal] = useState(false);
+  const [showUnlinkedCodes, setShowUnlinkedCodes] = useState(false);
   const startProgress = (setter: React.Dispatch<React.SetStateAction<number>>) => {
     setter(1);
     const interval = setInterval(() => {
@@ -199,6 +205,14 @@ export function AsociadosWorkspace({
 
   return (
     <div className="relative flex min-h-[calc(100vh-8rem)] flex-col animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="mb-5">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-xs font-black uppercase tracking-widest text-slate-400">Padrón institucional</h2>
+          <span className="text-[11px] font-medium text-slate-400">personas únicas vs códigos</span>
+        </div>
+        <AsociadosMetricsBar metrics={metrics} onOpenUnlinked={() => setShowUnlinkedCodes(true)} />
+      </div>
+
       <div className="relative z-20 mb-5 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -374,6 +388,8 @@ export function AsociadosWorkspace({
         }}
         onConfirm={handleDownloadAllDocuments}
       />
+
+      <UnlinkedCodesDialog open={showUnlinkedCodes} onClose={() => setShowUnlinkedCodes(false)} />
 
     </div>
   );

@@ -14,8 +14,16 @@ export class ApplicationLookupService {
     const repository = new ApplicationLookupRepository();
     // Reincorporación: una persona en estado SIE terminal (Separado/Renunciante/
     // Anulado/Fallecido) puede volver a postular aunque tenga solicitud previa.
-    // Se trata como postulante nuevo para habilitar el formulario.
-    if (await repository.isReincorporable(parsed.data.documentType, parsed.data.documentNumber)) {
+    // Se trata como postulante nuevo para habilitar el formulario. Un fallo en la
+    // consulta de estado no debe romper el lookup: se degrada a comportamiento normal.
+    let reincorporable = false;
+    try {
+      reincorporable = await repository.isReincorporable(parsed.data.documentType, parsed.data.documentNumber);
+    } catch (error) {
+      console.error("[ApplicationLookup] isReincorporable failed", error instanceof Error ? error.message : String(error));
+      reincorporable = false;
+    }
+    if (reincorporable) {
       return { hasApplication: false, requiresVerification: false, context: undefined, channels: [], options: [] };
     }
     const found = await repository.find(parsed.data.documentType, parsed.data.documentNumber, parsed.data.affiliateType);
