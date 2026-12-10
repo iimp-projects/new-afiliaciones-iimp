@@ -4,9 +4,11 @@ import {
   buildHistoricalWhere,
   buildV2Where,
   classifyAssociateSearch,
+  compareByFirstQuotaDate,
   dedupeByPersonId,
   filterMembershipEndPersonIds,
   paginateAssociateEntries,
+  resolveFirstQuotaDate,
 } from "../Services/asociadosQuery";
 
 const advanced = {
@@ -193,5 +195,25 @@ describe("asociadosQuery — deduplicación y paginación", () => {
     const entries = [1, 2, 3, 4, 5];
     expect(paginateAssociateEntries(entries, 2, 2)).toEqual({ total: 5, page: 2, pageSize: 2, entries: [3, 4] });
     expect(paginateAssociateEntries(entries, 0, 0)).toEqual({ total: 5, page: 1, pageSize: 8, entries: [1, 2, 3, 4, 5] });
+  });
+});
+
+describe("asociadosQuery — orden por primera cuota", () => {
+  it("resuelve la fecha de la primera cuota priorizando inicio del periodo, pago y año", () => {
+    expect(resolveFirstQuotaDate({ periodStart: "2026-03-01", paidAt: "2026-04-01", year: 2025 })?.toISOString()).toBe("2026-03-01T00:00:00.000Z");
+    expect(resolveFirstQuotaDate({ periodStart: null, paidAt: "2026-04-01", year: 2025 })?.toISOString()).toBe("2026-04-01T00:00:00.000Z");
+    expect(resolveFirstQuotaDate({ periodStart: null, paidAt: null, year: 2019 })?.toISOString()).toBe("2019-01-01T00:00:00.000Z");
+    expect(resolveFirstQuotaDate(null)).toBeNull();
+  });
+
+  it("ordena por la primera cuota más reciente y deja sin fecha al final", () => {
+    const entries = [
+      { id: 1, firstQuotaDate: new Date("2020-01-01"), updatedAt: new Date("2026-01-01") },
+      { id: 2, firstQuotaDate: new Date("2024-06-01"), updatedAt: new Date("2024-01-01") },
+      { id: 3, firstQuotaDate: null, updatedAt: new Date("2026-05-01") },
+      { id: 4, firstQuotaDate: new Date("2022-01-01"), updatedAt: new Date("2022-01-01") },
+    ];
+    expect([...entries].sort((left, right) => compareByFirstQuotaDate(left, right, "desc")).map((entry) => entry.id)).toEqual([2, 4, 1, 3]);
+    expect([...entries].sort((left, right) => compareByFirstQuotaDate(left, right, "asc")).map((entry) => entry.id)).toEqual([1, 4, 2, 3]);
   });
 });

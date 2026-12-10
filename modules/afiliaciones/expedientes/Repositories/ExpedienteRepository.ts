@@ -1,6 +1,7 @@
 import { Prisma, ApplicationStatus, ValidationStatus, PaymentStatus, Gender, EndorsementStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCountryCode } from "countries-list";
+import { compareExpedientesByStatus } from "../Utils/expedienteOrder";
 
 export interface ExpedienteFilters {
   page: number;
@@ -188,20 +189,34 @@ export class ExpedienteRepository {
 
     const skip = (page - 1) * pageSize;
     const where = this.buildWhere(filters);
+    const direction: "asc" | "desc" = orderBy === "Más antiguos" ? "asc" : "desc";
 
-    // --- ORDEN ---
-    const orderByInput: Prisma.MembershipApplicationOrderByWithRelationInput = {
-      createdAt: orderBy === "Más antiguos" ? "asc" : "desc",
-    };
-
-    // --- EJECUCIÓN DE CONSULTA ---
-    const [total, items] = await Promise.all([
+    // El orden por prioridad de estado no se puede expresar en SQL (OrderBy de
+    // enum es alfabético), así que se ordenan los identificadores en memoria y
+    // luego se hidratan solo los de la página actual.
+    const [total, orderRows] = await Promise.all([
       prisma.membershipApplication.count({ where }),
       prisma.membershipApplication.findMany({
-        where, skip, take: pageSize, orderBy: orderByInput,
-        include: LIST_INCLUDE,
+        where,
+        select: { id: true, status: true, createdAt: true },
       }),
     ]);
+
+    const pageIds = orderRows
+      .sort((left, right) => compareExpedientesByStatus(left, right, direction))
+      .slice(skip, skip + pageSize)
+      .map((row) => row.id);
+
+    const records = pageIds.length
+      ? await prisma.membershipApplication.findMany({
+          where: { id: { in: pageIds } },
+          include: LIST_INCLUDE,
+        })
+      : [];
+    const byId = new Map(records.map((record) => [record.id, record]));
+    const items = pageIds
+      .map((id) => byId.get(id))
+      .filter((record): record is NonNullable<typeof record> => Boolean(record));
 
     return {
       data: items,
@@ -215,18 +230,14 @@ export class ExpedienteRepository {
   async getAllFiltered(filters: Omit<ExpedienteFilters, "page" | "pageSize">) {
     const { orderBy } = filters;
     const where = this.buildWhere(filters);
-
-    const orderByInput: Prisma.MembershipApplicationOrderByWithRelationInput = {
-      createdAt: orderBy === "Más antiguos" ? "asc" : "desc",
-    };
+    const direction: "asc" | "desc" = orderBy === "Más antiguos" ? "asc" : "desc";
 
     const items = await prisma.membershipApplication.findMany({
       where,
-      orderBy: orderByInput,
       include: EXPORT_INCLUDE,
     });
 
-    return items;
+    return items.sort((left, right) => compareExpedientesByStatus(left, right, direction));
   }
 
   // ============================================================

@@ -186,4 +186,29 @@ describe("ExpedienteRepository.getPaginated — filtros avanzados", () => {
     expect(where.person).toBeUndefined();
     expect(where.AND).toBeUndefined();
   });
+
+  it("ordena por prioridad de estado (pendiente, subsanado, evaluación, observado, pago, completado)", async () => {
+    mocks.applicationCount.mockResolvedValue(6);
+    mocks.applicationFindMany
+      .mockResolvedValueOnce([
+        { id: 1, status: "COMPLETED", createdAt: new Date("2026-01-06T00:00:00.000Z") },
+        { id: 2, status: "PENDING", createdAt: new Date("2026-01-01T00:00:00.000Z") },
+        { id: 3, status: "READY_FOR_PAYMENT", createdAt: new Date("2026-01-05T00:00:00.000Z") },
+        { id: 4, status: "RESOLVED", createdAt: new Date("2026-01-02T00:00:00.000Z") },
+        { id: 5, status: "OBSERVED", createdAt: new Date("2026-01-04T00:00:00.000Z") },
+        { id: 6, status: "UNDER_EVALUACION", createdAt: new Date("2026-01-03T00:00:00.000Z") },
+      ])
+      .mockResolvedValueOnce([
+        { id: 2, status: "PENDING" },
+        { id: 4, status: "RESOLVED" },
+        { id: 6, status: "UNDER_EVALUACION" },
+        { id: 5, status: "OBSERVED" },
+        { id: 3, status: "READY_FOR_PAYMENT" },
+        { id: 1, status: "COMPLETED" },
+      ]);
+
+    const result = await new ExpedienteRepository().getPaginated({ page: 1, pageSize: 10 });
+
+    expect(result.data.map((record) => record.id)).toEqual([2, 4, 6, 5, 3, 1]);
+  });
 });
