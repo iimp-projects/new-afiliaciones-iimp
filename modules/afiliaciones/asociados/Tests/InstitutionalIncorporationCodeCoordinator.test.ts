@@ -15,6 +15,8 @@ const completedApplication = {
 function buildDb(application: unknown = completedApplication) {
   return {
     membershipApplication: { findUnique: vi.fn().mockResolvedValue(application) },
+    sieAssociateRecord: { findFirst: vi.fn().mockResolvedValue(null) },
+    membershipValidation: { findFirst: vi.fn().mockResolvedValue(null) },
     auditLog: { create: vi.fn().mockResolvedValue({ id: 1 }) },
     operationalAlertTracking: {
       upsert: vi.fn().mockResolvedValue({ id: 1 }),
@@ -86,6 +88,37 @@ describe("InstitutionalIncorporationCodeCoordinator", () => {
         actor: { system: true, source: "PAYMENT_CONFIRMATION", authorizedByUserId: 5 },
       }),
     );
+  });
+
+  it("usa REINGRESO con referencia de Comité cuando la persona tiene historial terminal", async () => {
+    process.env.INSTITUTIONAL_ASSOCIATE_CODE_GENERATION_ENABLED = "true";
+    const db = buildDb();
+    (db as any).sieAssociateRecord.findFirst.mockResolvedValue({ id: 1 });
+    (db as any).membershipValidation.findFirst.mockResolvedValue({ id: 77 });
+    const generator = {
+      generate: vi.fn().mockResolvedValue({ code: "00102", created: true, sequenceId: 1, recordId: 11 }),
+    };
+    const result = await new InstitutionalIncorporationCodeCoordinator(db, generator).ensureCodeForCompletedApplication(42, {
+      sourceEvent: "REVIEW_COMITE",
+      authorizedByUserId: 5,
+    });
+    expect(result.status).toBe("GENERATED");
+    expect(generator.generate).toHaveBeenCalledWith(
+      expect.objectContaining({ incorporationType: "REINGRESO", authorizationReference: "COMMITTEE:77" }),
+    );
+  });
+
+  it("no emite código si hay historial terminal pero aún no hay aprobación de Comité", async () => {
+    process.env.INSTITUTIONAL_ASSOCIATE_CODE_GENERATION_ENABLED = "true";
+    const db = buildDb();
+    (db as any).sieAssociateRecord.findFirst.mockResolvedValue({ id: 1 });
+    (db as any).membershipValidation.findFirst.mockResolvedValue(null);
+    const generator = { generate: vi.fn() };
+    const result = await new InstitutionalIncorporationCodeCoordinator(db, generator).ensureCodeForCompletedApplication(42, {
+      sourceEvent: "PAYMENT_CONFIRMATION",
+    });
+    expect(result).toEqual({ status: "PENDING_REVIEW", reason: "REINGRESO_COMMITTEE_REQUIRED" });
+    expect(generator.generate).not.toHaveBeenCalled();
   });
 
   it("registra pendiente y no rompe el flujo ante un bloqueo del generador", async () => {

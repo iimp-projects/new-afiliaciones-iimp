@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, ValidationStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   InstitutionalAssociateCodeService,
@@ -7,6 +7,7 @@ import {
   institutionalAssociateCodeService,
   type InstitutionalIncorporationType,
 } from "./InstitutionalAssociateCodeService";
+import { REINCORPORABLE_SIE_CATEGORY_CODES } from "./ReincorporationPolicy";
 
 export type InstitutionalCodeCoordinatorStatus =
   | "DISABLED"
@@ -75,14 +76,48 @@ export class InstitutionalIncorporationCodeCoordinator {
       };
     }
 
+    let incorporationType: InstitutionalIncorporationType = options.incorporationType ?? "NEW";
+    let authorizationReference: string | null = options.authorizationReference ?? null;
+
+    // Reincorporación: si la persona tiene historial SIE terminal (X/R/U/F) el
+    // nuevo código debe emitirse como REINGRESO, respaldado por la aprobación de
+    // Comité de ESTA postulación. Si aún no hay aprobación, no se emite código.
+    if (incorporationType !== "REINGRESO") {
+      const terminalRecord = await this.db.sieAssociateRecord.findFirst({
+        where: {
+          personId: application.personId,
+          linkStatus: "LINKED",
+          category: { code: { in: [...REINCORPORABLE_SIE_CATEGORY_CODES] } },
+        },
+        select: { id: true },
+      });
+      if (terminalRecord) {
+        const committeeValidation = await this.db.membershipValidation.findFirst({
+          where: {
+            applicationId: application.id,
+            department: { code: "COMITE" },
+            status: { in: [ValidationStatus.APPROVED, ValidationStatus.RESOLVED] },
+          },
+          orderBy: { validatedAt: "desc" },
+          select: { id: true },
+        });
+        if (!committeeValidation) {
+          await this.markPendingAlert(application.id).catch(() => undefined);
+          return { status: "PENDING_REVIEW", reason: "REINGRESO_COMMITTEE_REQUIRED" };
+        }
+        incorporationType = "REINGRESO";
+        authorizationReference = `COMMITTEE:${committeeValidation.id}`;
+      }
+    }
+
     try {
       const result = await this.generator.generate({
         personId: application.personId,
         incorporationKey: `APPLICATION:${application.id}`,
         applicationId: application.id,
         sourceType: application.affiliateType === "STUDENT" ? "E" : "A",
-        incorporationType: options.incorporationType ?? "NEW",
-        authorizationReference: options.authorizationReference ?? null,
+        incorporationType,
+        authorizationReference,
         actor: {
           system: true,
           source: options.sourceEvent,
