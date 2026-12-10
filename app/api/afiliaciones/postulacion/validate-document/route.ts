@@ -14,6 +14,7 @@ export async function POST(request: NextRequest) {
     const result = await service.execute(documentType, documentNumber, affiliateType);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    console.error("[validate-document] error", error instanceof Error ? error.message : String(error));
     if (error instanceof VerificationError) return NextResponse.json({ code: "INVALID_INPUT", message: error.message }, { status: 400 });
     return NextResponse.json({ message: "Error interno" }, { status: 500 });
   }
