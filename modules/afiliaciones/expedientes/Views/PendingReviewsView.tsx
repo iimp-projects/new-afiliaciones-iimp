@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { History, Loader2, Mail, RefreshCw, Send } from "lucide-react";
 import { DataEmptyState } from "@/modules/shared/Components/DataManagement/DataEmptyState";
+import { ExpedientesFilterBar } from "../Components/ExpedientesFilterBar";
 import { DataFilterBar, type DataFilterDefinition } from "@/modules/shared/Components/DataManagement/DataFilterBar";
 import { DataManagementShell, type DataManagementHeaderAction } from "@/modules/shared/Components/DataManagement/DataManagementShell";
 import { DataPagination } from "@/modules/shared/Components/DataManagement/DataPagination";
@@ -35,66 +36,55 @@ type ActiveTab = "pending" | "history";
 
 const EMPTY_FILTERS: PendingFilters = {
   search: "",
-  area: "",
-  status: "",
-  modality: "",
-  validationStatus: "",
-  logisticValidation: "",
-  associateValidation: "",
-  comiteValidation: "",
-  legalValidation: "",
-  comunicacionesValidation: "",
-  endorsementStatus: "",
-  paymentStatus: "",
+  status: "Todos",
+  modality: "Todos",
+  associateValidation: "Todos",
+  logisticValidation: "Todos",
+  comiteValidation: "Todos",
+  legalValidation: "Todos",
+  comunicacionesValidation: "Todos",
+  paymentStatus: "Todos",
   dateFrom: "",
   dateTo: "",
-  orderBy: "",
+  orderBy: "Más recientes",
+  gender: "Todos",
+  countryId: "Todos",
+  universityId: "Todos",
+  company: "Todos",
+  evaluatorId: "Todos",
+  endorsementStatus: "Todos",
 };
+
+function buildApiFilters(filters: PendingFilters): Record<string, string> {
+  const api: Record<string, string> = {};
+  if (filters.search) api.search = filters.search;
+  if (filters.status && filters.status !== "Todos") api.status = filters.status;
+  if (filters.modality && filters.modality !== "Todos") api.modality = filters.modality;
+  for (const key of ["logisticValidation", "associateValidation", "comiteValidation", "legalValidation", "comunicacionesValidation"] as const) {
+    if (filters[key] && filters[key] !== "Todos") api[key] = filters[key];
+  }
+  if (filters.endorsementStatus && filters.endorsementStatus !== "Todos") api.endorsementStatus = filters.endorsementStatus;
+  if (filters.paymentStatus && filters.paymentStatus !== "Todos") api.paymentStatus = filters.paymentStatus;
+  if (filters.gender && filters.gender !== "Todos") api.gender = filters.gender;
+  for (const key of ["countryId", "universityId", "evaluatorId"] as const) {
+    if (filters[key] && filters[key] !== "Todos") api[key] = filters[key];
+  }
+  if (filters.company && filters.company !== "Todos") api.company = filters.company;
+  if (filters.dateFrom) api.dateFrom = filters.dateFrom;
+  if (filters.dateTo) api.dateTo = filters.dateTo;
+  api.orderBy = filters.orderBy === "Más antiguos" ? "oldest" : filters.orderBy === "Prioridad" ? "priority" : "recent";
+  return api;
+}
+
+function hasActivePendingFilters(filters: PendingFilters): boolean {
+  return Object.entries(filters).some(([key, value]) => key !== "orderBy" && Boolean(value && value !== "Todos"));
+}
 const EMPTY_HISTORY_FILTERS: HistoryFilters = { search: "", area: "", dateFrom: "", dateTo: "" };
 
 const AREA_OPTIONS = [
   { value: "LOGISTICA", label: "Logística" },
   { value: "ASOCIADOS", label: "Atención al Asociado" },
   { value: "COMITE", label: "Comité" },
-];
-const APPLICATION_STATUS_OPTIONS = [
-  { value: "PENDING", label: "Pendiente" },
-  { value: "UNDER_EVALUACION", label: "En Evaluación" },
-  { value: "OBSERVED", label: "Observado" },
-  { value: "RESOLVED", label: "Subsanado" },
-  { value: "READY_FOR_PAYMENT", label: "Apto para Pago" },
-  { value: "COMPLETED", label: "Completado" },
-  { value: "REJECTED", label: "Rechazado" },
-];
-const MODALITY_OPTIONS = [
-  { value: "ACTIVE", label: "Asociado Activo" },
-  { value: "STUDENT", label: "Asociado Estudiante" },
-];
-const VALIDATION_STATUS_OPTIONS = [
-  { value: "PENDING", label: "Pendiente" },
-  { value: "UNDER_EVALUATION", label: "En evaluación" },
-];
-const AREA_VALIDATION_OPTIONS = [
-  { value: "PENDING", label: "Pendiente" },
-  { value: "UNDER_EVALUATION", label: "En evaluación" },
-  { value: "OBSERVED", label: "Observado" },
-  { value: "RESOLVED", label: "Subsanado" },
-  { value: "APPROVED", label: "Aprobado" },
-  { value: "REJECTED", label: "Rechazado" },
-];
-const ENDORSEMENT_OPTIONS = [
-  { value: "PENDING", label: "Pendiente" },
-  { value: "APPROVED", label: "Aprobado" },
-  { value: "REJECTED", label: "Rechazado" },
-];
-const PAYMENT_STATUS_OPTIONS = [
-  { value: "PENDING", label: "Pendiente" },
-  { value: "PAID", label: "Pagado" },
-  { value: "FAILED", label: "Fallido" },
-];
-const ORDER_OPTIONS = [
-  { value: "recent", label: "Más recientes" },
-  { value: "oldest", label: "Más antiguos" },
 ];
 const APPLICATION_STATUS_LABELS: Readonly<Record<string, string>> = {
   DRAFT: "Borrador",
@@ -208,26 +198,8 @@ export function PendingReviewsView() {
       const params = new URLSearchParams({
         page: String(meta.page),
         pageSize: "10",
-        orderBy: filters.orderBy || "recent",
       });
-      for (const key of [
-        "search",
-        "area",
-        "status",
-        "modality",
-        "validationStatus",
-        "logisticValidation",
-        "associateValidation",
-        "comiteValidation",
-        "legalValidation",
-        "comunicacionesValidation",
-        "endorsementStatus",
-        "paymentStatus",
-        "dateFrom",
-        "dateTo",
-      ] as const) {
-        if (filters[key]) params.set(key, filters[key]);
-      }
+      for (const [key, value] of Object.entries(buildApiFilters(filters))) params.set(key, value);
       const response = await fetch(`/api/afiliaciones/administracion/revisiones-pendientes?${params.toString()}`, { signal, cache: "no-store" });
       const body = (await response.json()) as ListResponse;
       if (!response.ok || !body.success) throw new Error(body.error || "No se pudieron cargar las revisiones pendientes.");
@@ -297,8 +269,8 @@ export function PendingReviewsView() {
     };
   }, [activeTab, loadHistory]);
 
-  const updateFilters = (next: PendingFilters) => {
-    setFilters(next);
+  const handlePendingFilterChange = (key: string, value: string) => {
+    setFilters((current) => ({ ...current, [key]: value }));
     setMeta((current) => ({ ...current, page: 1 }));
     setSelectedKeys(new Set());
   };
@@ -316,26 +288,6 @@ export function PendingReviewsView() {
     setHistoryMeta((current) => ({ ...current, page: 1 }));
   };
 
-  const primaryFilters: DataFilterDefinition[] = [
-    { key: "search", type: "search", placeholder: "Buscar por DNI, nombre o código APP..." },
-    { key: "area", type: "select", placeholder: "Todas las áreas", options: AREA_OPTIONS },
-    { key: "status", type: "select", placeholder: "Todos los estados", options: APPLICATION_STATUS_OPTIONS },
-    { key: "modality", type: "select", placeholder: "Todas las modalidades", options: MODALITY_OPTIONS },
-  ];
-  const advancedFilters: DataFilterDefinition[] = [
-    { key: "validationStatus", type: "select", label: "Estado del área pendiente", placeholder: "Todos los estados", options: VALIDATION_STATUS_OPTIONS },
-    { key: "associateValidation", type: "select", label: "Atención al Asociado", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
-    { key: "logisticValidation", type: "select", label: "Logística", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
-    { key: "comiteValidation", type: "select", label: "Comité Evaluador", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
-    { key: "legalValidation", type: "select", label: "Asesoría Legal", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
-    { key: "comunicacionesValidation", type: "select", label: "Comunicaciones", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
-    { key: "endorsementStatus", type: "select", label: "Avales", placeholder: "Todos los estados", options: ENDORSEMENT_OPTIONS },
-    { key: "paymentStatus", type: "select", label: "Estado de pago", placeholder: "Todos los estados", options: PAYMENT_STATUS_OPTIONS },
-    { key: "orderBy", type: "select", label: "Ordenar por", placeholder: "Más recientes", options: ORDER_OPTIONS },
-    { key: "dateFrom", type: "date", label: "Registrado desde" },
-    { key: "dateTo", type: "date", label: "Registrado hasta" },
-  ];
-
   const historyPrimaryFilters: DataFilterDefinition[] = [
     { key: "search", type: "search", placeholder: "Buscar por postulante, código o expediente..." },
     { key: "area", type: "select", placeholder: "Todas las áreas", options: AREA_OPTIONS },
@@ -351,7 +303,7 @@ export function PendingReviewsView() {
     setRecipientError("");
     setCustomRecipients([]);
     setCustomRecipientInput("");
-    setSelectedRecipients(defaultRecipientsForConfirm(state, filters.area));
+    setSelectedRecipients(defaultRecipientsForConfirm(state, ""));
     setConfirmState(state);
   };
 
@@ -461,7 +413,7 @@ export function PendingReviewsView() {
       const response = await fetch("/api/afiliaciones/administracion/revisiones-pendientes/notificar-masivo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "filtered", filters, recipients }),
+        body: JSON.stringify({ mode: "filtered", filters: buildApiFilters(filters), recipients }),
       });
       const body = (await response.json()) as BulkResponse;
       if (!response.ok || !body.success || !body.data) throw new Error(body.error || "No se pudo realizar el envío masivo.");
@@ -750,16 +702,7 @@ export function PendingReviewsView() {
       headerActions={activeTab === "pending" ? pendingHeaderActions : historyHeaderActions}
       filters={
         activeTab === "pending" ? (
-          <DataFilterBar
-            primaryFilters={primaryFilters}
-            advancedFilters={advancedFilters}
-            values={filters}
-            onChange={updateFilters}
-            onApply={() => setMeta((current) => ({ ...current, page: 1 }))}
-            onClear={clearFilters}
-            loading={loading}
-            autoApply
-          />
+          <ExpedientesFilterBar filters={filters} onFilterChange={handlePendingFilterChange} totalResults={meta.total} />
         ) : (
           <DataFilterBar
             primaryFilters={historyPrimaryFilters}
@@ -813,8 +756,8 @@ export function PendingReviewsView() {
             emptyState={
               <DataEmptyState
                 title="No hay expedientes pendientes de revisión"
-                description={Object.values(filters).some(Boolean) ? "Ajusta los filtros para ampliar la búsqueda." : "No hay expedientes pendientes de revisión por Logística ni Atención al Asociado."}
-                action={Object.values(filters).some(Boolean) ? <button type="button" onClick={clearFilters} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"><RefreshCw size={15} /> Limpiar filtros</button> : undefined}
+                description={hasActivePendingFilters(filters) ? "Ajusta los filtros para ampliar la búsqueda." : "No hay expedientes pendientes de revisión por Logística ni Atención al Asociado."}
+                action={hasActivePendingFilters(filters) ? <button type="button" onClick={clearFilters} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"><RefreshCw size={15} /> Limpiar filtros</button> : undefined}
               />
             }
           />

@@ -28,6 +28,7 @@ const VALIDATION_STATUSES = new Set(["PENDING", "UNDER_EVALUATION"]);
 const AREA_VALIDATION_STATUSES = new Set(["PENDING", "UNDER_EVALUATION", "OBSERVED", "RESOLVED", "APPROVED", "REJECTED"]);
 const ENDORSEMENT_STATUSES = new Set(["PENDING", "APPROVED", "REJECTED"]);
 const PAYMENT_STATUSES = new Set(["PENDING", "PAID", "FAILED"]);
+const GENDERS = new Set(["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"]);
 
 function parseFilters(raw: unknown): PendingReviewFilters | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -56,6 +57,18 @@ function parseFilters(raw: unknown): PendingReviewFilters | null {
   if (endorsementStatus && !ENDORSEMENT_STATUSES.has(endorsementStatus)) return null;
   const paymentStatus = typeof input.paymentStatus === "string" && input.paymentStatus && input.paymentStatus !== "Todos" ? input.paymentStatus : undefined;
   if (paymentStatus && !PAYMENT_STATUSES.has(paymentStatus)) return null;
+  const gender = typeof input.gender === "string" && input.gender && input.gender !== "Todos" ? input.gender : undefined;
+  if (gender && !GENDERS.has(gender)) return null;
+  const readOptionalId = (value: unknown): number | undefined | null => {
+    if (value === undefined || value === null || value === "" || value === "Todos") return undefined;
+    const numeric = Number(value);
+    return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null;
+  };
+  const countryId = readOptionalId(input.countryId);
+  const universityId = readOptionalId(input.universityId);
+  const evaluatorId = readOptionalId(input.evaluatorId);
+  if (countryId === null || universityId === null || evaluatorId === null) return null;
+  const company = typeof input.company === "string" && input.company !== "Todos" ? input.company : undefined;
   return {
     search: typeof input.search === "string" ? input.search : undefined,
     area: isPendingReviewArea(area) ? area : undefined,
@@ -68,10 +81,15 @@ function parseFilters(raw: unknown): PendingReviewFilters | null {
     comunicacionesValidation: comunicacionesValidation ?? undefined,
     endorsementStatus,
     paymentStatus,
+    gender,
+    countryId,
+    universityId,
+    company,
+    evaluatorId,
     validationStatus: validationStatus as PendingReviewFilters["validationStatus"],
     dateFrom: typeof input.dateFrom === "string" ? input.dateFrom : undefined,
     dateTo: typeof input.dateTo === "string" ? input.dateTo : undefined,
-    orderBy: input.orderBy === "oldest" ? "oldest" : "recent",
+    orderBy: input.orderBy === "oldest" ? "oldest" : input.orderBy === "priority" ? "priority" : "recent",
   };
 }
 

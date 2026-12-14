@@ -44,11 +44,11 @@ const MODALIDADES = [
 // Nombres completos de las áreas sin el prefijo "Val."
 const AREAS_EVALUACION = [
   { value: "Todos", label: "Todas las áreas" },
-  { value: "associateValidation", label: "Atención al Asociado" },
-  { value: "logisticValidation", label: "Logística" },
-  { value: "comiteValidation", label: "Comité Evaluador" },
-  { value: "legalValidation", label: "Asesoría Legal" },
-  { value: "comunicacionesValidation", label: "Comunicaciones" },
+  { value: "associateValidation", label: "Atención al Asociado", colorClass: "bg-amber-400" },
+  { value: "logisticValidation", label: "Logística", colorClass: "bg-sky-400" },
+  { value: "comiteValidation", label: "Comité Evaluador", colorClass: "bg-violet-400" },
+  { value: "legalValidation", label: "Asesoría Legal", colorClass: "bg-rose-400" },
+  { value: "comunicacionesValidation", label: "Comunicaciones", colorClass: "bg-emerald-400" },
 ];
 
 const ESTADOS_AREA = [
@@ -89,7 +89,7 @@ const ORDENAR_POR = [
   { value: "Prioridad", label: "Mayor prioridad" },
 ];
 
-type FilterOption = { value: string; label: string };
+type FilterOption = { value: string; label: string; colorClass?: string };
 
 const ADVANCED_DEFAULTS = {
   paymentStatus: "Todos",
@@ -156,7 +156,10 @@ const CustomDropdown = ({ value, options, onChange, topLabel, className = "", he
         onClick={() => setIsOpen(!isOpen)}
         className={`w-full ${heightClass} pl-4 pr-10 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-[#C5A059] focus:ring-1 focus:ring-[#C5A059] transition-all flex items-center justify-between ${disabled ? 'bg-slate-50 text-slate-400 cursor-not-allowed border-slate-100' : 'bg-white text-slate-700'}`}
       >
-        <span className="truncate">{selectedOption.label}</span>
+        <span className="flex min-w-0 items-center gap-2 truncate">
+          {selectedOption.colorClass ? <span className={`h-2 w-2 shrink-0 rounded-full ${selectedOption.colorClass}`} /> : null}
+          <span className="truncate">{selectedOption.label}</span>
+        </span>
         <ChevronDown size={16} className={`absolute right-3.5 transition-transform duration-300 ${isOpen ? 'rotate-180 text-[#C5A059]' : 'text-slate-400'}`} />
       </button>
 
@@ -176,7 +179,10 @@ const CustomDropdown = ({ value, options, onChange, topLabel, className = "", he
                   : "text-slate-600 hover:bg-[#fdfaf5] hover:text-[#C5A059] border-l-2 border-transparent"
               }`}
             >
-              {opt.label}
+              <span className="flex items-center gap-2">
+                {opt.colorClass ? <span className={`h-2 w-2 shrink-0 rounded-full ${opt.colorClass}`} /> : null}
+                {opt.label}
+              </span>
             </button>
           ))}
         </div>

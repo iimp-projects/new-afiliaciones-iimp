@@ -22,6 +22,7 @@ const VALIDATION_STATUSES = new Set(["PENDING", "UNDER_EVALUATION"]);
 const AREA_VALIDATION_STATUSES = new Set(["PENDING", "UNDER_EVALUATION", "OBSERVED", "RESOLVED", "APPROVED", "REJECTED"]);
 const ENDORSEMENT_STATUSES = new Set(["PENDING", "APPROVED", "REJECTED"]);
 const PAYMENT_STATUSES = new Set(["PENDING", "PAID", "FAILED"]);
+const GENDERS = new Set(["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"]);
 
 export async function GET(request: NextRequest) {
   try {
@@ -61,6 +62,23 @@ export async function GET(request: NextRequest) {
     if (paymentStatus && paymentStatus !== "Todos" && !PAYMENT_STATUSES.has(paymentStatus)) {
       return NextResponse.json({ success: false, error: "Estado de pago inválido." }, { status: 400 });
     }
+    const gender = params.get("gender") ?? undefined;
+    if (gender && gender !== "Todos" && !GENDERS.has(gender)) {
+      return NextResponse.json({ success: false, error: "Género inválido." }, { status: 400 });
+    }
+    const parseOptionalId = (name: string) => {
+      const value = params.get(name);
+      if (!value || value === "Todos") return undefined;
+      if (!/^\d+$/.test(value) || Number(value) < 1) return null;
+      return Number(value);
+    };
+    const countryId = parseOptionalId("countryId");
+    const universityId = parseOptionalId("universityId");
+    const evaluatorId = parseOptionalId("evaluatorId");
+    if (countryId === null || universityId === null || evaluatorId === null) {
+      return NextResponse.json({ success: false, error: "Filtro numérico inválido." }, { status: 400 });
+    }
+    const company = params.get("company") ?? undefined;
     const pageParam = params.get("page");
     const page = pageParam && /^\d+$/.test(pageParam) ? Number(pageParam) : 1;
     const orderByParam = params.get("orderBy");
@@ -76,10 +94,15 @@ export async function GET(request: NextRequest) {
       comunicacionesValidation,
       endorsementStatus,
       paymentStatus,
+      gender,
+      countryId,
+      universityId,
+      company,
+      evaluatorId,
       validationStatus: validationStatus as PendingReviewFilters["validationStatus"],
       dateFrom: params.get("dateFrom") ?? undefined,
       dateTo: params.get("dateTo") ?? undefined,
-      orderBy: orderByParam === "oldest" ? "oldest" : "recent",
+      orderBy: orderByParam === "oldest" ? "oldest" : orderByParam === "priority" ? "priority" : "recent",
       page,
     };
     const result = await new PendingReviewNotificationService().listPending(filters);

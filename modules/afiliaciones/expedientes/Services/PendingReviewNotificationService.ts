@@ -1,7 +1,8 @@
-import { EndorsementStatus, PaymentStatus, Prisma, ValidationStatus } from "@prisma/client";
+import { EndorsementStatus, Gender, PaymentStatus, Prisma, ValidationStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { NotifyAsociadosApprovalService, type PendingReviewArea } from "./NotifyAsociadosApprovalService";
 import { PENDING_REVIEW_AREA_LABELS, PENDING_REVIEW_RECIPIENTS } from "../Utils/pendingReviewRecipients";
+import { compareExpedientesByStatus } from "../Utils/expedienteOrder";
 
 const PENDING_VALIDATION_STATUSES = ["PENDING", "UNDER_EVALUATION"] as const;
 const PENDING_AREAS: PendingReviewArea[] = ["LOGISTICA", "ASOCIADOS", "COMITE"];
@@ -45,10 +46,15 @@ export type PendingReviewFilters = {
   comunicacionesValidation?: string;
   endorsementStatus?: string;
   paymentStatus?: string;
+  gender?: string;
+  countryId?: number;
+  universityId?: number;
+  company?: string;
+  evaluatorId?: number;
   validationStatus?: "PENDING" | "UNDER_EVALUATION";
   dateFrom?: string;
   dateTo?: string;
-  orderBy?: "recent" | "oldest";
+  orderBy?: "recent" | "oldest" | "priority";
   page?: number;
   pageSize?: number;
 };
@@ -134,8 +140,8 @@ export class PendingReviewNotificationService {
     const dateTo = parseDate(filters.dateTo, true);
     const applicationWhere: Prisma.MembershipApplicationWhereInput = {
       deletedAt: null,
-      ...(filters.status ? { status: filters.status as Prisma.EnumApplicationStatusFilter["equals"] } : {}),
-      ...(filters.modality ? { affiliateType: filters.modality as Prisma.EnumAffiliateTypeFilter["equals"] } : {}),
+      ...(filters.status && filters.status !== "Todos" ? { status: filters.status as Prisma.EnumApplicationStatusFilter["equals"] } : {}),
+      ...(filters.modality && filters.modality !== "Todos" ? { affiliateType: filters.modality as Prisma.EnumAffiliateTypeFilter["equals"] } : {}),
       ...(dateFrom || dateTo
         ? {
             submittedAt: {
@@ -166,30 +172,59 @@ export class PendingReviewNotificationService {
     };
 
     const areaConditions: Prisma.MembershipApplicationWhereInput[] = [];
-    const addAreaValidation = (code: string, status: string | undefined) => {
+    const selectedPendingAreas: PendingReviewArea[] = [];
+    const addAreaValidation = (code: string, area: PendingReviewArea | null, status: string | undefined) => {
       if (!status || status === "Todos") return;
       areaConditions.push({
         validations: {
           some: { department: { code }, status: status as ValidationStatus },
         },
       });
+      if (area && ["PENDING", "UNDER_EVALUATION"].includes(status)) selectedPendingAreas.push(area);
     };
-    addAreaValidation("LOGISTICA", filters.logisticValidation);
-    addAreaValidation("ASOCIADOS", filters.associateValidation);
-    addAreaValidation("COMITE", filters.comiteValidation);
-    addAreaValidation("LEGAL", filters.legalValidation);
-    addAreaValidation("COMUNICACIONES", filters.comunicacionesValidation);
+    addAreaValidation("LOGISTICA", "LOGISTICA", filters.logisticValidation);
+    addAreaValidation("ASOCIADOS", "ASOCIADOS", filters.associateValidation);
+    addAreaValidation("COMITE", "COMITE", filters.comiteValidation);
+    addAreaValidation("LEGAL", null, filters.legalValidation);
+    addAreaValidation("COMUNICACIONES", null, filters.comunicacionesValidation);
     if (filters.endorsementStatus && filters.endorsementStatus !== "Todos") {
       areaConditions.push({ approvals: { some: { status: filters.endorsementStatus as EndorsementStatus } } });
     }
     if (filters.paymentStatus && filters.paymentStatus !== "Todos") {
       areaConditions.push({ payments: { some: { status: filters.paymentStatus as PaymentStatus } } });
     }
+    if (filters.gender && filters.gender !== "Todos") {
+      areaConditions.push({ person: { gender: filters.gender as Gender } });
+    }
+    if (filters.countryId) areaConditions.push({ person: { addresses: { some: { countryId: filters.countryId } } } });
+    if (filters.universityId) areaConditions.push({ person: { academicInfos: { some: { universityId: filters.universityId } } } });
+    if (filters.company && filters.company !== "Todos") {
+      areaConditions.push({
+        OR: [
+          { draftData: { path: ["employmentInformation", "companyName"], string_contains: filters.company } },
+          { person: { employmentInfos: { some: { company: { name: { contains: filters.company, mode: "insensitive" } } } } } },
+        ],
+      });
+    }
+    if (filters.evaluatorId) {
+      areaConditions.push({
+        OR: [
+          { validations: { some: { validatedById: filters.evaluatorId } } },
+          { areaValidations: { some: { validatedById: filters.evaluatorId } } },
+        ],
+      });
+    }
     if (areaConditions.length > 0) applicationWhere.AND = areaConditions;
+
+    const departmentFilter: Prisma.MembershipValidationWhereInput["department"] = filters.area
+      ? { code: filters.area }
+      : selectedPendingAreas.length > 0
+        ? { code: { in: [...new Set(selectedPendingAreas)] } }
+        : { code: { in: PENDING_AREAS } };
 
     return {
       status: filters.validationStatus ? filters.validationStatus : { in: [...PENDING_VALIDATION_STATUSES] },
-      department: filters.area ? { code: filters.area } : { code: { in: PENDING_AREAS } },
+      department: departmentFilter,
       application: applicationWhere,
     };
   }
@@ -228,6 +263,7 @@ export class PendingReviewNotificationService {
             documentNumber: true,
             affiliateType: true,
             status: true,
+            createdAt: true,
             submittedAt: true,
             person: { select: { firstName: true, paternalLastName: true, maternalLastName: true } },
             validations: { select: { status: true, department: { select: { code: true } } } },
@@ -241,6 +277,9 @@ export class PendingReviewNotificationService {
     const eligibleRows = rows
       .filter((row): row is typeof row & { department: { code: PendingReviewArea; name: string } } => isPendingReviewArea(row.department.code))
       .filter((row) => row.department.code !== "COMITE" || this.isComiteReadyForReview(row.application));
+    if (filters.orderBy === "priority") {
+      eligibleRows.sort((left, right) => compareExpedientesByStatus(left.application, right.application, "desc"));
+    }
     const total = eligibleRows.length;
     const pageRows = eligibleRows.slice((page - 1) * pageSize, page * pageSize);
 
