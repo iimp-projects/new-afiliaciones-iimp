@@ -39,6 +39,13 @@ const EMPTY_FILTERS: PendingFilters = {
   status: "",
   modality: "",
   validationStatus: "",
+  logisticValidation: "",
+  associateValidation: "",
+  comiteValidation: "",
+  legalValidation: "",
+  comunicacionesValidation: "",
+  endorsementStatus: "",
+  paymentStatus: "",
   dateFrom: "",
   dateTo: "",
   orderBy: "",
@@ -66,6 +73,24 @@ const MODALITY_OPTIONS = [
 const VALIDATION_STATUS_OPTIONS = [
   { value: "PENDING", label: "Pendiente" },
   { value: "UNDER_EVALUATION", label: "En evaluación" },
+];
+const AREA_VALIDATION_OPTIONS = [
+  { value: "PENDING", label: "Pendiente" },
+  { value: "UNDER_EVALUATION", label: "En evaluación" },
+  { value: "OBSERVED", label: "Observado" },
+  { value: "RESOLVED", label: "Subsanado" },
+  { value: "APPROVED", label: "Aprobado" },
+  { value: "REJECTED", label: "Rechazado" },
+];
+const ENDORSEMENT_OPTIONS = [
+  { value: "PENDING", label: "Pendiente" },
+  { value: "APPROVED", label: "Aprobado" },
+  { value: "REJECTED", label: "Rechazado" },
+];
+const PAYMENT_STATUS_OPTIONS = [
+  { value: "PENDING", label: "Pendiente" },
+  { value: "PAID", label: "Pagado" },
+  { value: "FAILED", label: "Fallido" },
 ];
 const ORDER_OPTIONS = [
   { value: "recent", label: "Más recientes" },
@@ -185,7 +210,22 @@ export function PendingReviewsView() {
         pageSize: "10",
         orderBy: filters.orderBy || "recent",
       });
-      for (const key of ["search", "area", "status", "modality", "validationStatus", "dateFrom", "dateTo"] as const) {
+      for (const key of [
+        "search",
+        "area",
+        "status",
+        "modality",
+        "validationStatus",
+        "logisticValidation",
+        "associateValidation",
+        "comiteValidation",
+        "legalValidation",
+        "comunicacionesValidation",
+        "endorsementStatus",
+        "paymentStatus",
+        "dateFrom",
+        "dateTo",
+      ] as const) {
         if (filters[key]) params.set(key, filters[key]);
       }
       const response = await fetch(`/api/afiliaciones/administracion/revisiones-pendientes?${params.toString()}`, { signal, cache: "no-store" });
@@ -283,7 +323,14 @@ export function PendingReviewsView() {
     { key: "modality", type: "select", placeholder: "Todas las modalidades", options: MODALITY_OPTIONS },
   ];
   const advancedFilters: DataFilterDefinition[] = [
-    { key: "validationStatus", type: "select", label: "Estado del área", placeholder: "Todos los estados", options: VALIDATION_STATUS_OPTIONS },
+    { key: "validationStatus", type: "select", label: "Estado del área pendiente", placeholder: "Todos los estados", options: VALIDATION_STATUS_OPTIONS },
+    { key: "associateValidation", type: "select", label: "Atención al Asociado", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
+    { key: "logisticValidation", type: "select", label: "Logística", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
+    { key: "comiteValidation", type: "select", label: "Comité Evaluador", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
+    { key: "legalValidation", type: "select", label: "Asesoría Legal", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
+    { key: "comunicacionesValidation", type: "select", label: "Comunicaciones", placeholder: "Todos los estados", options: AREA_VALIDATION_OPTIONS },
+    { key: "endorsementStatus", type: "select", label: "Avales", placeholder: "Todos los estados", options: ENDORSEMENT_OPTIONS },
+    { key: "paymentStatus", type: "select", label: "Estado de pago", placeholder: "Todos los estados", options: PAYMENT_STATUS_OPTIONS },
     { key: "orderBy", type: "select", label: "Ordenar por", placeholder: "Más recientes", options: ORDER_OPTIONS },
     { key: "dateFrom", type: "date", label: "Registrado desde" },
     { key: "dateTo", type: "date", label: "Registrado hasta" },

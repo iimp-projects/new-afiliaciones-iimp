@@ -74,7 +74,8 @@ describe("NotifyAsociadosApprovalService", () => {
     expect(mail.to).toBe("lesly.alvarado@iimp.org.pe, asistente.sig@iimp.org.pe");
     expect(mail.subject).toContain("Revisión pendiente de Logística");
     expect(mail.html).toContain("pendiente de revisión por <strong>Logística</strong>");
-    expect(mail.html).toContain("Rosa León");
+    expect(mail.html).not.toContain("Rosa León");
+    expect(mail.html).not.toContain("Enviado por");
     expect(mail.html).toContain("/intranet/expedientes?applicationId=7");
 
     await service.executePendingReview(7, "ASOCIADOS");

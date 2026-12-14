@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   auditCreate: vi.fn(),
   auditFindMany: vi.fn(),
   applicationFindMany: vi.fn(),
+  applicationFindUnique: vi.fn(),
   executePendingReview: vi.fn(),
 }));
 
@@ -14,7 +15,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     membershipValidation: { findMany: mocks.findMany, findFirst: mocks.findFirst, count: mocks.count },
     auditLog: { create: mocks.auditCreate, findMany: mocks.auditFindMany },
-    membershipApplication: { findMany: mocks.applicationFindMany },
+    membershipApplication: { findMany: mocks.applicationFindMany, findUnique: mocks.applicationFindUnique },
   },
 }));
 
@@ -30,6 +31,14 @@ describe("PendingReviewNotificationService", () => {
     mocks.auditCreate.mockResolvedValue({ id: 1 });
     mocks.auditFindMany.mockResolvedValue([]);
     mocks.applicationFindMany.mockResolvedValue([]);
+    mocks.applicationFindUnique.mockResolvedValue({
+      affiliateType: "ACTIVE",
+      validations: [
+        { status: "APPROVED", department: { code: "LOGISTICA" } },
+        { status: "APPROVED", department: { code: "ASOCIADOS" } },
+      ],
+      approvals: [{ status: "APPROVED" }, { status: "APPROVED" }],
+    });
     mocks.executePendingReview.mockResolvedValue(undefined);
     mocks.count.mockResolvedValue(1);
     mocks.findMany.mockResolvedValue([
@@ -55,7 +64,7 @@ describe("PendingReviewNotificationService", () => {
   it("lista pendientes de Logística y Atención al Asociado con datos del postulante", async () => {
     const result = await new PendingReviewNotificationService().listPending();
     expect(mocks.findMany).toHaveBeenCalledOnce();
-    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 10 }));
+    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { updatedAt: "desc" } }));
     expect(result.data).toEqual([
       expect.objectContaining({
         applicationId: 50,
@@ -81,25 +90,51 @@ describe("PendingReviewNotificationService", () => {
   });
 
   it("aplica filtros y paginación de 10 en 10", async () => {
-    mocks.count.mockResolvedValue(25);
+    mocks.findMany.mockResolvedValueOnce(Array.from({ length: 25 }, (_, index) => ({
+      status: "PENDING",
+      createdAt: new Date("2026-12-01T10:00:00Z"),
+      updatedAt: new Date("2026-12-02T10:00:00Z"),
+      department: { code: "ASOCIADOS", name: "Atención al Asociado" },
+      application: {
+        id: 50 + index,
+        applicationCode: `APP-${50 + index}`,
+        documentType: "DNI",
+        documentNumber: "12345678",
+        affiliateType: "STUDENT",
+        status: "UNDER_EVALUACION",
+        submittedAt: new Date("2026-12-01T09:00:00Z"),
+        person: { firstName: "Ana", paternalLastName: "Pérez", maternalLastName: "Soto" },
+        validations: [],
+        approvals: [],
+      },
+    })));
     const result = await new PendingReviewNotificationService().listPending({
       search: "APP-50",
       area: "ASOCIADOS",
       status: "UNDER_EVALUACION",
       modality: "STUDENT",
       validationStatus: "PENDING",
+      logisticValidation: "APPROVED",
+      associateValidation: "APPROVED",
+      endorsementStatus: "APPROVED",
       dateFrom: "2026-12-01",
       dateTo: "2026-12-31",
       orderBy: "oldest",
       page: 3,
     });
-    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 10, orderBy: { updatedAt: "asc" } }));
+    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { updatedAt: "asc" } }));
     const where = mocks.findMany.mock.calls[0][0].where;
     expect(where.status).toBe("PENDING");
     expect(where.department).toEqual({ code: "ASOCIADOS" });
     expect(where.application.status).toBe("UNDER_EVALUACION");
     expect(where.application.affiliateType).toBe("STUDENT");
     expect(where.application.submittedAt).toEqual({ gte: new Date("2026-12-01T00:00:00.000Z"), lte: new Date("2026-12-31T23:59:59.999Z") });
+    expect(where.application.AND).toEqual(expect.arrayContaining([
+      { validations: { some: { department: { code: "LOGISTICA" }, status: "APPROVED" } } },
+      { validations: { some: { department: { code: "ASOCIADOS" }, status: "APPROVED" } } },
+      { approvals: { some: { status: "APPROVED" } } },
+    ]));
+    expect(result.data).toHaveLength(5);
     expect(result.meta).toEqual({ page: 3, pageSize: 10, total: 25, totalPages: 3 });
   });
 
@@ -127,6 +162,49 @@ describe("PendingReviewNotificationService", () => {
 
     mocks.findFirst.mockResolvedValueOnce({ status: "PENDING" });
     await expect(service.notify(50, "COMITE", "Rosa León", "SINGLE", ["correo-invalido"])).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("bloquea el envío al Comité si faltan aprobaciones previas de Logística, Asociados o Avales", async () => {
+    mocks.findFirst.mockResolvedValueOnce({ status: "PENDING" });
+    mocks.applicationFindUnique.mockResolvedValueOnce({
+      affiliateType: "ACTIVE",
+      validations: [
+        { status: "APPROVED", department: { code: "LOGISTICA" } },
+        { status: "PENDING", department: { code: "ASOCIADOS" } },
+      ],
+      approvals: [{ status: "APPROVED" }, { status: "APPROVED" }],
+    });
+    const service = new PendingReviewNotificationService({ executePendingReview: mocks.executePendingReview });
+    await expect(service.notify(50, "COMITE", "Rosa León")).rejects.toMatchObject({ status: 409 });
+    expect(mocks.executePendingReview).not.toHaveBeenCalled();
+  });
+
+  it("oculta pendientes de Comité que aún no tienen Logística, Asociados y Avales aprobados", async () => {
+    mocks.findMany.mockResolvedValueOnce([
+      {
+        status: "PENDING",
+        createdAt: new Date("2026-12-01T10:00:00Z"),
+        updatedAt: new Date("2026-12-02T10:00:00Z"),
+        department: { code: "COMITE", name: "Comité" },
+        application: {
+          id: 70,
+          applicationCode: "APP-70",
+          documentType: "DNI",
+          documentNumber: "12345670",
+          affiliateType: "ACTIVE",
+          status: "UNDER_EVALUACION",
+          submittedAt: new Date("2026-12-01T09:00:00Z"),
+          person: { firstName: "Luis", paternalLastName: "Paz", maternalLastName: "Soto" },
+          validations: [
+            { status: "APPROVED", department: { code: "LOGISTICA" } },
+            { status: "PENDING", department: { code: "ASOCIADOS" } },
+          ],
+          approvals: [{ status: "APPROVED" }, { status: "APPROVED" }],
+        },
+      },
+    ]);
+    const result = await new PendingReviewNotificationService().listPending();
+    expect(result.data).toHaveLength(0);
   });
 
   it("rechaza envío si el área ya no está pendiente o no existe", async () => {

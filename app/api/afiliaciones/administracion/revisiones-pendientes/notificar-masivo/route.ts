@@ -25,6 +25,9 @@ const APPLICATION_STATUSES = new Set([
   "REJECTED",
 ]);
 const VALIDATION_STATUSES = new Set(["PENDING", "UNDER_EVALUATION"]);
+const AREA_VALIDATION_STATUSES = new Set(["PENDING", "UNDER_EVALUATION", "OBSERVED", "RESOLVED", "APPROVED", "REJECTED"]);
+const ENDORSEMENT_STATUSES = new Set(["PENDING", "APPROVED", "REJECTED"]);
+const PAYMENT_STATUSES = new Set(["PENDING", "PAID", "FAILED"]);
 
 function parseFilters(raw: unknown): PendingReviewFilters | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -37,11 +40,34 @@ function parseFilters(raw: unknown): PendingReviewFilters | null {
   if (validationStatus && !VALIDATION_STATUSES.has(validationStatus)) return null;
   const modality = typeof input.modality === "string" && input.modality ? input.modality : undefined;
   if (modality && modality !== "ACTIVE" && modality !== "STUDENT") return null;
+  const readAreaStatus = (value: unknown): string | undefined | null => {
+    if (value === undefined || value === null || value === "") return undefined;
+    if (typeof value !== "string") return null;
+    if (value === "Todos") return "Todos";
+    return AREA_VALIDATION_STATUSES.has(value) ? value : null;
+  };
+  const logisticValidation = readAreaStatus(input.logisticValidation);
+  const associateValidation = readAreaStatus(input.associateValidation);
+  const comiteValidation = readAreaStatus(input.comiteValidation);
+  const legalValidation = readAreaStatus(input.legalValidation);
+  const comunicacionesValidation = readAreaStatus(input.comunicacionesValidation);
+  if ([logisticValidation, associateValidation, comiteValidation, legalValidation, comunicacionesValidation].some((value) => value === null)) return null;
+  const endorsementStatus = typeof input.endorsementStatus === "string" && input.endorsementStatus && input.endorsementStatus !== "Todos" ? input.endorsementStatus : undefined;
+  if (endorsementStatus && !ENDORSEMENT_STATUSES.has(endorsementStatus)) return null;
+  const paymentStatus = typeof input.paymentStatus === "string" && input.paymentStatus && input.paymentStatus !== "Todos" ? input.paymentStatus : undefined;
+  if (paymentStatus && !PAYMENT_STATUSES.has(paymentStatus)) return null;
   return {
     search: typeof input.search === "string" ? input.search : undefined,
     area: isPendingReviewArea(area) ? area : undefined,
     status,
     modality,
+    logisticValidation: logisticValidation ?? undefined,
+    associateValidation: associateValidation ?? undefined,
+    comiteValidation: comiteValidation ?? undefined,
+    legalValidation: legalValidation ?? undefined,
+    comunicacionesValidation: comunicacionesValidation ?? undefined,
+    endorsementStatus,
+    paymentStatus,
     validationStatus: validationStatus as PendingReviewFilters["validationStatus"],
     dateFrom: typeof input.dateFrom === "string" ? input.dateFrom : undefined,
     dateTo: typeof input.dateTo === "string" ? input.dateTo : undefined,

@@ -22,7 +22,7 @@ export const REVIEW_RECIPIENTS = ["lesly.alvarado@iimp.org.pe", "asistente.sig@i
 export class NotifyAsociadosApprovalService {
   constructor(private readonly mailService: MailService = new MailService()) {}
 
-  async executePendingReview(applicationId: number, area: PendingReviewArea, sentBy?: string, recipients?: string[]): Promise<void> {
+  async executePendingReview(applicationId: number, area: PendingReviewArea, _sentBy?: string, recipients?: string[]): Promise<void> {
     const app = await prisma.membershipApplication.findUnique({
       where: { id: applicationId },
       include: { person: true },
@@ -38,7 +38,7 @@ export class NotifyAsociadosApprovalService {
       category: areaLabel,
       title: "Revisión pendiente",
       summary: `Un expediente está pendiente de revisión por ${areaLabel}.`,
-      content: `<p>Estimados,</p><p>El expediente de <strong>${escapeHtml(postulanteName)}</strong> (Cód: ${escapeHtml(app.applicationCode)}) está pendiente de revisión por <strong>${escapeHtml(areaLabel)}</strong>.</p>${emailInfoBox(`<strong>Detalle del expediente:</strong><ul><li><strong>Postulante:</strong> ${escapeHtml(postulanteName)}</li><li><strong>Código:</strong> ${escapeHtml(app.applicationCode)}</li><li><strong>Área pendiente:</strong> ${escapeHtml(areaLabel)}</li>${sentBy ? `<li><strong>Enviado por:</strong> ${escapeHtml(sentBy)}</li>` : ""}</ul>`, "info")}${emailCta("REVISAR EXPEDIENTE", expedienteUrl)}`,
+      content: `<p>Estimados,</p><p>El expediente de <strong>${escapeHtml(postulanteName)}</strong> (Cód: ${escapeHtml(app.applicationCode)}) está pendiente de revisión por <strong>${escapeHtml(areaLabel)}</strong>.</p>${emailInfoBox(`<strong>Detalle del expediente:</strong><ul><li><strong>Postulante:</strong> ${escapeHtml(postulanteName)}</li><li><strong>Código:</strong> ${escapeHtml(app.applicationCode)}</li><li><strong>Área pendiente:</strong> ${escapeHtml(areaLabel)}</li></ul>`, "info")}${emailCta("REVISAR EXPEDIENTE", expedienteUrl)}`,
     });
 
     await this.mailService.sendMail({

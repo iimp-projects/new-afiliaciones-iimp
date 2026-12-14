@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { EndorsementStatus, PaymentStatus, Prisma, ValidationStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { NotifyAsociadosApprovalService, type PendingReviewArea } from "./NotifyAsociadosApprovalService";
 import { PENDING_REVIEW_AREA_LABELS, PENDING_REVIEW_RECIPIENTS } from "../Utils/pendingReviewRecipients";
@@ -38,6 +38,13 @@ export type PendingReviewFilters = {
   area?: PendingReviewArea;
   status?: string;
   modality?: string;
+  logisticValidation?: string;
+  associateValidation?: string;
+  comiteValidation?: string;
+  legalValidation?: string;
+  comunicacionesValidation?: string;
+  endorsementStatus?: string;
+  paymentStatus?: string;
   validationStatus?: "PENDING" | "UNDER_EVALUATION";
   dateFrom?: string;
   dateTo?: string;
@@ -157,6 +164,29 @@ export class PendingReviewNotificationService {
           }
         : {}),
     };
+
+    const areaConditions: Prisma.MembershipApplicationWhereInput[] = [];
+    const addAreaValidation = (code: string, status: string | undefined) => {
+      if (!status || status === "Todos") return;
+      areaConditions.push({
+        validations: {
+          some: { department: { code }, status: status as ValidationStatus },
+        },
+      });
+    };
+    addAreaValidation("LOGISTICA", filters.logisticValidation);
+    addAreaValidation("ASOCIADOS", filters.associateValidation);
+    addAreaValidation("COMITE", filters.comiteValidation);
+    addAreaValidation("LEGAL", filters.legalValidation);
+    addAreaValidation("COMUNICACIONES", filters.comunicacionesValidation);
+    if (filters.endorsementStatus && filters.endorsementStatus !== "Todos") {
+      areaConditions.push({ approvals: { some: { status: filters.endorsementStatus as EndorsementStatus } } });
+    }
+    if (filters.paymentStatus && filters.paymentStatus !== "Todos") {
+      areaConditions.push({ payments: { some: { status: filters.paymentStatus as PaymentStatus } } });
+    }
+    if (areaConditions.length > 0) applicationWhere.AND = areaConditions;
+
     return {
       status: filters.validationStatus ? filters.validationStatus : { in: [...PENDING_VALIDATION_STATUSES] },
       department: filters.area ? { code: filters.area } : { code: { in: PENDING_AREAS } },
@@ -164,40 +194,57 @@ export class PendingReviewNotificationService {
     };
   }
 
+  private isComiteReadyForReview(application: {
+    affiliateType: string;
+    validations: Array<{ status: string; department: { code: string } }>;
+    approvals: Array<{ status: string }>;
+  }): boolean {
+    const logistica = application.validations.find((validation) => validation.department.code === "LOGISTICA");
+    const asociados = application.validations.find((validation) => validation.department.code === "ASOCIADOS");
+    const logisticaOk = ["APPROVED", "RESOLVED"].includes(logistica?.status ?? "");
+    const asociadosOk = ["APPROVED", "RESOLVED"].includes(asociados?.status ?? "");
+    const avalesOk = application.affiliateType === "STUDENT"
+      || application.approvals.filter((approval) => approval.status === "APPROVED").length >= 2;
+    return logisticaOk && asociadosOk && avalesOk;
+  }
+
   async listPending(filters: PendingReviewFilters = {}): Promise<PendingReviewListResult> {
     const page = Number.isSafeInteger(filters.page) && (filters.page as number) > 0 ? (filters.page as number) : 1;
     const pageSize = PENDING_REVIEWS_PAGE_SIZE;
     const where = this.buildPendingWhere(filters);
 
-    const [total, rows] = await Promise.all([
-      prisma.membershipValidation.count({ where }),
-      prisma.membershipValidation.findMany({
-        where,
-        select: {
-          status: true,
-          createdAt: true,
-          updatedAt: true,
-          department: { select: { code: true, name: true } },
-          application: {
-            select: {
-              id: true,
-              applicationCode: true,
-              documentType: true,
-              documentNumber: true,
-              affiliateType: true,
-              status: true,
-              submittedAt: true,
-              person: { select: { firstName: true, paternalLastName: true, maternalLastName: true } },
-            },
+    const rows = await prisma.membershipValidation.findMany({
+      where,
+      select: {
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        department: { select: { code: true, name: true } },
+        application: {
+          select: {
+            id: true,
+            applicationCode: true,
+            documentType: true,
+            documentNumber: true,
+            affiliateType: true,
+            status: true,
+            submittedAt: true,
+            person: { select: { firstName: true, paternalLastName: true, maternalLastName: true } },
+            validations: { select: { status: true, department: { select: { code: true } } } },
+            approvals: { select: { status: true } },
           },
         },
-        orderBy: { updatedAt: filters.orderBy === "oldest" ? "asc" : "desc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-    ]);
+      },
+      orderBy: { updatedAt: filters.orderBy === "oldest" ? "asc" : "desc" },
+    });
 
-    const pageApplicationIds = [...new Set(rows.map((row) => row.application.id))];
+    const eligibleRows = rows
+      .filter((row): row is typeof row & { department: { code: PendingReviewArea; name: string } } => isPendingReviewArea(row.department.code))
+      .filter((row) => row.department.code !== "COMITE" || this.isComiteReadyForReview(row.application));
+    const total = eligibleRows.length;
+    const pageRows = eligibleRows.slice((page - 1) * pageSize, page * pageSize);
+
+    const pageApplicationIds = [...new Set(pageRows.map((row) => row.application.id))];
     const sendCounts = new Map<string, number>();
     if (pageApplicationIds.length > 0) {
       const logs = await prisma.auditLog.findMany({
@@ -216,8 +263,7 @@ export class PendingReviewNotificationService {
       }
     }
 
-    const data = rows
-      .filter((row): row is typeof row & { department: { code: PendingReviewArea; name: string } } => isPendingReviewArea(row.department.code))
+    const data = pageRows
       .map((row) => {
         const person = row.application.person;
         const applicantName = [person?.firstName, person?.paternalLastName, person?.maternalLastName].filter(Boolean).join(" ") || "Postulante";
@@ -260,6 +306,22 @@ export class PendingReviewNotificationService {
     }
     if (!(PENDING_VALIDATION_STATUSES as readonly string[]).includes(validation.status)) {
       throw new PendingReviewNotificationError("El expediente ya no está pendiente de revisión en esa área.", 409);
+    }
+    if (area === "COMITE") {
+      const application = await prisma.membershipApplication.findUnique({
+        where: { id: applicationId },
+        select: {
+          affiliateType: true,
+          validations: { select: { status: true, department: { select: { code: true } } } },
+          approvals: { select: { status: true } },
+        },
+      });
+      if (!application || !this.isComiteReadyForReview(application)) {
+        throw new PendingReviewNotificationError(
+          "El expediente aún no cuenta con la revisión/aprobación de Logística, Atención al Asociado y Avales para enviarse al Comité.",
+          409,
+        );
+      }
     }
     const targetRecipients = normalizeRecipients(recipients, PENDING_REVIEW_RECIPIENTS[area]);
     await this.notifier.executePendingReview(applicationId, area, sentBy, targetRecipients);
@@ -314,11 +376,22 @@ export class PendingReviewNotificationService {
   async notifyFiltered(filters: PendingReviewFilters, sentBy?: string, recipients?: string[]): Promise<BulkNotifyResult> {
     const rows = await prisma.membershipValidation.findMany({
       where: this.buildPendingWhere(filters),
-      select: { applicationId: true, department: { select: { code: true } } },
+      select: {
+        applicationId: true,
+        department: { select: { code: true } },
+        application: {
+          select: {
+            affiliateType: true,
+            validations: { select: { status: true, department: { select: { code: true } } } },
+            approvals: { select: { status: true } },
+          },
+        },
+      },
       orderBy: { updatedAt: filters.orderBy === "oldest" ? "asc" : "desc" },
     });
     const targets = rows
       .filter((row): row is typeof row & { department: { code: PendingReviewArea } } => isPendingReviewArea(row.department.code))
+      .filter((row) => row.department.code !== "COMITE" || this.isComiteReadyForReview(row.application))
       .map((row) => ({ applicationId: row.applicationId, area: row.department.code }));
     return this.notifyBulk(targets, sentBy, "BULK_FILTERED", recipients);
   }
