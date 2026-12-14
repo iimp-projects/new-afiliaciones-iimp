@@ -22,7 +22,7 @@ interface ExpedientesFilterBarProps {
   filters: any;
   onFilterChange: (key: string, value: string) => void;
   totalResults: number;
-  showAllAreaFilters?: boolean;
+  allowedAreaKeys?: string[];
 }
 
 const ESTADOS_GENERALES = [
@@ -93,6 +93,11 @@ const ORDENAR_POR = [
 type FilterOption = { value: string; label: string; colorClass?: string };
 
 const ADVANCED_DEFAULTS = {
+  associateValidation: "Todos",
+  logisticValidation: "Todos",
+  comiteValidation: "Todos",
+  legalValidation: "Todos",
+  comunicacionesValidation: "Todos",
   paymentStatus: "Todos",
   dateFrom: "",
   dateTo: "",
@@ -102,18 +107,18 @@ const ADVANCED_DEFAULTS = {
   company: "Todos",
   evaluatorId: "Todos",
   endorsementStatus: "Todos",
-  comiteValidation: "Todos",
 };
 
 type AdvancedKey = keyof typeof ADVANCED_DEFAULTS;
 const ADVANCED_KEYS = Object.keys(ADVANCED_DEFAULTS) as AdvancedKey[];
 
-type AdvancedTabId = "persona" | "formacion" | "evaluacion" | "pago";
+type AdvancedTabId = "areas" | "persona" | "formacion" | "evaluacion" | "pago";
 
 const ADVANCED_TABS: { id: AdvancedTabId; label: string; description: string; icon: LucideIcon; keys: AdvancedKey[] }[] = [
+  { id: "areas", label: "Áreas de revisión", description: "Área que revisó y su estado.", icon: ShieldCheck, keys: ["associateValidation", "logisticValidation", "comiteValidation", "legalValidation", "comunicacionesValidation"] },
   { id: "persona", label: "Persona", description: "Sexo y país de residencia.", icon: UserRound, keys: ["gender", "countryId"] },
   { id: "formacion", label: "Formación y trabajo", description: "Universidad y empresa del postulante.", icon: GraduationCap, keys: ["universityId", "company"] },
-  { id: "evaluacion", label: "Evaluación", description: "Evaluador, avales y comité.", icon: ShieldCheck, keys: ["evaluatorId", "endorsementStatus", "comiteValidation"] },
+  { id: "evaluacion", label: "Evaluación", description: "Evaluador y avales.", icon: ShieldCheck, keys: ["evaluatorId", "endorsementStatus"] },
   { id: "pago", label: "Pago y fechas", description: "Estado del pago y rango de fechas.", icon: CalendarDays, keys: ["paymentStatus", "dateFrom", "dateTo"] },
 ];
 
@@ -207,11 +212,11 @@ const DateField = ({ label, value, onChange }: { label: string; value: string; o
   </div>
 );
 
-export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, showAllAreaFilters = false }: ExpedientesFilterBarProps) {
+export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, allowedAreaKeys }: ExpedientesFilterBarProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showAreaSettings, setShowAreaSettings] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
-  const [activeAdvancedTab, setActiveAdvancedTab] = useState<AdvancedTabId>("persona");
+  const [activeAdvancedTab, setActiveAdvancedTab] = useState<AdvancedTabId>("areas");
 
   const [advancedDraft, setAdvancedDraft] = useState<Record<AdvancedKey, string>>(ADVANCED_DEFAULTS);
   const [isLoadingOptions, setIsLoadingOptions] = useState(false);
@@ -266,7 +271,7 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, sh
   }, [showAdvanced, optionsLoaded]);
 
   // LÓGICA INTELIGENTE: Detectar cuántas áreas están siendo filtradas
-  const areaKeys = ["associateValidation", "logisticValidation", "comiteValidation", "legalValidation", "comunicacionesValidation"];
+  const areaKeys = allowedAreaKeys ?? ["associateValidation", "logisticValidation", "comiteValidation", "legalValidation", "comunicacionesValidation"];
   const activeAreas = areaKeys.filter((k) => filters[k] && filters[k] !== "Todos");
   const activeAreasCount = activeAreas.length;
 
@@ -282,7 +287,8 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, sh
   }
 
   // Clonamos las áreas de evaluación para no mutar la constante global y añadimos la opción múltiple si aplica
-  const areasOptions = [...AREAS_EVALUACION];
+  const visibleAreaFilterOptions = AREAS_EVALUACION.filter((area) => area.value === "Todos" || !allowedAreaKeys || allowedAreaKeys.includes(area.value));
+  const areasOptions = [...visibleAreaFilterOptions];
   if (activeAreasCount > 1) areasOptions.push({ value: "multiple", label: "Varias áreas activas" });
 
   const handleQuickAreaChange = (newAreaKey: string) => {
@@ -321,7 +327,7 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, sh
       if (current !== undefined && current !== null) draft[key] = String(current);
     });
     setAdvancedDraft(draft);
-    setActiveAdvancedTab("persona");
+    setActiveAdvancedTab("areas");
     setShowAdvanced(true);
   };
 
@@ -346,6 +352,11 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, sh
   const evaluatorOptions = withAllOption(filterOptions.evaluators, isLoadingOptions ? "Cargando evaluadores..." : "Todos los evaluadores");
 
   const activeChips = [
+    { key: "associateValidation" as AdvancedKey, label: "Atención al Asociado", options: ESTADOS_AREA },
+    { key: "logisticValidation" as AdvancedKey, label: "Logística", options: ESTADOS_AREA },
+    { key: "comiteValidation" as AdvancedKey, label: "Comité", options: ESTADOS_AREA },
+    { key: "legalValidation" as AdvancedKey, label: "Asesoría Legal", options: ESTADOS_AREA },
+    { key: "comunicacionesValidation" as AdvancedKey, label: "Comunicaciones", options: ESTADOS_AREA },
     { key: "gender" as AdvancedKey, label: "Sexo", options: GENEROS },
     { key: "countryId" as AdvancedKey, label: "País", options: countryOptions },
     { key: "universityId" as AdvancedKey, label: "Universidad", options: universityOptions },
@@ -426,8 +437,9 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, sh
                   <CustomDropdown options={ESTADOS_AREA} value={filters.associateValidation} onChange={(v: string) => onFilterChange("associateValidation", v)} topLabel="Atención al Asociado" heightClass="h-9" />
                   <CustomDropdown options={ESTADOS_AREA} value={filters.logisticValidation} onChange={(v: string) => onFilterChange("logisticValidation", v)} topLabel="Logística" heightClass="h-9" />
                   <CustomDropdown options={ESTADOS_AREA} value={filters.comiteValidation} onChange={(v: string) => onFilterChange("comiteValidation", v)} topLabel="Comité Evaluador" heightClass="h-9" />
-                  <CustomDropdown options={ESTADOS_AREA} value={filters.legalValidation} onChange={(v: string) => onFilterChange("legalValidation", v)} topLabel="Asesoría Legal" heightClass="h-9" />
-                  <CustomDropdown options={ESTADOS_AREA} value={filters.comunicacionesValidation} onChange={(v: string) => onFilterChange("comunicacionesValidation", v)} topLabel="Comunicaciones" heightClass="h-9" />
+                  {visibleAreaFilterOptions.filter((area) => area.value !== "Todos" && !["associateValidation", "logisticValidation", "comiteValidation"].includes(area.value)).map((area) => (
+                    <CustomDropdown key={area.value} options={ESTADOS_AREA} value={filters[area.value]} onChange={(v: string) => onFilterChange(area.value, v)} topLabel={area.label} heightClass="h-9" />
+                  ))}
                   
                   <div className="pt-2 border-t border-slate-100 flex justify-end">
                      <button onClick={() => areaKeys.forEach(k => onFilterChange(k, "Todos"))} className="text-[11px] font-bold text-slate-400 hover:text-red-500">Limpiar áreas</button>
@@ -464,27 +476,6 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, sh
         </div>
       </div>
 
-      {showAllAreaFilters && (
-        <div className="px-5 py-3 border-t border-slate-100 flex flex-col gap-2">
-          <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Área que revisó y su estado</span>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {AREAS_EVALUACION.filter((area) => area.value !== "Todos").map((area) => (
-              <div key={area.value}>
-                <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                  {area.colorClass ? <span className={`h-2 w-2 shrink-0 rounded-full ${area.colorClass}`} /> : null}
-                  {area.label}
-                </label>
-                <CustomDropdown
-                  options={ESTADOS_AREA}
-                  value={filters[area.value] ?? "Todos"}
-                  onChange={(value: string) => onFilterChange(area.value, value)}
-                  heightClass="h-9"
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="px-5 py-2 border-t border-slate-100 flex flex-row items-center justify-between bg-slate-50/50 rounded-b-2xl h-[42px]">
         <span className="text-xs font-bold text-slate-500 flex items-center gap-2">
@@ -595,6 +586,31 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, sh
                 )}
 
                 <div className="flex-1 overflow-y-auto px-6 pb-6">
+                  {activeTab.id === "areas" && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-4xl">
+                      {AREAS_EVALUACION.filter((area) => area.value !== "Todos" && (!allowedAreaKeys || allowedAreaKeys.includes(area.value))).map((area) => {
+                        const key = area.value as AdvancedKey;
+                        const labelColor = area.colorClass === "bg-amber-400" ? "text-amber-600" : area.colorClass === "bg-sky-400" ? "text-sky-600" : area.colorClass === "bg-violet-400" ? "text-violet-600" : area.colorClass === "bg-rose-400" ? "text-rose-600" : area.colorClass === "bg-emerald-400" ? "text-emerald-600" : "text-slate-500";
+                        return (
+                          <div key={area.value}>
+                            <div className="mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.13em]">
+                              {area.colorClass ? <span className={`h-2 w-2 shrink-0 rounded-full ${area.colorClass}`} /> : null}
+                              <span className={labelColor}>{area.label}</span>
+                            </div>
+                            <AppSelect
+                              value={advancedDraft[key] ?? "Todos"}
+                              options={toSelectOptions(ESTADOS_AREA)}
+                              onChange={(value) => setAdvanced(key, value)}
+                              searchable
+                              portal
+                              aria-label={area.label}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   {activeTab.id === "persona" && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-3xl">
                       <AppSelect label="Sexo" value={advancedDraft.gender} options={toSelectOptions(GENEROS)} onChange={(value) => setAdvanced("gender", value)} searchable portal />
