@@ -5,6 +5,12 @@ type Identity = Omit<AssociateRequestPayloadSnapshot, "Tipo" | "servicios" | "Op
 
 const LIMA_UTC_OFFSET_MS = 5 * 60 * 60 * 1000;
 
+export type AssociateSnapshotPaymentProof = {
+  fileName: string;
+  content: Buffer;
+  url?: string;
+};
+
 /** Datos del pago persistido que determinan Operacion/TipoPago/Fecha/NumeroOperacion. */
 export type AssociateSnapshotPayment = {
   id?: number;
@@ -14,6 +20,8 @@ export type AssociateSnapshotPayment = {
   channel?: string | null;
   cardType?: string | null;
   fecha?: Date | null;
+  /** Comprobante del pago manual; se adjunta en Pago.Comprobante con PAGO_MANUAL. */
+  proof?: AssociateSnapshotPaymentProof;
 };
 
 export type AssociateSnapshotSource = {
@@ -95,12 +103,20 @@ export class AssociateIntegrationSnapshotBuilder {
     if (payment?.cardType === "D") {
       throw new AssociateSnapshotBuildError("UNSUPPORTED_DEBIT_CARD", "El contrato solo documenta tarjeta de crédito (TipoPago 5); el pago con débito queda pendiente de integración institucional.");
     }
+    const comprobante = operation === "PAGO_MANUAL" && payment?.proof
+      ? {
+          NombreArchivo: payment.proof.fileName.trim() || "comprobante",
+          ContenidoBase64: payment.proof.content.toString("base64"),
+        }
+      : undefined;
     return {
       Operacion: operation,
       Pago: {
         NumeroOperacion: payment?.id ? `OP-${payment.id}` : deriveLocalOperationNumber(documentNumber, effectiveAt),
         TipoPago: siegePaymentType(payment),
         Fecha: limaYmd(payment?.fecha ?? effectiveAt),
+        ...(comprobante ? { Comprobante: comprobante } : {}),
+        ...(operation === "PAGO_MANUAL" && payment?.proof?.url?.trim() ? { pdfReference: payment.proof.url.trim() } : {}),
       },
     };
   }

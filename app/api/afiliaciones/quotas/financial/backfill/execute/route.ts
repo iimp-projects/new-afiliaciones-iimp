@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireApiPermission } from "@/modules/auth/context/api-authorization";
+import { assertQuotaFinancialUpdatesAllowed, assertSieQuotaReadsAllowed } from "@/modules/afiliaciones/quotas/Config/QuotaSourceConfig";
 import { AssociatesApiClient } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiClient";
 import { PrismaQuotaFinancialBackfillRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaFinancialBackfillRepository";
 import { PrismaQuotaRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaRepository";
@@ -22,6 +23,8 @@ export async function POST(request: NextRequest) {
   const correlationId = resolveFinancialCorrelationId(request);
   try {
     const user = await requireApiPermission("sync", "quotas");
+    assertSieQuotaReadsAllowed();
+    assertQuotaFinancialUpdatesAllowed();
     enforceFinancialRateLimit(user.id, "backfill-execute", 3);
     const body = financialBackfillRequestSchema.parse(await readFinancialJson(request));
     const repository = new PrismaQuotaFinancialBackfillRepository();

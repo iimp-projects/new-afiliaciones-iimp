@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- structural query helpers shared by the directory listing and its export. */
-import { ApplicationStatus, Gender, Prisma, QuotaAccountingStatus, QuotaConcept, SieLinkStatus, UserStatus } from "@prisma/client";
+import { ApplicationStatus, Gender, Prisma, QuotaAccountingStatus, QuotaConcept, QuotaFinancialState, SieLinkStatus, UserStatus } from "@prisma/client";
 import { formatInstitutionalCodeNumber, selectCurrentInstitutionalCode } from "@/modules/shared/Utils/institutionalCode";
 
 export type InstitutionalStatusFilter = "ALL" | "ACTIVE" | "INACTIVE";
@@ -91,9 +91,9 @@ export function buildV2Where(search?: string, membershipType?: string, advanced?
   if (advanced?.companyId) personFilters.employmentInfos = { some: { companyId: advanced.companyId } };
   if (advanced?.accountStatus) personFilters.user = { status: advanced.accountStatus };
   if (advanced?.pendingQuota === true) {
-    personFilters.quotas = { some: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE } };
+    personFilters.quotas = { some: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE, financialStatus: { not: QuotaFinancialState.DESCONOCIDA }, NOT: { financialDataQuality: { path: ["saldoConsistente"], equals: false } } } };
   } else if (advanced?.pendingQuota === false) {
-    personFilters.quotas = { none: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE } };
+    personFilters.quotas = { none: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE, financialStatus: { not: QuotaFinancialState.DESCONOCIDA }, NOT: { financialDataQuality: { path: ["saldoConsistente"], equals: false } } } };
   }
   if (advanced?.membershipEndPersonIds) personFilters.id = { in: advanced.membershipEndPersonIds };
   if (Object.keys(personFilters).length > 0) baseWhere.person = personFilters;
@@ -123,9 +123,9 @@ export function buildHistoricalWhere(search?: string, membershipType?: string, a
   if (advanced?.companyId) personFilters.employmentInfos = { some: { companyId: advanced.companyId } };
   if (advanced?.accountStatus) personFilters.user = { status: advanced.accountStatus };
   if (advanced?.pendingQuota === true) {
-    personFilters.quotas = { some: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE } };
+    personFilters.quotas = { some: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE, financialStatus: { not: QuotaFinancialState.DESCONOCIDA }, NOT: { financialDataQuality: { path: ["saldoConsistente"], equals: false } } } };
   } else if (advanced?.pendingQuota === false) {
-    personFilters.quotas = { none: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE } };
+    personFilters.quotas = { none: { concept: QuotaConcept.CUOTA, accountingStatus: QuotaAccountingStatus.PENDIENTE, financialStatus: { not: QuotaFinancialState.DESCONOCIDA }, NOT: { financialDataQuality: { path: ["saldoConsistente"], equals: false } } } };
   }
   if (advanced?.membershipEndPersonIds) personFilters.id = { in: advanced.membershipEndPersonIds };
   const where: Prisma.SieAssociateRecordWhereInput = {

@@ -217,6 +217,8 @@ describe("resolveCardData (regla simplificada temporal)", () => {
         accountingStatus: "PENDIENTE",
         year: { lte: expect.any(Number) },
         isPresentInLastSuccessfulSync: true,
+        financialStatus: { not: "DESCONOCIDA" },
+        NOT: { financialDataQuality: { path: ["saldoConsistente"], equals: false } },
       },
     });
   });

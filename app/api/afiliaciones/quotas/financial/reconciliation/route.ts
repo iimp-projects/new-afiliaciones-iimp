@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireApiPermission } from "@/modules/auth/context/api-authorization";
 import { assertQuotaFinancialV2Enabled } from "@/modules/afiliaciones/quotas/Config/QuotaFinancialConfig";
+import { assertSieQuotaReadsAllowed } from "@/modules/afiliaciones/quotas/Config/QuotaSourceConfig";
 import { AssociatesApiClient } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiClient";
 import { PrismaQuotaFinancialBackfillRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaFinancialBackfillRepository";
 import { PrismaQuotaRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaRepository";
@@ -23,6 +24,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await requireApiPermission("read", "quotas");
     assertQuotaFinancialV2Enabled();
+    assertSieQuotaReadsAllowed();
     enforceFinancialRateLimit(user.id, "reconcile", 10);
     const query = financialReconciliationQuerySchema.parse(Object.fromEntries(request.nextUrl.searchParams));
     const repository = new PrismaQuotaFinancialBackfillRepository();

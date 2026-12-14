@@ -1,5 +1,6 @@
 import { isValidBillingDocument } from "@/modules/afiliaciones/payments/Rules/BillingDocumentRules";
-import type { AssociatePaymentSnapshot, AssociateRequestPayloadSnapshot, SiePaymentType } from "../Models/AssociateIntegration";
+import type { AssociatePaymentProofSnapshot, AssociatePaymentSnapshot, AssociateRequestPayloadSnapshot, SiePaymentType } from "../Models/AssociateIntegration";
+import { detectPaymentProofContentType, normalizePaymentProofBase64, PAYMENT_PROOF_MAX_BYTES } from "../Utils/paymentProof";
 
 export class AssociatesPayloadValidationError extends Error { constructor(message: string) { super(message); this.name = "AssociatesPayloadValidationError"; } }
 
@@ -75,7 +76,31 @@ function validatePayment(payload: AssociateRequestPayloadSnapshot): AssociatePay
   if (operacion === "PAGO_MANUAL" && tipo === 5) throw new AssociatesPayloadValidationError("Pago.TipoPago no admite tarjeta de crédito con PAGO_MANUAL.");
   if (!isIsoCalendarDate(pago.Fecha)) throw new AssociatesPayloadValidationError("Pago.Fecha es obligatoria y no puede ser futura.");
   if (pago.Fecha > limaTodayYmd()) throw new AssociatesPayloadValidationError("Pago.Fecha es obligatoria y no puede ser futura.");
-  return { NumeroOperacion: numero, TipoPago: tipo as SiePaymentType, Fecha: pago.Fecha };
+  const comprobante = validateComprobante(pago.Comprobante);
+  const pdfReference = typeof pago.pdfReference === "string" && pago.pdfReference.trim() ? pago.pdfReference.trim() : undefined;
+  return {
+    NumeroOperacion: numero,
+    TipoPago: tipo as SiePaymentType,
+    Fecha: pago.Fecha,
+    ...(comprobante ? { Comprobante: comprobante } : {}),
+    ...(pdfReference ? { pdfReference } : {}),
+  };
+}
+
+function validateComprobante(value: unknown): AssociatePaymentProofSnapshot | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) throw new AssociatesPayloadValidationError("Pago.Comprobante debe incluir NombreArchivo y ContenidoBase64.");
+  const proof = value as { NombreArchivo?: unknown; ContenidoBase64?: unknown };
+  const nombre = typeof proof.NombreArchivo === "string" ? proof.NombreArchivo.trim() : "";
+  if (!nombre) throw new AssociatesPayloadValidationError("Pago.Comprobante.NombreArchivo es obligatorio.");
+  if (typeof proof.ContenidoBase64 !== "string" || !proof.ContenidoBase64.trim()) throw new AssociatesPayloadValidationError("Pago.Comprobante.ContenidoBase64 es obligatorio.");
+  const normalized = normalizePaymentProofBase64(proof.ContenidoBase64);
+  if (!normalized) throw new AssociatesPayloadValidationError("Pago.Comprobante.ContenidoBase64 no es un Base64 válido.");
+  const buffer = Buffer.from(normalized, "base64");
+  if (buffer.length === 0) throw new AssociatesPayloadValidationError("Pago.Comprobante.ContenidoBase64 no es un Base64 válido.");
+  if (buffer.length > PAYMENT_PROOF_MAX_BYTES) throw new AssociatesPayloadValidationError("Pago.Comprobante no puede superar los 5 MB.");
+  if (!detectPaymentProofContentType(buffer)) throw new AssociatesPayloadValidationError("Pago.Comprobante debe ser un PDF, JPG o PNG válido.");
+  return { NombreArchivo: nombre, ContenidoBase64: normalized };
 }
 
 function stripPaidFields(payload: AssociateRequestPayloadSnapshot): AssociateRequestPayloadSnapshot {

@@ -112,7 +112,7 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
     try {
       const queryParams = new URLSearchParams({ page: meta.page.toString(), pageSize: meta.pageSize.toString() });
       Object.entries(filters).forEach(([key, value]) => { if (value && value !== "Todos") queryParams.append(key, value); });
-      const response = await fetch(`/api/afiliaciones/expedientes?${queryParams.toString()}`);
+      const response = await fetch(`/api/afiliaciones/expedientes?${queryParams.toString()}`, { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) {
         setExpedientes([]);
@@ -242,7 +242,7 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
     setDrawerData({ caseId: cardData.rawId!, header: updatedHeader, availableTabs: [], defaultTabId: forceTab || "resumen", payload: null });
 
     try {
-      const response = await fetch(`/api/afiliaciones/expedientes/${cardData.rawId}`);
+      const response = await fetch(`/api/afiliaciones/expedientes/${cardData.rawId}`, { cache: "no-store" });
       const result = await response.json();
       
       if (result.success) {
@@ -718,8 +718,12 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
           showToast(warnings.length > 0 ? `Pago registrado, pero: ${warnings.join(" ")}` : "Pago manual registrado y expediente completado.", warnings.length > 0 ? "error" : "success");
           const nuevos = await fetchExpedientes();
           const actualizado = nuevos.find((expediente: any) => String(expediente.rawId) === String(applicationId));
-          if (actualizado && drawerData && String(drawerData.caseId) === String(applicationId)) {
-            await handleOpenDrawer(actualizado, "resumen");
+          if (drawerData && String(drawerData.caseId) === String(applicationId)) {
+            if (actualizado) {
+              await handleOpenDrawer(actualizado, "resumen");
+            } else {
+              setIsDrawerOpen(false);
+            }
           }
         }}
       />

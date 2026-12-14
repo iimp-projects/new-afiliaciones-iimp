@@ -46,7 +46,12 @@ export function Navbar({ user, onToggleSidebar }: NavbarProps) {
   const router = useRouter();
   const [activeLang, setActiveLang] = useState<"ES" | "EN" | "QU">("ES");
   const portalBreadcrumbs: Record<string, string> = { "/intranet/mi-cuenta": "Inicio", "/intranet/mi-cuenta/perfil": "Mi perfil", "/intranet/mi-cuenta/carnet": "Mi carnet virtual", "/intranet/mi-cuenta/mis-avales": "Mis avales", "/intranet/mi-cuenta/membresia": "Mi membresía", "/intranet/mi-cuenta/pagos": "Pagos y comprobantes", "/intranet/mi-cuenta/beneficios": "Beneficios", "/intranet/mi-cuenta/eventos": "Eventos", "/intranet/mi-cuenta/documentos": "Documentos", "/intranet/mi-cuenta/soporte": "Soporte" };
+  const adminBreadcrumbs: Record<string, { section: string; page: string }> = {
+    "/intranet/eventos/inscripciones": { section: "Eventos", page: "Inscripciones" },
+    "/intranet/eventos/cuotas": { section: "Eventos", page: "Cuotas" },
+  };
   const portalPage = portalBreadcrumbs[pathname];
+  const adminPage = adminBreadcrumbs[pathname];
   const formatRemaining = (milliseconds: number | null) => {
     if (milliseconds === null) return "--:--:--";
     const seconds = Math.ceil(milliseconds / 1000);
@@ -144,7 +149,7 @@ export function Navbar({ user, onToggleSidebar }: NavbarProps) {
         </button>
         <div className="hidden md:flex items-center text-sm font-medium">
           <span className="text-slate-400 hover:text-slate-600 cursor-pointer transition-colors">
-            {portalPage ? "Mi cuenta" : "Dashboard"}
+            {portalPage ? "Mi cuenta" : (adminPage?.section ?? "Dashboard")}
           </span>
           <ChevronRight
             size={16}
@@ -152,7 +157,7 @@ export function Navbar({ user, onToggleSidebar }: NavbarProps) {
             strokeWidth={2.5}
           />
           <span className="font-extrabold text-slate-800 tracking-wide">
-            {portalPage ?? "Resumen"}
+            {portalPage ?? adminPage?.page ?? "Resumen"}
           </span>
         </div>
       </div>

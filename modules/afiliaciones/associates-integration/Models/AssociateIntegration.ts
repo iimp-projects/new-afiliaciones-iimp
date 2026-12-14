@@ -41,12 +41,22 @@ export type SieAssociateOperation = "PAGO_PASARELA" | "PAGO_MANUAL";
 /** Institutional payment method codes. 5 is only valid with PAGO_PASARELA. */
 export type SiePaymentType = 1 | 2 | 3 | 4 | 5;
 
+/** Archivo opcional del comprobante de pago (11-12-2026): PDF/JPG/PNG hasta 5 MB. */
+export type AssociatePaymentProofSnapshot = {
+  NombreArchivo: string;
+  ContenidoBase64: string;
+};
+
 /** Obligatorio en el contrato cuando el importe total es mayor a cero. */
 export type AssociatePaymentSnapshot = {
   NumeroOperacion: string;
   TipoPago: SiePaymentType;
   /** AAAA-MM-DD, no puede ser futura. */
   Fecha: string;
+  /** Opcional; con PAGO_MANUAL se adjunta al correo de Facturación. */
+  Comprobante?: AssociatePaymentProofSnapshot;
+  /** URL completa del archivo subido por la persona para que SIE pueda abrirlo. */
+  pdfReference?: string;
 };
 
 /** Immutable payload-shaped data. It intentionally excludes credentials and tokens. */

@@ -247,7 +247,7 @@ export function ManualPaymentModal({ open, applicationId, onClose, onRegistered 
                           </span>
                           <div>
                             <p className="text-sm font-semibold text-slate-800">Seleccionar comprobante <span className="text-red-500">*</span></p>
-                            <p className="mt-0.5 text-[12px] text-slate-500">PDF, JPG, PNG o WEBP · Máximo 10 MB</p>
+                            <p className="mt-0.5 text-[12px] text-slate-500">PDF, JPG o PNG · Máximo 5 MB</p>
                           </div>
                         </div>
                         <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-[#172a45]/30">
@@ -266,7 +266,7 @@ export function ManualPaymentModal({ open, applicationId, onClose, onRegistered 
                           </button>
                         </div>
                       )}
-                      <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => setProof(event.target.files?.[0] ?? null)} />
+                      <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png" className="hidden" onChange={(event) => setProof(event.target.files?.[0] ?? null)} />
                     </div>
                   </section>
 

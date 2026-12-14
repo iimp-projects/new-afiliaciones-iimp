@@ -47,8 +47,12 @@ export class QuotaUniverseService {
     ]);
 
     const allowedPersonIds = options.personIds?.length ? new Set(options.personIds) : null;
+    const linkedCodeByPersonId = new Map<number, string>();
     for (const record of sieRecords) {
-      if (allowedPersonIds && (record.personId == null || !allowedPersonIds.has(record.personId))) continue;
+      if (record.personId != null && record.externalCode?.trim() && !linkedCodeByPersonId.has(record.personId)) {
+        linkedCodeByPersonId.set(record.personId, record.externalCode.trim());
+      }
+      if (allowedPersonIds) continue;
       const candidate = this.fromSieRecord(record);
       if (!candidate) {
         if (!record.documentNumber?.trim()) report.missingDocument += 1;
@@ -62,7 +66,8 @@ export class QuotaUniverseService {
     if (allowedPersonIds) {
       const persons = await this.repository.findPersonsByIds([...allowedPersonIds]);
       for (const person of persons) {
-        const candidate = this.fromPerson(person, null, null);
+        const institutionalCode = linkedCodeByPersonId.get(person.personId) ?? person.associateCode?.trim() ?? null;
+        const candidate = this.fromPerson(person, institutionalCode, null);
         if (!candidate) {
           report.unsupportedDocument += 1;
           continue;
@@ -71,7 +76,7 @@ export class QuotaUniverseService {
       }
     } else {
       for (const person of applicationPersons) {
-        const candidate = this.fromPerson(person, null, null);
+        const candidate = this.fromPerson(person, person.associateCode?.trim() ?? null, null);
         if (!candidate) {
           report.unsupportedDocument += 1;
           continue;

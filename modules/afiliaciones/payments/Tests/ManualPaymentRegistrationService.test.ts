@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const prismaMock = {
   membershipApplication: { findUnique: vi.fn() },
   payment: { findFirst: vi.fn() },
+  associateIntegration: { findUnique: vi.fn() },
+  associateVoucherRequest: { findMany: vi.fn() },
   $transaction: vi.fn(),
 };
 
@@ -11,6 +13,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/modules/shared/Services/S3StorageService", () => ({
   S3StorageService: class {
     async uploadFile() { return "afiliaciones/applications/10/documents/voucher.pdf"; }
+    async getPresignedUrl() { return "https://signed.example/voucher.pdf"; }
   },
 }));
 
@@ -22,7 +25,11 @@ const calculator = { recalculate: vi.fn().mockResolvedValue(ApplicationStatus.CO
 const integration = { prepareActivePayment: vi.fn(), prepareManualPayment: vi.fn(), processAfterCommit: vi.fn() };
 const provisioning = { provisionCompletedApplication: vi.fn().mockResolvedValue({ activationRequired: true }) };
 const confirmationEmail = { sendIfNeeded: vi.fn().mockResolvedValue(undefined) };
-const storage = { uploadFile: vi.fn().mockResolvedValue("afiliaciones/applications/10/documents/voucher.pdf") };
+const storage = {
+  uploadFile: vi.fn().mockResolvedValue("afiliaciones/applications/10/documents/voucher.pdf"),
+  getPresignedUrl: vi.fn().mockResolvedValue("https://signed.example/voucher.pdf?sig=abc"),
+};
+const coverage = { apply: vi.fn().mockResolvedValue({ applied: 2, skipped: 0, ambiguous: 0, cardEligible: true, cardCreated: true }), ensurePendingInscription: vi.fn().mockResolvedValue(undefined) };
 
 const tx = {
   payment: { create: vi.fn().mockResolvedValue({ id: 99 }) },
@@ -40,6 +47,7 @@ const service = () => new ManualPaymentRegistrationService(
   confirmationEmail as never,
   storage as never,
   { sendIfNeeded: vi.fn().mockResolvedValue({ sent: true }) } as never,
+  coverage as never,
 );
 
 const input = {
@@ -57,6 +65,8 @@ describe("ManualPaymentRegistrationService", () => {
     vi.clearAllMocks();
     prismaMock.$transaction.mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
     prismaMock.payment.findFirst.mockResolvedValue(null);
+    prismaMock.associateIntegration.findUnique.mockResolvedValue(null);
+    prismaMock.associateVoucherRequest.findMany.mockResolvedValue([]);
     prismaMock.membershipApplication.findUnique.mockResolvedValue({
       id: 10,
       status: ApplicationStatus.READY_FOR_PAYMENT,
@@ -64,6 +74,7 @@ describe("ManualPaymentRegistrationService", () => {
       documentType: "DNI",
       documentNumber: "45123499",
       email: "postulante@example.com",
+      personId: 5,
       person: {
         firstName: "Enrique",
         paternalLastName: "Lazo",
@@ -113,7 +124,8 @@ describe("ManualPaymentRegistrationService", () => {
 
     const result = await service().register(input);
 
-    expect(integration.prepareManualPayment).toHaveBeenCalledWith(source, expect.anything());
+    expect(storage.getPresignedUrl).toHaveBeenCalledWith("afiliaciones/applications/10/documents/voucher.pdf", ["afiliaciones/applications/10/documents"], [], 604800);
+    expect(integration.prepareManualPayment).toHaveBeenCalledWith(source, expect.anything(), { fileName: "voucher.pdf", content: input.proof.buffer, url: "https://signed.example/voucher.pdf?sig=abc" });
     expect(integration.prepareActivePayment).not.toHaveBeenCalled();
     expect(integration.processAfterCommit).toHaveBeenCalledWith(77);
     expect(result.applicationStatus).toBe(ApplicationStatus.COMPLETED);
@@ -130,11 +142,61 @@ describe("ManualPaymentRegistrationService", () => {
     }));
   });
 
+  it("rechaza comprobantes fuera del contrato SIE (WEBP o más de 5 MB)", async () => {
+    const webp = { ...input, proof: { buffer: Buffer.from("RIFF\u0000\u0000\u0000\u0000WEBP"), fileName: "voucher.webp", mimeType: "image/webp", sizeBytes: 12 } };
+    await expect(service().register(webp)).rejects.toMatchObject({ status: 415 });
+    const big = { ...input, proof: { ...input.proof, sizeBytes: 5 * 1024 * 1024 + 1 } };
+    await expect(service().register(big)).rejects.toMatchObject({ status: 413 });
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+  });
+
   it("rechaza expedientes que no están aptos para pago", async () => {
     prismaMock.membershipApplication.findUnique.mockResolvedValue({ id: 10, status: ApplicationStatus.PENDING, deletedAt: null });
 
     await expect(service().register(input)).rejects.toMatchObject({ status: 409 });
     expect(storage.uploadFile).not.toHaveBeenCalled();
+  });
+
+  it("si SIE falla solo crea la inscripcion pendiente y no aplica cobertura/cuota", async () => {
+    prismaMock.associateIntegration.findUnique.mockResolvedValueOnce({
+      status: "FAILED",
+      operation: null,
+      externalVoucher: null,
+      externalCuotas: null,
+      requestPayloadSnapshot: {
+        Operacion: "PAGO_MANUAL",
+        servicios: [
+          { concepto: "INSCRIPCION", anno: 2026, monto: 150, moneda: "S/", cortesia: false },
+          { concepto: "CUOTA", anno: 2026, monto: 150, moneda: "S/", cortesia: false },
+        ],
+      },
+    });
+
+    await service().register(input);
+
+    expect(coverage.ensurePendingInscription).toHaveBeenCalledWith(expect.objectContaining({
+      voucher: null,
+      services: expect.any(Array),
+    }));
+    expect(coverage.apply).not.toHaveBeenCalled();
+  });
+
+  it("si SIE sincroniza aplica cobertura con voucher y cuotas", async () => {
+    prismaMock.associateIntegration.findUnique.mockResolvedValueOnce({
+      status: "SYNCED",
+      operation: "PAGO_MANUAL",
+      externalVoucher: 390582,
+      externalCuotas: [
+        { concepto: "INSCRIPCION", anno: 2026, monto: 150, moneda: "S/" },
+        { concepto: "CUOTA", anno: 2026, monto: 150, moneda: "S/", fechaInicio: "2026-12-14", fechaFin: "2027-12-13" },
+      ],
+      requestPayloadSnapshot: { Operacion: "PAGO_MANUAL" },
+    });
+
+    await service().register(input);
+
+    expect(coverage.apply).toHaveBeenCalledWith(expect.objectContaining({ voucher: 390582 }));
+    expect(coverage.ensurePendingInscription).not.toHaveBeenCalled();
   });
 
   it("no permite registrar un segundo pago al mismo expediente", async () => {

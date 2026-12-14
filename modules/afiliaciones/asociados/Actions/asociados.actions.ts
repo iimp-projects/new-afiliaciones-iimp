@@ -17,6 +17,7 @@ import {
 } from "../Services/asociadosQuery";
 import { resolveAssociateAdvancedFilters } from "../Services/asociadosDirectoryFilters";
 import { associateSieProfileService } from "../Services/AssociateSieProfileService";
+import { isSieFallbackEnabled } from "@/modules/afiliaciones/quotas/Config/QuotaSourceConfig";
 
 interface FetchAsociadosParams {
   page?: number;
@@ -102,6 +103,10 @@ function mapSieProfileQuotas(response: Awaited<ReturnType<typeof associateSiePro
 }
 
 async function enrichHistoricalFinancialsFromSie(rows: any[]) {
+  // SIE-QUOTAS-LOCAL-SOURCE-CUTOVER-01: cuando la fuente es PostgreSQL (o el
+  // fallback esta deshabilitado) no se consulta SIE en silencio. La card
+  // conserva "Sin informacion historica" hasta que exista dato local.
+  if (!isSieFallbackEnabled()) return;
   const targets = rows.filter((row) => row.person && row.person.quotas.length === 0);
   await Promise.allSettled(targets.map(async (row) => {
     if (!row.person) return;
@@ -204,6 +209,8 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
                       amount: true,
                       currency: true,
                       accountingStatus: true,
+                      financialStatus: true,
+                      financialDataQuality: true,
                       isPresentInLastSuccessfulSync: true,
                       lastSeenAt: true,
                     },
@@ -248,6 +255,8 @@ export async function fetchAsociadosAction(params: FetchAsociadosParams) {
                       amount: true,
                       currency: true,
                       accountingStatus: true,
+                      financialStatus: true,
+                      financialDataQuality: true,
                       isPresentInLastSuccessfulSync: true,
                       lastSeenAt: true,
                     },

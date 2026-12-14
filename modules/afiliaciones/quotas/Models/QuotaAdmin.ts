@@ -13,6 +13,7 @@ export type QuotaAdminFilters = {
   membershipStatus?: string;
   accountingStatus?: QuotaAccountingStatus;
   financialStatus?: QuotaFinancialStatus;
+  paidOnly?: boolean;
   currency?: string;
   concept?: QuotaConcept;
   pendingMin?: string;
@@ -130,6 +131,8 @@ export type QuotaHistoryRow = {
   documentDate?: string | null;
   contractVersion?: string | null;
   financialDataQuality?: unknown;
+  paymentSource?: "MANUAL" | "PASARELA" | null;
+  paymentTotalAmount?: string | null;
   lastSeenAt: Date;
   isPresentInLastSuccessfulSync: boolean;
 };
@@ -145,6 +148,65 @@ export type QuotaIncidenceRow = {
   startedAt: Date;
   finishedAt: Date | null;
   resolved: boolean;
+};
+
+export type QuotaRegistrationBilling = {
+  receiptType: string | null;
+  documentType: string | null;
+  documentNumber: string | null;
+  businessName: string | null;
+  billingAddress: string | null;
+  billingContact: string | null;
+  billingEmail: string | null;
+  verificationStatus: string | null;
+  verificationSource: string | null;
+  verifiedTaxStatus: string | null;
+  verifiedTaxCondition: string | null;
+  verifiedAt: string | null;
+};
+
+export type QuotaRegistrationPayment = {
+  id: number;
+  source: "PASARELA" | "MANUAL";
+  gateway: string;
+  method: string | null;
+  brand: string | null;
+  maskedCard: string | null;
+  transactionId: string | null;
+  authorizationCode: string | null;
+  reference: string | null;
+  comment: string | null;
+  createdAt: string | null;
+  paidAt: string | null;
+  totalAmount: string | null;
+  currency: string | null;
+  registrationAmount: string | null;
+  membershipFeeAmount: string | null;
+  billing: QuotaRegistrationBilling | null;
+  proof: { fileName: string | null; mimeType: string | null; fileUrl: string } | null;
+};
+
+export type QuotaRegistrationData = {
+  names: string | null;
+  fatherLastName: string | null;
+  motherLastName: string | null;
+  birthDate: string | null;
+  gender: string | null;
+  email: string | null;
+  secondaryEmail: string | null;
+  phone: string | null;
+  address: string | null;
+  department: string | null;
+  province: string | null;
+  district: string | null;
+  country: string | null;
+  companyName: string | null;
+  companyTaxId: string | null;
+  positionName: string | null;
+  workEmail: string | null;
+  workPhone: string | null;
+  workAddress: string | null;
+  payment: QuotaRegistrationPayment | null;
 };
 
 export type QuotaAssociateDetail = {
@@ -183,6 +245,7 @@ export type QuotaAssociateDetail = {
     isPresentInLastSuccessfulSync: boolean;
   }>;
   incidences: Array<{ status: QuotaSyncItemStatus; errorCode: string | null; attempts: number; startedAt: Date; finishedAt: Date | null }>;
+  registration?: QuotaRegistrationData;
 };
 
 export type QuotaSyncRunRow = {

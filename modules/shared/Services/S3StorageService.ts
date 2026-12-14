@@ -113,12 +113,17 @@ export class S3StorageService {
     return key;
   }
 
-  public async getPresignedUrl(fileUrl: string, allowedPrefixes: readonly string[], allowedKeys: readonly string[] = []): Promise<string> {
+  public async getPresignedUrl(
+    fileUrl: string,
+    allowedPrefixes: readonly string[],
+    allowedKeys: readonly string[] = [],
+    expiresInSeconds = 900,
+  ): Promise<string> {
     try {
       const key = this.getObjectKey(fileUrl);
       if (!isObjectKeyAllowed(key, allowedPrefixes, allowedKeys)) throw new Error("No tiene acceso a este archivo.");
 
-      return await this.signKey(key);
+      return await this.signKey(key, expiresInSeconds);
     } catch (error) {
       console.error("[S3StorageService] Error generando firma S3:", error);
       throw error instanceof Error ? error : new Error("No se pudo autorizar el archivo.");
@@ -198,13 +203,13 @@ export class S3StorageService {
     }
   }
 
-  private async signKey(key: string): Promise<string> {
+  private async signKey(key: string, expiresInSeconds = 900): Promise<string> {
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
     });
 
-    return getSignedUrl(this.client, command, { expiresIn: 900 });
+    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
   }
 
   private extensionFor(mimeType: string): string {

@@ -60,19 +60,19 @@ export const securityModuleDefinition: ModuleDefinition = {
             order: 18,
             children: [
                 {
-                    id: "nav-sie-enrollments",
+                    id: "nav-eventos-inscripciones",
                     title: "Inscripciones",
-                    href: "/intranet/sie/inscripciones",
+                    href: "/intranet/eventos/inscripciones",
                     icon: "ClipboardList",
                     order: 1,
-                    permission: { action: "manage", subject: "all" }
+                    permission: { action: "read", subject: "quotas" }
                 },
                 {
                     id: "nav-eventos-cuotas",
                     title: "Cuotas",
                     href: "/intranet/eventos/cuotas",
                     icon: "Coins",
-                    order: 2,
+                    order: 3,
                     permission: { action: "read", subject: "quotas" }
                 }
             ]
@@ -128,6 +128,22 @@ export const securityModuleDefinition: ModuleDefinition = {
                     icon: "Database",
                     order: 5,
                     permission: { action: "read", subject: "catalogs" }
+                },
+                {
+                    id: "nav-sie-associates",
+                    title: "SIE de asociados",
+                    href: "/intranet/sie/inscripciones",
+                    icon: "Cloud",
+                    order: 6,
+                    permission: { action: "manage", subject: "all" }
+                },
+                {
+                    id: "nav-admin-pending-reviews",
+                    title: "Revisiones pendientes",
+                    href: "/intranet/administracion/revisiones-pendientes",
+                    icon: "Mail",
+                    order: 7,
+                    permission: { action: "read", subject: "applications" }
                 }
             ]
         },

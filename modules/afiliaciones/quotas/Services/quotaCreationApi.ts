@@ -25,11 +25,22 @@ export async function previewQuotaCreation(personId: number, signal?: AbortSigna
   return payload.data as QuotaCreationPreview;
 }
 
-export async function createQuota(personId: number, idempotencyKey: string): Promise<QuotaCreationResult> {
+export type QuotaLocalCreatePayload = {
+  concept?: "CUOTA" | "INSCRIPCION";
+  year?: number;
+  quotaNumber?: number;
+  amount?: number | string;
+  currency?: "S/" | "US$";
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  membershipType?: string;
+};
+
+export async function createQuota(personId: number, idempotencyKey: string, extra: QuotaLocalCreatePayload = {}): Promise<QuotaCreationResult> {
   const response = await fetch(`/api/afiliaciones/quotas/associates/${personId}/new-quota`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ idempotencyKey }),
+    body: JSON.stringify({ idempotencyKey, ...extra }),
     cache: "no-store",
   });
   const payload = await readPayload(response);

@@ -283,7 +283,10 @@ describe("InstitutionalAssociateCodeService", () => {
       },
     });
     const result = await new InstitutionalAssociateCodeService(dbWith(client)).generate({ ...input, applicationId: 42 });
-    expect(result).toMatchObject({ code: "00452", created: false, reason: "SIE_INTEGRATION_EXISTING" });
+    expect(result).toMatchObject({ code: "00101", created: true });
+    expect(client.sieAssociateRecord.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ provider: "AFILIACIONES", externalCode: "00101", origin: "AFILIACIONES_GENERATED" }),
+    }));
   });
 
   it("acepta un actor técnico con origen auditable", async () => {
@@ -303,9 +306,10 @@ describe("InstitutionalAssociateCodeService", () => {
     );
   });
 
-  it("bloquea si el alta SIE sigue habilitada", async () => {
+  it("permite generar el c��digo local aunque las escrituras SIE sigan habilitadas", async () => {
     process.env.ASSOCIATES_WRITES_ENABLED = "true";
-    await expectCode(new InstitutionalAssociateCodeService(dbWith(tx())).generate(input), "SIE_WRITES_STILL_ENABLED");
+    const result = await new InstitutionalAssociateCodeService(dbWith(tx())).generate(input);
+    expect(result).toMatchObject({ code: "00101", created: true });
   });
 
   it("usa política BLOCK por defecto y permite ALERT_AND_SKIP", () => {

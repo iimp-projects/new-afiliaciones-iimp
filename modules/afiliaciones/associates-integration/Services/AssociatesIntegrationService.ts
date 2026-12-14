@@ -1,5 +1,6 @@
 import { AssociateIntegrationAttemptResult, AssociateIntegrationStatus, AssociateIntegrationTrigger } from "@prisma/client";
 import { ManualPostVoucherTaskService } from "../../payments/Services/ManualPostVoucherTaskService";
+import { linkSieInstitutionalIdentityFromApplication } from "./SieInstitutionalIdentityLinkService";
 import { isInternalCodeGenerationEnabled } from "../../asociados/Services/InstitutionalAssociateCodeService";
 import type {
   AssociateIntegrationRecord,
@@ -11,6 +12,8 @@ import type {
   SieAssociateStateQuota,
 } from "../Models/AssociateIntegration";
 import { AssociateIntegrationRepository } from "../Repositories/AssociateIntegrationRepository";
+import { findIntegrationIdByInscription } from "../Repositories/AssociateIntegrationInscriptionLookup";
+import { listIntegrationCorrectionHistory } from "../Repositories/AssociateIntegrationCorrectionHistory";
 import type {
   AssociateIntegrationError,
   AssociateIntegrationTransaction,
@@ -23,6 +26,7 @@ import { AssociatesPayloadMapper, AssociatesPayloadValidationError, toSieDocumen
 import {
   AssociateIntegrationSnapshotBuilder,
   AssociateSnapshotBuildError,
+  type AssociateSnapshotPaymentProof,
   type AssociateSnapshotSource,
 } from "./AssociateIntegrationSnapshotBuilder";
 import type { ActivePaymentIntegrationSource } from "../../payments/Repositories/Interfaces/IPaymentRepository";
@@ -62,14 +66,16 @@ export class AssociatesIntegrationService {
   prepareManualPayment(
     source: ActivePaymentIntegrationSource,
     tx: AssociateIntegrationTransaction,
+    proof?: AssociateSnapshotPaymentProof,
   ): Promise<AssociateIntegrationRecord | null> {
-    return this.prepareActivePayment(source, tx, "PAGO_MANUAL");
+    return this.prepareActivePayment(source, tx, "PAGO_MANUAL", proof);
   }
 
   async prepareActivePayment(
     source: ActivePaymentIntegrationSource,
     tx: AssociateIntegrationTransaction,
     operation: SieAssociateOperation = "PAGO_PASARELA",
+    proof?: AssociateSnapshotPaymentProof,
   ): Promise<AssociateIntegrationRecord | null> {
     if (source.payment.status !== "PAID") return null;
 
@@ -120,6 +126,7 @@ export class AssociatesIntegrationService {
               channel: source.payment.paymentChannel,
               cardType: source.payment.cardType,
               fecha: source.payment.paymentDate,
+              ...(proof ? { proof } : {}),
             },
             operation,
           ),
@@ -266,6 +273,7 @@ export class AssociatesIntegrationService {
     const documentType = person?.documentType ?? null;
     const attemptHistory = item.attemptHistory ?? [];
     const recoveryCandidate = this.isPreDispatchRecoveryCandidate(item, attemptHistory.length);
+    const correctionHistory = await listIntegrationCorrectionHistory(item.id);
     return {
       integrationId: item.id,
       applicationId: item.applicationId,
@@ -275,6 +283,8 @@ export class AssociatesIntegrationService {
       trigger: item.trigger,
       status: item.status,
       recoveryCandidate,
+      canCorrect: item.status === "FAILED",
+      correctionHistory,
       attempts: item.attempts,
       lastAttemptAt: item.lastAttemptAt,
       syncedAt: item.syncedAt,
@@ -317,6 +327,12 @@ export class AssociatesIntegrationService {
       })),
       sanitizedPayloadPreview: toSanitizedPayloadPreview(snapshot),
     };
+  }
+
+  async detailAdminByInscription(personId: number, year?: number) {
+    const integrationId = await findIntegrationIdByInscription(personId, year);
+    if (!integrationId) return null;
+    return this.detailAdmin(integrationId);
   }
 
   async retryManual(id: number, userId: number) {
@@ -635,6 +651,15 @@ export class AssociatesIntegrationService {
       errorCode: outcome.errorCode ?? null,
     });
 
+    if (integration?.status === AssociateIntegrationStatus.SYNCED) {
+      await linkSieInstitutionalIdentityFromApplication({
+        applicationId: integration.applicationId,
+        externalAssociateCode: integration.externalAssociateCode ?? null,
+      }).catch((error) => {
+        console.warn("[SIE_IDENTITY_LINK] No se pudo vincular el código institucional local.", { integrationId: integration.id, errorName: error instanceof Error ? error.name : "unknown" });
+      });
+    }
+
     // Tarea durable de efectos locales (cobertura/vigencia/carnet/correos) para
     // PAGO_MANUAL confirmado. Recuperable por worker/reinicio sin reenviar POST.
     if (integration?.status === AssociateIntegrationStatus.SYNCED && claimed.requestPayloadSnapshot.Operacion === "PAGO_MANUAL") {
@@ -670,7 +695,10 @@ function toSafeBilling(billing: { receiptType?: string | null; documentType?: st
 }
 
 function toSanitizedPayloadPreview(snapshot: AssociateRequestPayloadSnapshot) {
-  return { Operacion: snapshot.Operacion ?? null, NumeroOperacion: snapshot.Pago?.NumeroOperacion ?? null, TipoPago: snapshot.Pago?.TipoPago ?? null, TipoDocumento: snapshot.TipoDocumento, NumDocumento: maskDocument(snapshot.NumDocumento), Nombres: snapshot.Nombres, ApellidoPaterno: snapshot.ApellidoPaterno, ApellidoMaterno: snapshot.ApellidoMaterno, Tipo: snapshot.Tipo, TipoFacturacion: snapshot.TipoFacturacion, TipDocFacturacion: snapshot.TipDocFacturacion, NumDocFacturacion: maskDocument(snapshot.NumDocFacturacion ?? ""), RazonSocial: snapshot.RazonSocial ?? null, Email: maskEmail(snapshot.Email), Telefono: maskPhone(snapshot.Telefono), servicios: snapshot.servicios.map((service) => ({ concepto: service.concepto, anno: service.anno, moneda: service.moneda, monto: service.monto, cortesia: service.cortesia })) };
+  const comprobante = snapshot.Pago?.Comprobante
+    ? { NombreArchivo: snapshot.Pago.Comprobante.NombreArchivo, Adjunto: true }
+    : null;
+  return { Operacion: snapshot.Operacion ?? null, NumeroOperacion: snapshot.Pago?.NumeroOperacion ?? null, TipoPago: snapshot.Pago?.TipoPago ?? null, Fecha: snapshot.Pago?.Fecha ?? null, Comprobante: comprobante, pdfReference: snapshot.Pago?.pdfReference ?? null, TipoDocumento: snapshot.TipoDocumento, NumDocumento: maskDocument(snapshot.NumDocumento), Nombres: snapshot.Nombres, ApellidoPaterno: snapshot.ApellidoPaterno, ApellidoMaterno: snapshot.ApellidoMaterno, Tipo: snapshot.Tipo, TipoFacturacion: snapshot.TipoFacturacion, TipDocFacturacion: snapshot.TipDocFacturacion, NumDocFacturacion: maskDocument(snapshot.NumDocFacturacion ?? ""), RazonSocial: snapshot.RazonSocial ?? null, Email: maskEmail(snapshot.Email), Telefono: maskPhone(snapshot.Telefono), servicios: snapshot.servicios.map((service) => ({ concepto: service.concepto, anno: service.anno, moneda: service.moneda, monto: service.monto, cortesia: service.cortesia })) };
 }
 
 function maskEmail(value?: string | null) { if (!value || !value.includes("@")) return "—"; const [local, domain] = value.split("@"); return `${local.slice(0, 2)}***@${domain}`; }

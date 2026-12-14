@@ -42,6 +42,16 @@ function toIsoDate(value: Date | null): string | null {
   return value ? value.toISOString().slice(0, 10) : null;
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function asString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
 function pageMeta(page: number, pageSize: number, total: number) {
   return { page, pageSize, total, totalPages: pageSize > 0 ? Math.ceil(total / pageSize) : 0 };
 }
@@ -303,7 +313,7 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
     };
   }
 
-  async getAssociateDetail(personId: number): Promise<QuotaAssociateDetail | null> {
+  async getAssociateDetail(personId: number, year?: number): Promise<QuotaAssociateDetail | null> {
     const latest = await this.getLatestFullRun();
     const person = await this.db.person.findUnique({
       where: { id: personId },
@@ -314,8 +324,33 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
         maternalLastName: true,
         documentType: true,
         documentNumber: true,
+        birthDate: true,
+        gender: true,
         sieAssociateRecords: { where: { provider: { in: ["SIE", "AFILIACIONES"] } }, orderBy: { id: "asc" }, take: 1, select: { sourceType: true, externalCode: true } },
         applications: { where: { status: "COMPLETED", deletedAt: null }, orderBy: { id: "desc" }, take: 1, select: { affiliateType: true } },
+        contacts: { orderBy: [{ isPrimary: "desc" }, { id: "desc" }], take: 1, select: { email: true, phoneNumber: true } },
+        addresses: {
+          orderBy: [{ isPrimary: "desc" }, { id: "desc" }],
+          take: 1,
+          select: {
+            street: true,
+            foreignRegion: true,
+            foreignCity: true,
+            district: { select: { name: true, province: { select: { name: true, department: { select: { name: true } } } } } },
+            country: { select: { name: true } },
+          },
+        },
+        employmentInfos: {
+          orderBy: { updatedAt: "desc" },
+          take: 1,
+          select: {
+            workEmail: true,
+            workPhone: true,
+            workingAddress: true,
+            position: { select: { name: true } },
+            company: { select: { name: true, taxId: true } },
+          },
+        },
         quotas: { orderBy: [{ year: "asc" }, { concept: "asc" }, { quotaNumber: "asc" }], select: {
           id: true, personId: true, institutionalCode: true, concept: true, quotaNumber: true, year: true, currency: true, amount: true,
           accountingStatus: true, paidAt: true, periodStart: true, periodEnd: true, receiptSerie: true, receiptNumber: true, provider: true,
@@ -324,6 +359,169 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
       },
     });
     if (!person) return null;
+    const [latestApplication, coverage] = await Promise.all([
+      this.db.membershipApplication.findFirst({
+        where: { personId, deletedAt: null },
+        orderBy: { updatedAt: "desc" },
+        select: { email: true, phone: true, draftData: true },
+      }),
+      year != null
+        ? this.db.manualPaymentCoverage.findFirst({
+            where: { personId, concept: "INSCRIPCION", year },
+            orderBy: { id: "desc" },
+            select: { paymentId: true },
+          })
+        : Promise.resolve(null),
+    ]);
+    const paymentSelect = {
+      id: true,
+      gateway: true,
+      paymentChannel: true,
+      paymentMethod: true,
+      paymentBrand: true,
+      cardBrand: true,
+      maskedCard: true,
+      transactionId: true,
+      authorizationCode: true,
+      paymentDate: true,
+      createdAt: true,
+      totalAmount: true,
+      currency: true,
+      registrationAmount: true,
+      membershipFeeAmount: true,
+      gatewayPayload: true,
+      billing: {
+        select: {
+          receiptType: true,
+          documentType: true,
+          taxId: true,
+          businessName: true,
+          billingAddress: true,
+          billingContact: true,
+          billingEmail: true,
+          verificationStatus: true,
+          verificationSource: true,
+          verifiedTaxStatus: true,
+          verifiedTaxCondition: true,
+          verifiedAt: true,
+        },
+      },
+      application: {
+        select: {
+          documents: {
+            where: { category: "PAYMENT_VOUCHER" },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { fileUrl: true, fileName: true, mimeType: true },
+          },
+        },
+      },
+    } satisfies Prisma.PaymentSelect;
+    const paidPayments = await this.db.payment.findMany({
+      where: { status: "PAID", application: { personId, deletedAt: null } },
+      orderBy: [{ paymentDate: "desc" }, { id: "desc" }],
+      take: 20,
+      select: paymentSelect,
+    });
+    const coveredPayment = coverage
+      ? await this.db.payment.findFirst({ where: { id: coverage.paymentId, status: "PAID" }, select: paymentSelect })
+      : null;
+    const yearPayment = year != null
+      ? paidPayments.find((payment) => payment.paymentDate?.getUTCFullYear() === year)
+      : null;
+    const selectedPayment = coveredPayment
+      ?? yearPayment
+      ?? paidPayments.find((payment) => payment.billing != null)
+      ?? paidPayments[0]
+      ?? null;
+    const payload = asRecord(selectedPayment?.gatewayPayload);
+    const proofDocument = selectedPayment?.application.documents[0] ?? null;
+    const payloadProofUrl = asString(payload.proofFileUrl);
+    const proofFileUrl = proofDocument?.fileUrl ?? payloadProofUrl;
+    const proof = proofFileUrl
+      ? {
+          fileName: proofDocument?.fileName ?? null,
+          mimeType: proofDocument?.mimeType ?? (proofFileUrl.toLowerCase().includes(".pdf") ? "application/pdf" : null),
+          fileUrl: proofFileUrl,
+        }
+      : null;
+    const payment = selectedPayment
+      ? {
+          id: selectedPayment.id,
+          source: selectedPayment.paymentChannel === "MANUAL" || payload.manualPayment === true || selectedPayment.gateway === "BANK_TRANSFER"
+            ? "MANUAL" as const
+            : "PASARELA" as const,
+          gateway: selectedPayment.gateway,
+          method: selectedPayment.paymentMethod,
+          brand: selectedPayment.paymentBrand ?? selectedPayment.cardBrand ?? null,
+          maskedCard: selectedPayment.maskedCard,
+          transactionId: selectedPayment.transactionId,
+          authorizationCode: selectedPayment.authorizationCode,
+          reference: asString(payload.reference) ?? selectedPayment.transactionId,
+          comment: asString(payload.comment),
+          createdAt: selectedPayment.createdAt.toISOString(),
+          paidAt: selectedPayment.paymentDate ? selectedPayment.paymentDate.toISOString() : null,
+          totalAmount: selectedPayment.totalAmount.toFixed(2),
+          currency: selectedPayment.currency,
+          registrationAmount: selectedPayment.registrationAmount ? selectedPayment.registrationAmount.toFixed(2) : null,
+          membershipFeeAmount: selectedPayment.membershipFeeAmount ? selectedPayment.membershipFeeAmount.toFixed(2) : null,
+          billing: selectedPayment.billing
+            ? {
+                receiptType: selectedPayment.billing.receiptType,
+                documentType: selectedPayment.billing.documentType,
+                documentNumber: selectedPayment.billing.taxId,
+                businessName: selectedPayment.billing.businessName,
+                billingAddress: selectedPayment.billing.billingAddress,
+                billingContact: selectedPayment.billing.billingContact,
+                billingEmail: selectedPayment.billing.billingEmail,
+                verificationStatus: selectedPayment.billing.verificationStatus,
+                verificationSource: selectedPayment.billing.verificationSource,
+                verifiedTaxStatus: selectedPayment.billing.verifiedTaxStatus,
+                verifiedTaxCondition: selectedPayment.billing.verifiedTaxCondition,
+                verifiedAt: selectedPayment.billing.verifiedAt ? selectedPayment.billing.verifiedAt.toISOString() : null,
+              }
+            : null,
+          proof,
+        }
+      : null;
+    const draft = asRecord(latestApplication?.draftData);
+    const personalDraft = asRecord(draft.personalInformation);
+    const employmentDraft = asRecord(draft.employmentInformation);
+    const address = person.addresses[0];
+    const addressText = address
+      ? [
+          address.street,
+          address.district?.name,
+          address.district?.province?.name,
+          address.district?.province?.department?.name,
+          address.country?.name,
+          address.foreignRegion,
+          address.foreignCity,
+        ].filter(Boolean).join(", ") || null
+      : asString(personalDraft.address);
+    const employment = person.employmentInfos[0];
+    const registration: NonNullable<QuotaAssociateDetail["registration"]> = {
+      names: person.firstName ?? asString(personalDraft.names),
+      fatherLastName: person.paternalLastName ?? asString(personalDraft.fatherLastName),
+      motherLastName: person.maternalLastName ?? asString(personalDraft.motherLastName),
+      birthDate: toIsoDate(person.birthDate) ?? asString(personalDraft.birthDate),
+      gender: person.gender ?? asString(personalDraft.gender),
+      email: person.contacts[0]?.email ?? asString(latestApplication?.email) ?? asString(personalDraft.primaryEmail),
+      secondaryEmail: asString(personalDraft.secondaryEmail),
+      phone: person.contacts[0]?.phoneNumber ?? asString(latestApplication?.phone) ?? asString(personalDraft.phone),
+      address: addressText || asString(personalDraft.address),
+      department: address?.district?.province?.department?.name ?? null,
+      province: address?.district?.province?.name ?? null,
+      district: address?.district?.name ?? null,
+      country: address?.country?.name ?? asString(personalDraft.country) ?? null,
+      companyName: employment?.company?.name ?? asString(employmentDraft.companyName),
+      companyTaxId: employment?.company?.taxId ?? null,
+      positionName: employment?.position?.name ?? asString(employmentDraft.positionName),
+      workEmail: employment?.workEmail ?? asString(employmentDraft.workEmail),
+      workPhone: employment?.workPhone ?? asString(employmentDraft.workPhone),
+      workAddress: employment?.workingAddress ?? asString(employmentDraft.workingAddress),
+      payment,
+    };
     const categoryCode = person.sieAssociateRecords[0]?.sourceType ?? null;
     const category = categoryCode ? await this.db.membershipCategory.findUnique({ where: { code: categoryCode }, select: { name: true, mappedAffiliateType: true } }) : null;
     const item = latest ? await this.db.quotaSyncItem.findFirst({ where: { syncRunId: latest.id, personId: person.id } }) : null;
@@ -397,6 +595,7 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
       incidences: item && (item.status !== "SUCCEEDED" || item.errorCode)
         ? [{ status: item.status, errorCode: item.errorCode, attempts: item.attempts, startedAt: item.startedAt, finishedAt: item.finishedAt }]
         : [],
+      registration,
     };
   }
 
@@ -406,28 +605,41 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
     if (filters.concept) where.concept = filters.concept;
     if (filters.currency) where.currency = filters.currency;
     if (filters.accountingStatus) where.accountingStatus = filters.accountingStatus;
+    const andConditions: Prisma.AssociateQuotaWhereInput[] = [];
+    if (filters.paidOnly) {
+      andConditions.push({
+        OR: [
+          { financialStatus: "PAGADA" },
+          { accountingStatus: "EN_VOUCHER" },
+          { paidAt: { not: null } },
+        ],
+      });
+    }
     if (filters.year != null) where.year = filters.year;
     else if (filters.yearFrom != null || filters.yearTo != null) where.year = { gte: filters.yearFrom ?? 1900, lte: filters.yearTo ?? 2100 };
     if (!filters.includeAbsent) where.isPresentInLastSuccessfulSync = true;
     if (filters.search) {
       const search = filters.search;
-      where.OR = [
-        { institutionalCode: { contains: search, mode: "insensitive" } },
-        { person: { is: { OR: [
-          { firstName: { contains: search, mode: "insensitive" } },
-          { paternalLastName: { contains: search, mode: "insensitive" } },
-          { maternalLastName: { contains: search, mode: "insensitive" } },
-          { documentNumber: { contains: search, mode: "insensitive" } },
-        ] } } },
-      ];
+      andConditions.push({
+        OR: [
+          { institutionalCode: { contains: search, mode: "insensitive" } },
+          { person: { is: { OR: [
+            { firstName: { contains: search, mode: "insensitive" } },
+            { paternalLastName: { contains: search, mode: "insensitive" } },
+            { maternalLastName: { contains: search, mode: "insensitive" } },
+            { documentNumber: { contains: search, mode: "insensitive" } },
+          ] } } },
+        ],
+      });
     }
+    if (andConditions.length) where.AND = andConditions;
     const orderBy: Prisma.AssociateQuotaOrderByWithRelationInput[] = filters.sort === "institutionalCode"
       ? [{ institutionalCode: filters.direction ?? "asc" }, { year: "desc" }]
       : filters.sort === "lastSync"
         ? [{ lastSeenAt: filters.direction ?? "desc" }]
         : filters.sort === "name"
-          ? [{ person: { paternalLastName: filters.direction ?? "asc" } }, { year: "desc" }]
-          : [{ year: "desc" }, { concept: "asc" }, { quotaNumber: "asc" }];
+          ? [{ paidAt: { sort: "desc", nulls: "last" } }, { year: "desc" }, { person: { paternalLastName: filters.direction ?? "asc" } }, { id: "asc" }]
+          : [{ paidAt: { sort: "desc", nulls: "last" } }, { year: "desc" }, { concept: "asc" }, { quotaNumber: "asc" }, { id: "asc" }];
     const [total, records] = await Promise.all([
       this.db.associateQuota.count({ where }),
       this.db.associateQuota.findMany({
@@ -451,9 +663,59 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
     const codes = [...new Set(categoryByPerson.values())];
     const categories = codes.length ? await this.db.membershipCategory.findMany({ where: { code: { in: codes } }, select: { code: true, name: true } }) : [];
     const categoryName = new Map(categories.map((category) => [category.code, category.name]));
+    const paymentSourceByCoverage = new Map<string, "MANUAL" | "PASARELA">();
+    const paymentSourceByPersonYear = new Map<string, "MANUAL" | "PASARELA">();
+    const paymentTotalByCoverage = new Map<string, string>();
+    const paymentTotalByPersonYear = new Map<string, string>();
+    if (personIds.length) {
+      const coverageRows = await this.db.manualPaymentCoverage.findMany({
+        where: { personId: { in: personIds } },
+        select: { personId: true, concept: true, year: true, quotaNumber: true, paymentId: true },
+      });
+      const coveragePaymentIds = [...new Set(coverageRows.map((coverage) => coverage.paymentId))];
+      const paidPayments = await this.db.payment.findMany({
+        where: {
+          status: "PAID",
+          OR: [
+            { application: { personId: { in: personIds }, deletedAt: null } },
+            ...(coveragePaymentIds.length ? [{ id: { in: coveragePaymentIds } }] : []),
+          ],
+        },
+        orderBy: [{ paymentDate: "desc" }, { id: "desc" }],
+        select: { id: true, gateway: true, paymentChannel: true, gatewayPayload: true, paymentDate: true, totalAmount: true, application: { select: { personId: true } } },
+      });
+      const sourceById = new Map<number, "MANUAL" | "PASARELA">();
+      const totalById = new Map<number, string>();
+      for (const payment of paidPayments) {
+        const payload = asRecord(payment.gatewayPayload);
+        const source: "MANUAL" | "PASARELA" = payment.paymentChannel === "MANUAL" || payload.manualPayment === true || payment.gateway === "BANK_TRANSFER" ? "MANUAL" : "PASARELA";
+        sourceById.set(payment.id, source);
+        const total = payment.totalAmount.toFixed(2);
+        totalById.set(payment.id, total);
+        const appPersonId = payment.application.personId;
+        if (appPersonId == null) continue;
+        const yearKey = payment.paymentDate ? `${appPersonId}|${payment.paymentDate.getUTCFullYear()}` : `${appPersonId}|`;
+        if (!paymentSourceByPersonYear.has(yearKey)) paymentSourceByPersonYear.set(yearKey, source);
+        if (!paymentTotalByPersonYear.has(yearKey)) paymentTotalByPersonYear.set(yearKey, total);
+      }
+      for (const coverage of coverageRows) {
+        const source = sourceById.get(coverage.paymentId);
+        const key = `${coverage.personId}|${coverage.concept}|${coverage.year}|${coverage.quotaNumber ?? ""}`;
+        if (source) paymentSourceByCoverage.set(key, source);
+        const total = totalById.get(coverage.paymentId);
+        if (total) paymentTotalByCoverage.set(key, total);
+      }
+    }
     return {
       data: records.map((record) => {
         const code = record.personId != null ? categoryByPerson.get(record.personId) ?? null : null;
+        const coverageKey = record.personId != null ? `${record.personId}|${record.concept}|${record.year}|${record.quotaNumber ?? ""}` : null;
+        const paymentSource = coverageKey
+          ? paymentSourceByCoverage.get(coverageKey) ?? (record.personId != null ? paymentSourceByPersonYear.get(`${record.personId}|${record.year}`) ?? null : null)
+          : null;
+        const paymentTotalAmount = record.concept === "INSCRIPCION" && coverageKey
+          ? paymentTotalByCoverage.get(coverageKey) ?? (record.personId != null ? paymentTotalByPersonYear.get(`${record.personId}|${record.year}`) ?? null : null)
+          : null;
         return {
           id: record.id,
           personId: record.personId,
@@ -488,6 +750,8 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
           documentDate: toIsoDate(record.documentDate),
           contractVersion: record.contractVersion,
           financialDataQuality: record.financialDataQuality,
+          paymentSource,
+          paymentTotalAmount,
           lastSeenAt: record.lastSeenAt,
           isPresentInLastSuccessfulSync: record.isPresentInLastSuccessfulSync,
         };

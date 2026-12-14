@@ -28,7 +28,12 @@ export class PrismaQuotaRepository implements IQuotaRepository, IFinancialQuotaR
 
       let markedNotPresent = 0;
       if (input.personId != null) {
-        const where: Prisma.AssociateQuotaWhereInput = { personId: input.personId };
+        // SIE-QUOTAS-LOCAL-SOURCE-CUTOVER-01: las cuotas creadas localmente
+        // (provider AFILIACIONES) no existen en el contrato SIE. Una
+        // sincronizacion SIE posterior no debe ocultarlas ni marcarlas como
+        // ausentes; se preservan intactas para no perder informacion creada
+        // despues del cutover.
+        const where: Prisma.AssociateQuotaWhereInput = { personId: input.personId, NOT: { provider: "AFILIACIONES" } };
         if (seenSourceKeys.length > 0) where.sourceKey = { notIn: seenSourceKeys };
         const result = await tx.associateQuota.updateMany({
           where,

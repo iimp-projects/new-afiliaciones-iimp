@@ -15,9 +15,22 @@ export class QuotaQueryService {
     return { ...page, data: page.data.map((row) => ({ ...row, documentNumber: canViewDocument ? row.documentNumber : maskDocumentNumber(row.documentNumber) })) };
   }
 
-  async getAssociateDetail(personId: number, canViewDocument: boolean): Promise<QuotaAssociateDetail | null> {
-    const detail = await this.repository.getAssociateDetail(personId);
+  async getAssociateDetail(personId: number, canViewDocument: boolean, year?: number): Promise<QuotaAssociateDetail | null> {
+    const detail = await this.repository.getAssociateDetail(personId, year);
     if (!detail) return null;
-    return canViewDocument ? detail : { ...detail, identity: { ...detail.identity, documentNumber: maskDocumentNumber(detail.identity.documentNumber) } };
+    if (canViewDocument) return detail;
+    const billing = detail.registration?.payment?.billing;
+    return {
+      ...detail,
+      identity: { ...detail.identity, documentNumber: maskDocumentNumber(detail.identity.documentNumber) },
+      registration: detail.registration
+        ? {
+            ...detail.registration,
+            payment: detail.registration.payment && billing
+              ? { ...detail.registration.payment, billing: { ...billing, documentNumber: maskDocumentNumber(billing.documentNumber) } }
+              : detail.registration.payment,
+          }
+        : detail.registration,
+    };
   }
 }

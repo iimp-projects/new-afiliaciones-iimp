@@ -8,6 +8,8 @@ import type { AssociatePaymentSnapshot, AssociateRequestPayloadSnapshot, SieAsso
 import { PrismaVoucherRequestStore } from "../Repositories/PrismaVoucherRequestStore";
 import type { IVoucherRequestStore } from "../Repositories/Interfaces/IVoucherRequestStore";
 import { FinancialObligationReservationService, type ReservationPort } from "@/modules/afiliaciones/payments/Reservations/FinancialObligationReservationService";
+import { QuotaObligationStateService } from "@/modules/afiliaciones/quotas/Services/QuotaObligationStateService";
+import { getQuotaReadSource } from "@/modules/afiliaciones/quotas/Config/QuotaSourceConfig";
 import {
   VoucherRequestError,
   type CreateVoucherRequestInput,
@@ -27,6 +29,7 @@ type Dependencies = {
   client?: SieClient;
   mapper?: AssociatesPayloadMapper;
   reservations?: ReservationPort;
+  obligations?: QuotaObligationStateService;
   now?: () => Date;
 };
 
@@ -60,6 +63,7 @@ export class ManualVoucherRequestService {
   private readonly store: IVoucherRequestStore;
   private readonly mapper: AssociatesPayloadMapper;
   private readonly reservations: ReservationPort;
+  private readonly obligations: QuotaObligationStateService;
   private readonly now: () => Date;
   private clientOverride: SieClient | null;
 
@@ -67,6 +71,7 @@ export class ManualVoucherRequestService {
     this.store = deps.store ?? new PrismaVoucherRequestStore();
     this.mapper = deps.mapper ?? new AssociatesPayloadMapper();
     this.reservations = deps.reservations ?? new FinancialObligationReservationService();
+    this.obligations = deps.obligations ?? new QuotaObligationStateService();
     this.now = deps.now ?? (() => new Date());
     this.clientOverride = deps.client ?? null;
   }
@@ -77,7 +82,7 @@ export class ManualVoucherRequestService {
 
   async preview(personId: number): Promise<VoucherPreview> {
     const person = await this.requirePerson(personId);
-    const state = await this.loadState(person);
+    const state = await this.loadObligationState(person);
     let type: "A" | "E" = "A";
     try {
       type = this.resolveMembership(state).type;
@@ -109,10 +114,11 @@ export class ManualVoucherRequestService {
     const selection = normalizeSelection(input.selection);
 
     const person = await this.requirePerson(input.personId);
-    const state = await this.loadState(person);
+    const state = await this.loadObligationState(person);
     const { type } = this.resolveMembership(state);
 
     const lines = this.validateSelection(state, selection);
+    await this.assertEmissionSupported(person, selection);
     const currency = lines[0].moneda;
     if (lines.some((line) => line.moneda !== currency)) throw new VoucherRequestError("No se pueden mezclar monedas en una misma solicitud.", "CURRENCY_MISMATCH", 409);
 
@@ -197,7 +203,7 @@ export class ManualVoucherRequestService {
     const record = await this.requireRequest(requestId);
     if (!record.personId) throw new VoucherRequestError("La solicitud no tiene asociado vinculado.", "PERSON_NOT_FOUND", 409);
     const person = await this.requirePerson(record.personId);
-    const state = await this.loadState(person);
+    const state = await this.loadSieState(person);
     const reconciled = await this.store.reconcileFromState(person.personId, state);
     void actorUserId;
 
@@ -304,7 +310,7 @@ export class ManualVoucherRequestService {
 
   private async tryReconcileAfterUncertain(person: VoucherPersonSource, record: VoucherRequestRecord): Promise<VoucherOperationResult | null> {
     try {
-      const state = await this.loadState(person);
+      const state = await this.loadSieState(person);
       const statuses = selectionStatuses(record.services, state);
       if (!statuses.some((value) => value === "EnVoucher" || value === "Facturado")) return null;
       const generatedAt = this.now();
@@ -416,8 +422,33 @@ export class ManualVoucherRequestService {
     return record;
   }
 
-  private async loadState(person: VoucherPersonSource): Promise<SieAssociateState> {
+  private async loadSieState(person: VoucherPersonSource): Promise<SieAssociateState> {
     return this.client().getAssociateStateForQuotas({ tipoDocumento: toSieDocumentType(person.documentType), numDocumento: person.documentNumber });
+  }
+
+  /**
+   * Identificacion/consulta de obligaciones segun la fuente configurada:
+   * PostgreSQL (local) o SIE. En PostgreSQL no se consulta SIE para conocer las
+   * obligaciones; la emision del voucher sigue usando el contrato institucional.
+   */
+  private async loadObligationState(person: VoucherPersonSource): Promise<SieAssociateState> {
+    if (getQuotaReadSource() === "POSTGRES") return this.obligations.loadFromPostgres(person);
+    return this.loadSieState(person);
+  }
+
+  /**
+   * Con fuente PostgreSQL, las obligaciones exclusivamente locales no existen en
+   * el contrato SIE y no pueden emitirse como voucher institucional. Se bloquea
+   * de forma explicita para evitar vouchers inciertos o rechazados.
+   */
+  private async assertEmissionSupported(person: VoucherPersonSource, selection: VoucherServiceSelection[]): Promise<void> {
+    if (getQuotaReadSource() !== "POSTGRES") return;
+    if (await this.obligations.allSieBacked(person.personId, selection)) return;
+    throw new VoucherRequestError(
+      "La cuota seleccionada existe solo en Afiliaciones y aun no esta reconocida por el contrato institucional de voucher. Contacte a Facturacion para sincronizarla antes de emitir el voucher.",
+      "LOCAL_VOUCHER_UNSUPPORTED",
+      409,
+    );
   }
 
   private client(): SieClient {

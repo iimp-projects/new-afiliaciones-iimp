@@ -13,15 +13,15 @@ import { PaymentConfirmationEmailService } from "./PaymentConfirmationEmailServi
 import { PaymentAmountResolver } from "./PaymentAmountResolver";
 import { getMembershipYear } from "@/modules/afiliaciones/associates-integration/Utils/MembershipYear";
 
-const MAX_BYTES = 10 * 1024 * 1024;
-const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const MAX_BYTES = 5 * 1024 * 1024;
+const SIE_PROOF_REFERENCE_TTL_SECONDS = 7 * 24 * 60 * 60;
+const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 const ALLOWED_METHODS: PaymentMethod[] = [PaymentMethod.BANK_TRANSFER, PaymentMethod.CASH, PaymentMethod.UNKNOWN];
 
 function matchesDeclaredType(buffer: Buffer, mimeType: string): boolean {
   if (mimeType === "application/pdf") return buffer.subarray(0, 5).toString("ascii") === "%PDF-";
   if (mimeType === "image/jpeg") return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
   if (mimeType === "image/png") return buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  if (mimeType === "image/webp") return buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP";
   return false;
 }
 
@@ -118,8 +118,9 @@ export class ManualPaymentRegistrationService {
     if (input.comment && input.comment.length > 1000) throw new ManualPaymentError("El comentario no puede superar los 1000 caracteres.", 400);
     if (Number.isNaN(input.paidAt.getTime())) throw new ManualPaymentError("La fecha de pago no es válida.", 400);
     if (input.paidAt.getTime() > Date.now() + 5 * 60 * 1000) throw new ManualPaymentError("La fecha de pago no puede ser futura.", 400);
-    if (input.proof.sizeBytes < 1 || input.proof.sizeBytes > MAX_BYTES) throw new ManualPaymentError("El comprobante debe pesar como máximo 10 MB.", 413);
-    if (!ALLOWED_TYPES.includes(input.proof.mimeType)) throw new ManualPaymentError("El comprobante debe ser PDF, JPG, PNG o WEBP.", 415);
+    if (!input.proof.fileName.trim()) throw new ManualPaymentError("El nombre del archivo del comprobante es obligatorio.", 400);
+    if (input.proof.sizeBytes < 1 || input.proof.sizeBytes > MAX_BYTES) throw new ManualPaymentError("El comprobante debe pesar como máximo 5 MB.", 413);
+    if (!ALLOWED_TYPES.includes(input.proof.mimeType)) throw new ManualPaymentError("El comprobante debe ser PDF, JPG o PNG.", 415);
     if (!matchesDeclaredType(input.proof.buffer, input.proof.mimeType)) throw new ManualPaymentError("El contenido del comprobante no coincide con un formato permitido.", 415);
     const resolvedBilling = input.billing ? validateManualBilling(input.billing) : null;
 
@@ -171,13 +172,20 @@ export class ManualPaymentRegistrationService {
     if (existingPaid) throw new ManualPaymentError("El expediente ya tiene un pago registrado.", 409);
     if (duplicateReference) throw new ManualPaymentError("La referencia de pago ya fue registrada en otro expediente.", 409);
 
+    const proofFolder = `afiliaciones/applications/${input.applicationId}/documents`;
     const proofKey = await this.storage.uploadFile(
       input.proof.buffer,
       input.proof.fileName,
       input.proof.mimeType,
-      `afiliaciones/applications/${input.applicationId}/documents`,
+      proofFolder,
     );
     const warnings: string[] = [];
+    let proofReferenceUrl = proofKey;
+    try {
+      proofReferenceUrl = await this.storage.getPresignedUrl(proofKey, [proofFolder], [], SIE_PROOF_REFERENCE_TTL_SECONDS);
+    } catch {
+      warnings.push("No se pudo generar el enlace firmado del comprobante para SIE.");
+    }
     let paymentId = 0;
     let integrationId: number | null = null;
     let applicationStatus: ApplicationStatus = application.status;
@@ -239,7 +247,9 @@ export class ManualPaymentRegistrationService {
         } else {
           try {
             const source = await this.repository.findActivePaymentIntegrationSource(payment.id, tx);
-            const prepared = source ? await this.integration.prepareManualPayment(source, tx) : null;
+            const prepared = source
+              ? await this.integration.prepareManualPayment(source, tx, { fileName: input.proof.fileName, content: input.proof.buffer, url: proofReferenceUrl })
+              : null;
             if (prepared) integrationId = prepared.id;
           } catch (error) {
             warnings.push("No se pudo preparar la integración con SIE; el pago quedó registrado y puede reintentarse.");
@@ -292,32 +302,29 @@ export class ManualPaymentRegistrationService {
     try {
       const integration = await prisma.associateIntegration.findUnique({
         where: { applicationId: input.applicationId },
-        select: { status: true, operation: true, externalVoucher: true, externalCuotas: true },
+        select: { status: true, operation: true, externalVoucher: true, externalCuotas: true, requestPayloadSnapshot: true },
       });
-      if (integration?.status === "SYNCED" && integration.operation === "PAGO_MANUAL" && integration.externalVoucher != null && application.personId) {
-        const services = Array.isArray(integration.externalCuotas)
-          ? (integration.externalCuotas as Array<Record<string, unknown>>)
-              .map((item): CoverageServiceLine | null => {
-                const concept = item.concepto === "INSCRIPCION" ? "INSCRIPCION" : item.concepto === "CUOTA" ? "CUOTA" : null;
-                const anno = Number(item.anno);
-                const monto = Number(item.monto);
-                const moneda = typeof item.moneda === "string" ? item.moneda : null;
-                if (!concept || !Number.isSafeInteger(anno) || !Number.isFinite(monto) || !moneda) return null;
-                return { concept, anno, monto, moneda, fechaInicio: typeof item.fechaInicio === "string" ? item.fechaInicio : null, fechaFin: typeof item.fechaFin === "string" ? item.fechaFin : null };
-              })
-              .filter((line): line is CoverageServiceLine => line !== null)
-          : [];
+      const snapshot = integration?.requestPayloadSnapshot as { Operacion?: string; servicios?: unknown } | null;
+      const isManualPayment = integration?.operation === "PAGO_MANUAL" || snapshot?.Operacion === "PAGO_MANUAL";
+      if (isManualPayment && application.personId) {
+        const externalServices = parseCoverageServices(integration?.externalCuotas);
+        const services = externalServices.length > 0 ? externalServices : parseCoverageServices(snapshot?.servicios);
         if (services.length > 0) {
-          await this.coverage.apply({
+          const syncedVoucher = integration?.status === "SYNCED" ? integration.externalVoucher ?? null : null;
+          const baseInput = {
             personId: application.personId,
             documentType: application.documentType,
             documentNumber: application.documentNumber,
             paymentId,
-            voucher: integration.externalVoucher,
             membershipType: application.affiliateType === "STUDENT" ? "Estudiante" : "Activo",
             services,
             coveredAt: input.paidAt,
-          });
+          };
+          if (syncedVoucher != null) {
+            await this.coverage.apply({ ...baseInput, voucher: syncedVoucher });
+          } else {
+            await this.coverage.ensurePendingInscription({ ...baseInput, voucher: null });
+          }
         }
       }
     } catch (error) {
@@ -333,6 +340,20 @@ export class ManualPaymentRegistrationService {
 
     return { paymentId, applicationStatus, warnings };
   }
+}
+
+function parseCoverageServices(raw: unknown): CoverageServiceLine[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as Array<Record<string, unknown>>)
+    .map((item): CoverageServiceLine | null => {
+      const concept = item.concepto === "INSCRIPCION" ? "INSCRIPCION" : item.concepto === "CUOTA" ? "CUOTA" : null;
+      const anno = Number(item.anno);
+      const monto = Number(item.monto);
+      const moneda = typeof item.moneda === "string" ? item.moneda : null;
+      if (!concept || !Number.isSafeInteger(anno) || !Number.isFinite(monto) || !moneda) return null;
+      return { concept, anno, monto, moneda, fechaInicio: typeof item.fechaInicio === "string" ? item.fechaInicio : null, fechaFin: typeof item.fechaFin === "string" ? item.fechaFin : null };
+    })
+    .filter((line): line is CoverageServiceLine => line !== null);
 }
 
 const BILLING_DOCUMENT_TYPE: Partial<Record<DocumentType, BillingDocumentType>> = {

@@ -40,7 +40,8 @@ describe("NavigationService - Application Service", () => {
 
         const adminNode = tree.find((node) => node.id === "group-administracion");
         expect(adminNode).toBeDefined();
-        expect(adminNode?.children?.length).toBe(3);
+        expect(adminNode?.children?.length).toBe(5);
+        expect(adminNode?.children?.map((child) => child.id)).toContain("nav-admin-pending-reviews");
     });
 
     it("oculta Roles y Permisos y Auditoría del Sistema para SUPER_ADMIN", async () => {

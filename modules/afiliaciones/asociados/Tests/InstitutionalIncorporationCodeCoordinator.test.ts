@@ -59,12 +59,12 @@ describe("InstitutionalIncorporationCodeCoordinator", () => {
       ...completedApplication,
       associateIntegration: { status: "SYNCED", externalAssociateCode: 452 },
     });
-    const generator = { generate: vi.fn() };
+    const generator = { generate: vi.fn().mockResolvedValue({ code: "12640", created: true, sequenceId: 1, recordId: 9 }) };
     const result = await new InstitutionalIncorporationCodeCoordinator(db, generator).ensureCodeForCompletedApplication(42, {
       sourceEvent: "APPLICATION_STATUS_CALCULATOR",
     });
-    expect(result).toEqual({ status: "EXISTING", code: "00452", reason: "SIE_INTEGRATION_EXISTING" });
-    expect(generator.generate).not.toHaveBeenCalled();
+    expect(result).toEqual({ status: "GENERATED", code: "12640", reason: undefined });
+    expect(generator.generate).toHaveBeenCalledOnce();
   });
 
   it("genera con actor técnico y origen auditable", async () => {

@@ -28,6 +28,8 @@ export type QuotaCreationIdentity = {
 export type QuotaCreationPreview = {
   identity: QuotaCreationIdentity;
   preview: SieQuotaPreview;
+  /** Fuente efectiva de creacion: SIE (contrato institucional) o POSTGRES (local). */
+  source?: "SIE" | "POSTGRES";
 };
 
 export type QuotaCreationRequest = {
@@ -40,6 +42,7 @@ export type QuotaCreationErrorCode =
   | "PERSON_NOT_FOUND"
   | "MISSING_INSTITUTIONAL_CODE"
   | "AMBIGUOUS_INSTITUTIONAL_CODE"
+  | "DUPLICATE_QUOTA"
   | "SIE_NOT_ALLOWED"
   | "SIE_UNAVAILABLE"
   | "SIE_OPERATION_UNCERTAIN";

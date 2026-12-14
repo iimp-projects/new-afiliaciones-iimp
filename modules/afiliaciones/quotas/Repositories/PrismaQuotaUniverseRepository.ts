@@ -22,7 +22,7 @@ export class PrismaQuotaUniverseRepository implements IQuotaUniverseRepository {
   async listCompletedApplicationPersons(): Promise<UniversePerson[]> {
     const applications = await this.db.membershipApplication.findMany({
       where: { status: "COMPLETED", deletedAt: null, personId: { not: null } },
-      select: { personId: true, person: { select: { documentType: true, documentNumber: true } } },
+      select: { personId: true, person: { select: { documentType: true, documentNumber: true, associateCode: true } } },
       orderBy: { id: "asc" },
     });
     const seen = new Set<number>();
@@ -35,6 +35,7 @@ export class PrismaQuotaUniverseRepository implements IQuotaUniverseRepository {
         personId: application.personId,
         documentType: application.person.documentType,
         documentNumber: application.person.documentNumber,
+        associateCode: application.person.associateCode,
       });
     }
     return result;
@@ -44,9 +45,9 @@ export class PrismaQuotaUniverseRepository implements IQuotaUniverseRepository {
     if (personIds.length === 0) return [];
     const persons = await this.db.person.findMany({
       where: { id: { in: [...personIds] } },
-      select: { id: true, documentType: true, documentNumber: true },
+      select: { id: true, documentType: true, documentNumber: true, associateCode: true },
       orderBy: { id: "asc" },
     });
-    return persons.map((person) => ({ personId: person.id, documentType: person.documentType, documentNumber: person.documentNumber }));
+    return persons.map((person) => ({ personId: person.id, documentType: person.documentType, documentNumber: person.documentNumber, associateCode: person.associateCode }));
   }
 }

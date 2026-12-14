@@ -3,8 +3,8 @@ import { PaymentRepository } from "../Repositories/PaymentRepository";
 import { PaymentConfirmationEmailService } from "./PaymentConfirmationEmailService";
 import { FacturacionNotificationService } from "./FacturacionNotificationService";
 import { ManualPaymentCoverageService, type CoverageServiceLine } from "./ManualPaymentCoverageService";
-import { isInternalCodeGenerationEnabled } from "@/modules/afiliaciones/asociados/Services/InstitutionalAssociateCodeService";
 import { AssociatesApiClient } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiClient";
+import { linkSieInstitutionalIdentityFromApplication } from "@/modules/afiliaciones/associates-integration/Services/SieInstitutionalIdentityLinkService";
 import { getAssociatesApiConfig } from "@/modules/afiliaciones/associates-integration/Config/AssociatesApiConfig";
 import { PrismaQuotaRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaRepository";
 import { PrismaQuotaSyncItemRepository } from "@/modules/afiliaciones/quotas/Repositories/PrismaQuotaSyncItemRepository";
@@ -89,12 +89,8 @@ export class ManualPostVoucherTaskService {
         // 2) Sincronización individual real de cuotas (GET /estado) con sourceKey propio.
         await this.syncQuotasFromSie(application.personId).catch(() => undefined);
         const services = parseServices(integration.externalCuotas);
-        // Eventual consistency: si el SIE aún no refleja las cuotas cubiertas,
-        // mantener la tarea PENDING (no marcar DONE prematuramente).
-        if (!(await this.obligationsPersisted(application.personId, services))) {
-          return "PENDING";
-        }
-        // 3) Cobertura financiera + vigencia/categoría/carnet.
+        // 3) Cobertura financiera + vigencia/categoría/carnet. La cuota local
+        // también se crea aquí si el sync SIE no pudo persistirla antes.
         if (services.length > 0) {
           await this.coverage.apply({
             personId: application.personId,
@@ -106,6 +102,10 @@ export class ManualPostVoucherTaskService {
             services,
             coveredAt: payment.paymentDate ?? new Date(),
           });
+        }
+        // Eventual consistency: verificar que las cuotas locales ya existan.
+        if (!(await this.obligationsPersisted(application.personId, services))) {
+          return "PENDING";
         }
         await this.confirmation.sendIfNeeded(payment.id);
         await this.facturacion.sendIfNeeded(payment.id);
@@ -159,7 +159,7 @@ export class ManualPostVoucherTaskService {
     if (cuotas.length === 0) return true;
     for (const line of cuotas) {
       const found = await prisma.associateQuota.findFirst({
-        where: { personId, concept: "CUOTA", year: line.anno, accountingStatus: { in: ["EN_VOUCHER", "FACTURADO"] } },
+        where: { personId, concept: "CUOTA", year: line.anno },
         select: { id: true },
       });
       if (!found) return false;
@@ -173,21 +173,7 @@ export class ManualPostVoucherTaskService {
    * existentes ni toca correlativos.
    */
   private async linkInstitutionalIdentity(applicationId: number, externalCode: number | null): Promise<void> {
-    if (externalCode == null || isInternalCodeGenerationEnabled()) return;
-    const app = await prisma.membershipApplication.findUnique({ where: { id: applicationId }, select: { personId: true, documentType: true, documentNumber: true } });
-    if (!app?.personId) return;
-    const person = await prisma.person.findUnique({ where: { id: app.personId }, select: { associateCode: true } });
-    if (!person || person.associateCode) return;
-    const code = String(externalCode);
-    const collision = await prisma.person.findFirst({ where: { associateCode: code, id: { not: app.personId } }, select: { id: true } });
-    if (collision) return;
-    await prisma.person.update({ where: { id: app.personId }, data: { associateCode: code } });
-    const existing = await prisma.sieAssociateRecord.findFirst({ where: { externalCode: code }, select: { id: true } });
-    if (existing) {
-      await prisma.sieAssociateRecord.update({ where: { id: existing.id }, data: { personId: app.personId, linkStatus: "LINKED", lastSyncedAt: new Date() } }).catch(() => undefined);
-    } else {
-      await prisma.sieAssociateRecord.create({ data: { provider: "SIE", externalCode: code, sourceType: "A", sourceDocumentType: app.documentType, documentNumber: app.documentNumber, personId: app.personId, linkStatus: "LINKED", origin: "SIE_MIGRATED" } }).catch(() => undefined);
-    }
+    await linkSieInstitutionalIdentityFromApplication({ applicationId, externalAssociateCode: externalCode }).catch(() => undefined);
   }
 
   private async mark(applicationId: number, status: string, attempts: number, lastError: string | null): Promise<void> {

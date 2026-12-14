@@ -131,10 +131,19 @@ describe("Associate integration Phase A", () => {
         payment: { id: 77, status: "PAID", gateway: "BANK_TRANSFER", paymentMethod: "BANK_TRANSFER", paymentBrand: null, paymentChannel: null, cardType: null, registrationAmount: 150, membershipFeeAmount: 150, totalAmount: 300, currency: "PEN", paymentDate: new Date("2026-12-07T15:00:00Z") },
       },
       {} as never,
+      { fileName: "voucher.pdf", content: Buffer.from("%PDF-1.4\n"), url: "https://storage.example/voucher.pdf" },
     );
     expect(record?.requestPayloadSnapshot.Operacion).toBe("PAGO_MANUAL");
     expect(record?.requestPayloadSnapshot.Pago?.TipoPago).toBe(1);
     expect(record?.requestPayloadSnapshot.Pago?.NumeroOperacion).toBe("OP-77");
+    expect(record?.requestPayloadSnapshot.Pago?.Comprobante).toEqual({ NombreArchivo: "voucher.pdf", ContenidoBase64: Buffer.from("%PDF-1.4\n").toString("base64") });
+    expect(record?.requestPayloadSnapshot.Pago?.pdfReference).toBe("https://storage.example/voucher.pdf");
+  });
+
+  it("no adjunta Comprobante en PAGO_PASARELA aunque exista archivo", async () => {
+    const snapshot = builder.active(identity, effectiveAt, { registration: 150, monthlyFee: 150 }, { id: 78, gateway: "NIUBIZ", method: "CARD", proof: { fileName: "voucher.pdf", content: Buffer.from("%PDF-1.4\n"), url: "https://storage.example/voucher.pdf" } }, "PAGO_PASARELA");
+    expect(snapshot.Pago?.Comprobante).toBeUndefined();
+    expect(snapshot.Pago?.pdfReference).toBeUndefined();
   });
 
   it("does not create an attempt when mapper validation fails before transport", async () => {

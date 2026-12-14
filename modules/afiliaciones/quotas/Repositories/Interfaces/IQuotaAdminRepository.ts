@@ -48,7 +48,7 @@ export interface IQuotaAdminRepository {
   countIncidences(runId: number): Promise<number>;
   countResolvedIncidences(runId: number): Promise<number>;
   listAssociates(filters: QuotaAdminFilters): Promise<QuotaPaginated<QuotaAssociateRow>>;
-  getAssociateDetail(personId: number): Promise<QuotaAssociateDetail | null>;
+  getAssociateDetail(personId: number, year?: number): Promise<QuotaAssociateDetail | null>;
   listHistory(filters: QuotaAdminFilters): Promise<QuotaPaginated<QuotaHistoryRow>>;
   listIncidences(filters: QuotaAdminFilters & { includeResolved?: boolean }): Promise<QuotaPaginated<QuotaIncidenceRow>>;
   listSyncRuns(page: number, pageSize: number): Promise<QuotaPaginated<QuotaSyncRunRow>>;

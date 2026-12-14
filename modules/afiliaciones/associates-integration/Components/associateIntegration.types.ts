@@ -41,6 +41,8 @@ export type AssociateIntegrationAttempt = {
 export type AssociateIntegrationDetail = AssociateIntegrationRow & {
   /** Server-computed preliminary hint only; the recovery endpoint remains authoritative. */
   recoveryCandidate: boolean;
+  canCorrect?: boolean;
+  correctionHistory?: Array<{ id: string; createdAt: string; userName: string | null; reason: string | null; changes: Array<{ field: string; label: string; oldValue: string | null; newValue: string | null }> }>;
   createdAt?: string | null;
   syncedAt?: string | null;
   updatedAt?: string | null;
@@ -57,9 +59,21 @@ export type AssociateIntegrationDetail = AssociateIntegrationRow & {
   associate: { fullName: string; documentType: string | null; maskedDocumentNumber: string; addressAvailable: boolean };
   billing: { receiptType: string | null; billingDocumentType: string | null; maskedBillingDocument: string; businessName?: string | null; billingAddressAvailable: boolean };
   services: Array<{ concepto: string; anno: number; moneda: string; monto: number; cortesia: boolean }>;
-  result: { externalAssociateCode?: number | null; externalMessage?: string | null; receiptType?: string | null; serie?: string | null; numero?: string | null; pdfReference?: string | null };
+  result: {
+    operation?: string | null;
+    ingreso?: string | null;
+    externalAssociateCode?: number | null;
+    codigoAnterior?: number | null;
+    voucher?: number | null;
+    cuotas?: Array<{ concepto: string; anno: number; moneda: string; monto: number; fechaInicio?: string | null; fechaFin?: string | null }> | null;
+    externalMessage?: string | null;
+    receiptType?: string | null;
+    serie?: string | null;
+    numero?: string | null;
+    pdfReference?: string | null;
+  };
   error: { httpStatus?: number | null; code?: string | null; message?: string | null; identifier?: string | null };
-  sanitizedPayloadPreview: { Tipo?: string; NumDocumento?: string; TipoFacturacion?: string; servicios?: Array<{ concepto?: string; anno?: number; monto?: number; cortesia?: boolean }> };
+  sanitizedPayloadPreview: { Tipo?: string; NumDocumento?: string; TipoFacturacion?: string; Fecha?: string | null; Comprobante?: { NombreArchivo?: string; Adjunto?: boolean } | null; pdfReference?: string | null; servicios?: Array<{ concepto?: string; anno?: number; monto?: number; cortesia?: boolean }> };
   application?: { applicationCode?: string; trackingCode?: string; affiliateType?: "ACTIVE" | "STUDENT" };
 };
 

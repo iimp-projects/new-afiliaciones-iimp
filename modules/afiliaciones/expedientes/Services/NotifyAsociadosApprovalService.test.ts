@@ -62,4 +62,28 @@ describe("NotifyAsociadosApprovalService", () => {
 
     expect(mocks.sendMail).not.toHaveBeenCalled();
   });
+
+  it("envía aviso de revisión pendiente por Logística o Atención al Asociado", async () => {
+    mocks.findApplication.mockResolvedValue({ ...application(), person: { firstName: "Ana", paternalLastName: "Pérez" } });
+    const service = new NotifyAsociadosApprovalService();
+
+    await service.executePendingReview(7, "LOGISTICA", "Rosa León");
+
+    expect(mocks.sendMail).toHaveBeenCalledOnce();
+    const mail = mocks.sendMail.mock.calls[0][0];
+    expect(mail.to).toBe("lesly.alvarado@iimp.org.pe, asistente.sig@iimp.org.pe");
+    expect(mail.subject).toContain("Revisión pendiente de Logística");
+    expect(mail.html).toContain("pendiente de revisión por <strong>Logística</strong>");
+    expect(mail.html).toContain("Rosa León");
+    expect(mail.html).toContain("/intranet/expedientes?applicationId=7");
+
+    await service.executePendingReview(7, "ASOCIADOS");
+    expect(mocks.sendMail).toHaveBeenCalledTimes(2);
+    expect(mocks.sendMail.mock.calls[1][0].to).toBe("asociados@iimp.org.pe, liset.otoya@iimp.org.pe, helen.loaiza@iimp.org.pe");
+    expect(mocks.sendMail.mock.calls[1][0].subject).toContain("Revisión pendiente de Atención al Asociado");
+
+    await service.executePendingReview(7, "COMITE", "Rosa León", ["rgaray@rgblasting.pe", "extra@example.com"]);
+    expect(mocks.sendMail.mock.calls[2][0].to).toBe("rgaray@rgblasting.pe, extra@example.com");
+    expect(mocks.sendMail.mock.calls[2][0].subject).toContain("Revisión pendiente de Comité");
+  });
 });

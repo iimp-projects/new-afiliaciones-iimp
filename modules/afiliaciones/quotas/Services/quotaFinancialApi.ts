@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { ApiAuthorizationError } from "@/modules/auth/context/api-authorization";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { QuotaFinancialConfigurationError } from "../Config/QuotaFinancialConfig";
+import { QuotaSourceConfigurationError } from "../Config/QuotaSourceConfig";
 import { QuotaDomainError } from "../Models/QuotaErrors";
 
 export const FINANCIAL_NO_STORE_HEADERS = {
@@ -79,6 +80,12 @@ export function financialError(error: unknown, correlationId: string): NextRespo
     return NextResponse.json(
       { success: false, outcome: "ERROR", code: error.code === "BACKFILL_DISABLED" ? "BACKFILL_DISABLED" : "FEATURE_DISABLED", message: error.message, correlationId },
       { status: 503, headers },
+    );
+  }
+  if (error instanceof QuotaSourceConfigurationError) {
+    return NextResponse.json(
+      { success: false, outcome: "ERROR", code: error.code === "INVALID" ? "CONFIGURATION_ERROR" : error.code, message: error.message, correlationId },
+      { status: error.code === "INVALID" ? 500 : 503, headers },
     );
   }
   if (error instanceof QuotaDomainError) {

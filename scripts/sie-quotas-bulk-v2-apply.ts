@@ -52,7 +52,9 @@ const dec = (v: string | null) => (v == null ? null : new Prisma.Decimal(v));
 function gate() {
   const d = db();
   if (!["localhost", "127.0.0.1", "::1"].includes(d.host)) throw new Error(`REFUSE_NON_LOCAL_TARGET host=${d.host}`);
-  if (d.database !== "local_bd_afiliaciones") throw new Error(`REFUSE_UNAUTHORIZED_LOCAL_DATABASE db=${d.database}`);
+  const authorizedDb = process.env.SIE_QUOTAS_AUTHORIZED_DB ?? null;
+  const allowed = d.database === "local_bd_afiliaciones" || (authorizedDb !== null && d.database === authorizedDb);
+  if (!allowed) throw new Error(`REFUSE_UNAUTHORIZED_LOCAL_DATABASE db=${d.database}`);
   if (opts.mode === "apply") {
     if (!opts.backupManifest) throw new Error("APPLY requiere --backup-manifest.");
     if (!existsSync(opts.backupManifest)) throw new Error("backup-manifest no existe.");

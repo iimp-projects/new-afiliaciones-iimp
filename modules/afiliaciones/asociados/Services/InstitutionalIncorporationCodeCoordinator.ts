@@ -57,23 +57,10 @@ export class InstitutionalIncorporationCodeCoordinator {
         status: true,
         deletedAt: true,
         affiliateType: true,
-        associateIntegration: { select: { status: true, externalAssociateCode: true } },
       },
     });
     if (!application || application.deletedAt || application.status !== "COMPLETED" || application.personId == null) {
       return { status: "NOT_ELIGIBLE", reason: "APPLICATION_NOT_COMPLETED" };
-    }
-
-    if (
-      application.associateIntegration?.status === "SYNCED" &&
-      application.associateIntegration.externalAssociateCode != null
-    ) {
-      await this.resolvePendingAlert(application.id);
-      return {
-        status: "EXISTING",
-        code: String(application.associateIntegration.externalAssociateCode).padStart(5, "0"),
-        reason: "SIE_INTEGRATION_EXISTING",
-      };
     }
 
     let incorporationType: InstitutionalIncorporationType = options.incorporationType ?? "NEW";

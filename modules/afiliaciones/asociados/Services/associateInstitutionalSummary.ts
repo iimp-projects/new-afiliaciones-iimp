@@ -1,4 +1,5 @@
 import { resolveAssociateCode } from "@/modules/shared/Utils/associateCode";
+import { isQuotaDebtExigible } from "@/modules/afiliaciones/quotas/Services/quotaExigibility";
 
 export type InstitutionalCodeStatus = "CONFIRMED" | "PENDING" | "NOT_AVAILABLE";
 
@@ -10,6 +11,8 @@ export interface InstitutionalCodeView {
 type QuotaLike = {
   concept?: string | null;
   accountingStatus?: string | null;
+  financialStatus?: string | null;
+  financialDataQuality?: unknown;
   year?: number | null;
   periodStart?: Date | string | null;
   periodEnd?: Date | string | null;
@@ -68,8 +71,7 @@ export function resolvePendingQuotaSummary(
   const currentYear = peruYear(now);
   const pending = quotas.filter(
     (quota) =>
-      quota?.concept === "CUOTA" &&
-      quota?.accountingStatus === "PENDIENTE" &&
+      isQuotaDebtExigible(quota) &&
       (quota?.year ?? 0) <= currentYear &&
       quota?.isPresentInLastSuccessfulSync !== false,
   );

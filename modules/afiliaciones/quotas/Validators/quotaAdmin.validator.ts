@@ -44,6 +44,7 @@ export const quotaHistoryQuerySchema = quotaQueryBase.extend({
   pageSize: z.coerce.number().int().min(1).max(100).default(10),
   personId: z.coerce.number().int().positive().optional(),
   includeAbsent: optionalBoolean,
+  paidOnly: optionalBoolean,
 }).superRefine((value, context) => {
   if (value.yearFrom != null && value.yearTo != null && value.yearFrom > value.yearTo) {
     context.addIssue({ code: "custom", path: ["yearTo"], message: "yearTo no puede ser menor que yearFrom." });
@@ -85,6 +86,7 @@ export const quotaExportQuerySchema = z.object({
   pendingMax: optionalMoney,
   hasIncidences: optionalBoolean,
   includeAbsent: optionalBoolean,
+  paidOnly: optionalBoolean,
   code: optionalText(100),
   status: z.enum(["PENDING", "RUNNING", "SUCCEEDED", "NO_DATA", "NOT_FOUND", "FAILED"]).optional(),
   sort: z.enum(["name", "institutionalCode", "pendingPen", "pendingUsd", "pendingCount", "lastSync"]).default("name"),

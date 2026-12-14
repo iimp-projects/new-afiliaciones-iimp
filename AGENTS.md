@@ -58,7 +58,7 @@ Aplicar las reglas globales de OpenCode y, en este repositorio, las siguientes p
 - **Mínima intervención:** resolver solo lo solicitado; no convertir un ajuste pequeño en auditoría, rediseño o nueva fase.
 - **Contexto:** leer solo archivos relevantes, usar búsquedas focalizadas y reutilizar evidencias de la sesión; no repetir diagnósticos.
 - **Tiempo:** agrupar lecturas independientes, evitar esperas arbitrarias y no consultar procesos externos indefinidamente; comunicar bloqueos concretos.
-- **Git:** preferir ramas/PR existentes, consolidar cambios relacionados y no crear una rama o worktree por cada defecto. Preservar `master`, `qa` y trabajo pendiente.
+- **Git y ramas:** preferir ramas/PR existentes, consolidar cambios relacionados y no crear una rama o worktree por cada defecto. Ramas permanentes: `qa` (por defecto) y `master`. Las ramas temporales se eliminan tras integrarse, desplegarse y verificarse; no acumular ramas obsoletas. Antes de borrar, confirmar que el contenido ya está en `qa`/`master` (merge/PR o `git cherry`); el trabajo único no integrado se preserva o archiva, y se eliminan los worktrees temporales huérfanos.
 - **CI/CD y Docker:** no modificar workflows sin un defecto demostrado; no reconstruir imágenes válidas; reutilizar SHA/digest; validar preflight antes de desplegar y no saltarse controles.
 - **Tags inmutables:** nunca eliminar ni reutilizar un tag inmutable para asignarle otro digest. Cada corrección debe generar un tag nuevo y único, vinculado al commit y al digest correspondiente.
 - **AWS:** diagnóstico preferentemente de solo lectura; no modificar IAM, Terraform, RDS, SSM o infraestructura sin autorización; verificar cuenta, región y ambiente; no imprimir secretos.

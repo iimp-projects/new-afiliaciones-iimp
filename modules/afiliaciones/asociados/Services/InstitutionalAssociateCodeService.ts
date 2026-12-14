@@ -112,13 +112,6 @@ export class InstitutionalAssociateCodeService {
         "INTERNAL_GENERATION_ENABLED",
       );
     }
-    if (isSieAssociateWriteEnabled()) {
-      throw new InstitutionalCodeGenerationError(
-        "El alta de asociados en SIE sigue habilitada; no se puede generar un código local en paralelo.",
-        "SIE_WRITES_STILL_ENABLED",
-      );
-    }
-
     const actorUserId = isSystemInstitutionalCodeActor(input.actor) ? null : input.actor.userId;
     const incorporationKey = normalizeKey(input.incorporationKey);
     if (!incorporationKey || !Number.isInteger(input.personId) || input.personId < 1) {
@@ -180,18 +173,6 @@ export class InstitutionalAssociateCodeService {
                 "La incorporación no está completada o no pertenece a la persona.",
                 "APPLICATION_NOT_ELIGIBLE",
               );
-            }
-            if (
-              application.associateIntegration?.status === "SYNCED" &&
-              application.associateIntegration.externalAssociateCode != null
-            ) {
-              return {
-                code: String(application.associateIntegration.externalAssociateCode).padStart(5, "0"),
-                created: false,
-                sequenceId: 0,
-                recordId: 0,
-                reason: "SIE_INTEGRATION_EXISTING",
-              };
             }
           }
 

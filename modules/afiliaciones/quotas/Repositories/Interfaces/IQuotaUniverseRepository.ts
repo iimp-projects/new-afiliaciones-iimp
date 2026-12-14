@@ -14,6 +14,7 @@ export type UniversePerson = {
   personId: number;
   documentType: DocumentType;
   documentNumber: string;
+  associateCode?: string | null;
 };
 
 export interface IQuotaUniverseRepository {

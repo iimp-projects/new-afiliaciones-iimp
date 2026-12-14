@@ -14,6 +14,8 @@ import { QuotaUniverseService } from "./QuotaUniverseService";
 import { PostgresQuotaSyncLock } from "./PostgresQuotaSyncLock";
 import { QuotaSyncLockedError } from "./QuotaSyncLock";
 import { assertQuotaCreationEnabled } from "../Config/QuotaCreationConfig";
+import { getQuotaCreationSource, type QuotaSource } from "../Config/QuotaSourceConfig";
+import { LocalQuotaCreationError, LocalQuotaCreationService } from "./LocalQuotaCreationService";
 import type { QuotaCreationErrorCode, QuotaCreationPreview, QuotaCreationResult, SieQuotaPreview } from "../Models/QuotaCreation";
 
 export class QuotaCreationError extends Error {
@@ -40,6 +42,8 @@ type Dependencies = {
   client?: SieCreationClient;
   sync?: Pick<QuotaSyncService, "run"> | null;
   enabled?: () => boolean;
+  source?: () => QuotaSource;
+  local?: LocalQuotaCreationService;
 };
 
 type LocalIdentity = {
@@ -53,28 +57,36 @@ type LocalIdentity = {
 
 export class QuotaCreationService {
   private readonly db: Db;
-  private readonly client: SieCreationClient;
-  private readonly sync: Pick<QuotaSyncService, "run"> | null;
+  private readonly injectedClient: SieCreationClient | null;
+  private readonly injectedSync: Pick<QuotaSyncService, "run"> | null | undefined;
   private readonly enabled: () => boolean;
+  private readonly source: () => QuotaSource;
+  private readonly local: LocalQuotaCreationService;
+  private clientInstance: SieCreationClient | null = null;
+  private syncInstance: Pick<QuotaSyncService, "run"> | null | undefined;
 
   public constructor(dependencies: Dependencies = {}) {
     this.db = dependencies.db ?? prisma;
-    this.client = dependencies.client ?? new AssociatesApiClient(getAssociatesApiConfig());
-    this.sync = dependencies.sync === undefined ? buildSyncService(this.client) : dependencies.sync;
+    this.injectedClient = dependencies.client ?? null;
+    this.injectedSync = dependencies.sync;
     this.enabled = dependencies.enabled ?? (() => {
       try { assertQuotaCreationEnabled(); return true; } catch { return false; }
     });
+    this.source = dependencies.source ?? (() => getQuotaCreationSource());
+    this.local = dependencies.local ?? new LocalQuotaCreationService(this.db);
   }
 
   public async preview(personId: number): Promise<QuotaCreationPreview> {
     this.assertEnabled();
+    if (this.isLocalSource()) return this.runLocal(() => this.local.preview(personId));
     const identity = await this.resolveIdentity(personId);
     const preview = await this.safePreview(identity.institutionalCode);
-    return { identity: toPreviewIdentity(identity, preview), preview };
+    return { identity: toPreviewIdentity(identity, preview), preview, source: "SIE" };
   }
 
   public async create(personId: number, actor: Actor, rawInput: unknown, correlationId: string): Promise<QuotaCreationResult> {
     this.assertEnabled();
+    if (this.isLocalSource()) return this.createLocal(personId, actor, rawInput, correlationId);
     const parsed = idempotencySchema.safeParse(rawInput);
     if (!parsed.success) {
       throw new QuotaCreationError("La solicitud no contiene una clave de idempotencia válida.", "INVALID_INPUT", 400);
@@ -89,7 +101,7 @@ export class QuotaCreationService {
 
     let quota: SieQuotaPreview;
     try {
-      quota = await this.client.createNewQuota(identity.institutionalCode, {
+      quota = await this.getClient().createNewQuota(identity.institutionalCode, {
         idempotencyKey: parsed.data.idempotencyKey,
         ...(current?.puede ? {
           esperadoInicio: current.inicio ?? undefined,
@@ -110,6 +122,7 @@ export class QuotaCreationService {
 
     return {
       ...preview,
+      source: "SIE",
       idempotent: quota.idempotente,
       syncStatus: sync.status,
       syncMessage: sync.message,
@@ -117,6 +130,37 @@ export class QuotaCreationService {
         ? "SIE confirmó que la cuota ya había sido registrada; no se duplicó."
         : "La cuota fue registrada en SIE.",
     };
+  }
+
+  private isLocalSource(): boolean {
+    return this.source() === "POSTGRES";
+  }
+
+  private async createLocal(personId: number, actor: Actor, rawInput: unknown, correlationId: string): Promise<QuotaCreationResult> {
+    return this.runLocal(() => this.local.create(personId, actor, rawInput, correlationId));
+  }
+
+  private async runLocal<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (error) {
+      if (error instanceof LocalQuotaCreationError) {
+        throw new QuotaCreationError(error.message, error.code, error.status);
+      }
+      throw error;
+    }
+  }
+
+  private getClient(): SieCreationClient {
+    if (!this.clientInstance) this.clientInstance = this.injectedClient ?? new AssociatesApiClient(getAssociatesApiConfig());
+    return this.clientInstance;
+  }
+
+  private getSync(): Pick<QuotaSyncService, "run"> | null {
+    if (this.syncInstance === undefined) {
+      this.syncInstance = this.injectedSync === undefined ? buildSyncService(this.getClient()) : this.injectedSync;
+    }
+    return this.syncInstance;
   }
 
   private assertEnabled(): void {
@@ -165,18 +209,19 @@ export class QuotaCreationService {
 
   private async safePreview(institutionalCode: string): Promise<SieQuotaPreview> {
     try {
-      return await this.client.previewNewQuota(institutionalCode);
+      return await this.getClient().previewNewQuota(institutionalCode);
     } catch (error) {
       throw mapSiePreviewError(error);
     }
   }
 
   private async syncAfterCreate(personId: number, actor: Actor, correlationId: string): Promise<{ status: "SYNCED" | "PENDING" | "FAILED"; message: string | null }> {
-    if (!this.sync) {
+    const sync = this.getSync();
+    if (!sync) {
       return { status: "PENDING", message: "La cuota fue registrada en SIE, pero la sincronización local no está configurada." };
     }
     try {
-      const result = await this.sync.run({
+      const result = await sync.run({
         mode: "PERSON",
         personIds: [personId],
         dryRun: false,
