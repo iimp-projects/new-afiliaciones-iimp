@@ -99,7 +99,7 @@ describe("ExportAsociadosService — filtros y códigos", () => {
       person: expect.objectContaining({
         gender: Gender.FEMALE,
         addresses: { some: { countryId: 1 } },
-        quotas: { some: { concept: "CUOTA", accountingStatus: "PENDIENTE" } },
+        quotas: { some: { concept: "CUOTA", accountingStatus: "PENDIENTE", financialStatus: { not: "DESCONOCIDA" }, NOT: { financialDataQuality: { path: ["saldoConsistente"], equals: false } } } },
       }),
     });
 
@@ -109,7 +109,7 @@ describe("ExportAsociadosService — filtros y códigos", () => {
       person: expect.objectContaining({
         gender: Gender.FEMALE,
         addresses: { some: { countryId: 1 } },
-        quotas: { some: { concept: "CUOTA", accountingStatus: "PENDIENTE" } },
+        quotas: { some: { concept: "CUOTA", accountingStatus: "PENDIENTE", financialStatus: { not: "DESCONOCIDA" }, NOT: { financialDataQuality: { path: ["saldoConsistente"], equals: false } } } },
       }),
     });
   });
