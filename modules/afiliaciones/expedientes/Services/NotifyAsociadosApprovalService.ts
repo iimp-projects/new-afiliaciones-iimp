@@ -4,6 +4,7 @@ import { getAppBaseUrl } from "@/lib/config/env";
 import { emailLayout } from "@/modules/shared/Email/EmailLayout";
 import { emailCta, emailInfoBox } from "@/modules/shared/Email/EmailComponents";
 import { escapeHtml } from "@/modules/shared/Email/EmailEscaping";
+import { documentTypeLabel } from "@/modules/shared/Utils/documentType";
 import { PENDING_REVIEW_AREA_LABELS, PENDING_REVIEW_RECIPIENTS, type PendingReviewArea } from "../Utils/pendingReviewRecipients";
 export type { PendingReviewArea } from "../Utils/pendingReviewRecipients";
 
@@ -32,13 +33,15 @@ export class NotifyAsociadosApprovalService {
     const areaLabel = PENDING_REVIEW_AREA_LABELS[area];
     const targetRecipients = recipients && recipients.length > 0 ? recipients : [...PENDING_REVIEW_RECIPIENTS[area]];
     const postulanteName = `${app.person?.firstName ?? ""} ${app.person?.paternalLastName ?? ""}`.trim() || "Postulante";
+    const documentLabel = documentTypeLabel(app.documentType);
+    const documentNumber = app.documentNumber ?? "";
     const expedienteUrl = `${getAppBaseUrl()}/intranet/expedientes?applicationId=${applicationId}`;
 
     const html = emailLayout({
       category: areaLabel,
       title: "Revisión pendiente",
       summary: `Un expediente está pendiente de revisión por ${areaLabel}.`,
-      content: `<p>Estimados,</p><p>El expediente de <strong>${escapeHtml(postulanteName)}</strong> (Cód: ${escapeHtml(app.applicationCode)}) está pendiente de revisión por <strong>${escapeHtml(areaLabel)}</strong>.</p>${emailInfoBox(`<strong>Detalle del expediente:</strong><ul><li><strong>Postulante:</strong> ${escapeHtml(postulanteName)}</li><li><strong>Código:</strong> ${escapeHtml(app.applicationCode)}</li><li><strong>Área pendiente:</strong> ${escapeHtml(areaLabel)}</li></ul>`, "info")}${emailCta("REVISAR EXPEDIENTE", expedienteUrl)}`,
+      content: `<p>Estimados,</p><p>El expediente de <strong>${escapeHtml(postulanteName)}</strong> (Documento: ${escapeHtml(documentLabel)} ${escapeHtml(documentNumber)}) está pendiente de revisión por <strong>${escapeHtml(areaLabel)}</strong>.</p>${emailInfoBox(`<strong>Detalle del expediente:</strong><ul><li><strong>Postulante:</strong> ${escapeHtml(postulanteName)}</li><li><strong>Documento:</strong> ${escapeHtml(documentLabel)} ${escapeHtml(documentNumber)}</li><li><strong>Área pendiente:</strong> ${escapeHtml(areaLabel)}</li></ul>`, "info")}${emailCta("REVISAR EXPEDIENTE", expedienteUrl)}`,
     });
 
     await this.mailService.sendMail({
@@ -66,6 +69,8 @@ export class NotifyAsociadosApprovalService {
       ? `${approver.firstName} ${approver.paternalLastName}`.trim()
       : "Atención al Asociado";
     const postulanteName = `${app.person?.firstName ?? ""} ${app.person?.paternalLastName ?? ""}`.trim() || "Postulante";
+    const documentLabel = documentTypeLabel(app.documentType);
+    const documentNumber = app.documentNumber ?? "";
 
     const expedienteUrl = `${getAppBaseUrl()}/intranet/expedientes?applicationId=${applicationId}`;
 
@@ -73,7 +78,7 @@ export class NotifyAsociadosApprovalService {
       category: "Atención al Asociado",
       title: "Aprobación pendiente de revisión",
       summary: "Un expediente fue aprobado por Atención al Asociado.",
-      content: `<p>Estimados,</p><p>El expediente de <strong>${escapeHtml(postulanteName)}</strong> (Cód: ${escapeHtml(app.applicationCode)}) fue aprobado por <strong>Atención al Asociado</strong> y queda pendiente de revisión.</p>${emailInfoBox(`<strong>Detalle del expediente:</strong><ul><li><strong>Postulante:</strong> ${escapeHtml(postulanteName)}</li><li><strong>Código:</strong> ${escapeHtml(app.applicationCode)}</li><li><strong>Área:</strong> Atención al Asociado</li><li><strong>Aprobado por:</strong> ${escapeHtml(approverName)}</li></ul>`, "info")}${emailCta("REVISAR EXPEDIENTE", expedienteUrl)}`,
+      content: `<p>Estimados,</p><p>El expediente de <strong>${escapeHtml(postulanteName)}</strong> (Documento: ${escapeHtml(documentLabel)} ${escapeHtml(documentNumber)}) fue aprobado por <strong>Atención al Asociado</strong> y queda pendiente de revisión.</p>${emailInfoBox(`<strong>Detalle del expediente:</strong><ul><li><strong>Postulante:</strong> ${escapeHtml(postulanteName)}</li><li><strong>Documento:</strong> ${escapeHtml(documentLabel)} ${escapeHtml(documentNumber)}</li><li><strong>Área:</strong> Atención al Asociado</li><li><strong>Aprobado por:</strong> ${escapeHtml(approverName)}</li></ul>`, "info")}${emailCta("REVISAR EXPEDIENTE", expedienteUrl)}`,
     });
 
     await this.mailService.sendMail({

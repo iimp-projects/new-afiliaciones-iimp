@@ -21,6 +21,8 @@ function application() {
   return {
     id: 7,
     applicationCode: "APP-7",
+    documentType: "DNI",
+    documentNumber: "12345678",
     person: { firstName: "Ana", paternalLastName: "Pérez" },
     validations: [
       {
@@ -50,7 +52,8 @@ describe("NotifyAsociadosApprovalService", () => {
     expect(mail.to).toBe("lesly.alvarado@iimp.org.pe, asistente.sig@iimp.org.pe");
     expect(mail.subject).toContain("Aprobación pendiente de revisión");
     expect(mail.subject).toContain("Ana Pérez");
-    expect(mail.html).toContain("APP-7");
+    expect(mail.html).toContain("DNI 12345678");
+    expect(mail.html).not.toContain("APP-7");
     expect(mail.html).toContain("Liset Otoya");
     expect(mail.html).toContain("/intranet/expedientes?applicationId=7");
   });
@@ -76,6 +79,8 @@ describe("NotifyAsociadosApprovalService", () => {
     expect(mail.html).toContain("pendiente de revisión por <strong>Logística</strong>");
     expect(mail.html).not.toContain("Rosa León");
     expect(mail.html).not.toContain("Enviado por");
+    expect(mail.html).toContain("DNI 12345678");
+    expect(mail.html).not.toContain("APP-7");
     expect(mail.html).toContain("/intranet/expedientes?applicationId=7");
 
     await service.executePendingReview(7, "ASOCIADOS");
