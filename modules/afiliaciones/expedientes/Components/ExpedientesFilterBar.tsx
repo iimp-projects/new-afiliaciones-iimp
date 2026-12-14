@@ -22,6 +22,7 @@ interface ExpedientesFilterBarProps {
   filters: any;
   onFilterChange: (key: string, value: string) => void;
   totalResults: number;
+  showAllAreaFilters?: boolean;
 }
 
 const ESTADOS_GENERALES = [
@@ -206,7 +207,7 @@ const DateField = ({ label, value, onChange }: { label: string; value: string; o
   </div>
 );
 
-export function ExpedientesFilterBar({ filters, onFilterChange, totalResults }: ExpedientesFilterBarProps) {
+export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, showAllAreaFilters = false }: ExpedientesFilterBarProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showAreaSettings, setShowAreaSettings] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
@@ -462,6 +463,28 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults }: 
           )}
         </div>
       </div>
+
+      {showAllAreaFilters && (
+        <div className="px-5 py-3 border-t border-slate-100 flex flex-col gap-2">
+          <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Área que revisó y su estado</span>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {AREAS_EVALUACION.filter((area) => area.value !== "Todos").map((area) => (
+              <div key={area.value}>
+                <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                  {area.colorClass ? <span className={`h-2 w-2 shrink-0 rounded-full ${area.colorClass}`} /> : null}
+                  {area.label}
+                </label>
+                <CustomDropdown
+                  options={ESTADOS_AREA}
+                  value={filters[area.value] ?? "Todos"}
+                  onChange={(value: string) => onFilterChange(area.value, value)}
+                  heightClass="h-9"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="px-5 py-2 border-t border-slate-100 flex flex-row items-center justify-between bg-slate-50/50 rounded-b-2xl h-[42px]">
         <span className="text-xs font-bold text-slate-500 flex items-center gap-2">

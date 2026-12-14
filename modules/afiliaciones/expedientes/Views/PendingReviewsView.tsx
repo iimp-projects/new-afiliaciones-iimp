@@ -702,7 +702,7 @@ export function PendingReviewsView() {
       headerActions={activeTab === "pending" ? pendingHeaderActions : historyHeaderActions}
       filters={
         activeTab === "pending" ? (
-          <ExpedientesFilterBar filters={filters} onFilterChange={handlePendingFilterChange} totalResults={meta.total} />
+          <ExpedientesFilterBar filters={filters} onFilterChange={handlePendingFilterChange} totalResults={meta.total} showAllAreaFilters />
         ) : (
           <DataFilterBar
             primaryFilters={historyPrimaryFilters}
