@@ -184,6 +184,13 @@ export class ExpedienteRepository {
   // ============================================================
   // PAGINACIÓN Y FILTROS
   // ============================================================
+  async getCardById(id: number) {
+    return prisma.membershipApplication.findUnique({
+      where: { id },
+      include: LIST_INCLUDE,
+    });
+  }
+
   async getPaginated(filters: ExpedienteFilters) {
     const { page, pageSize, orderBy } = filters;
 

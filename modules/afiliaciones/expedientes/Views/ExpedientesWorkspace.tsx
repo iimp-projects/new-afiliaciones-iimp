@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { SmartCaseCard } from "@/modules/shared/Components/SmartCaseCard/SmartCaseCard";
 import { ExpedientesFilterBar } from "../Components/ExpedientesFilterBar";
@@ -62,6 +62,7 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
 
   const [toastMessage, setToastMessage] = useState<{ title: string; type: "success" | "error" } | null>(null);
   const [filters, setFilters] = useState({ search: "", status: "Todos", modality: "Todos", assignedTo: "Todos", logisticValidation: "Todos", associateValidation: "Todos", comiteValidation: "Todos", legalValidation: "Todos", comunicacionesValidation: "Todos", paymentStatus: "Todos", dateFrom: "", dateTo: "", orderBy: "Más recientes", gender: "Todos", countryId: "Todos", universityId: "Todos", company: "Todos", evaluatorId: "Todos", endorsementStatus: "Todos" });
+  const deepLinkOpenedRef = useRef<number | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [isDownloadingDocuments, setIsDownloadingDocuments] = useState(false);
   const [showDownloadAllModal, setShowDownloadAllModal] = useState(false);
@@ -275,6 +276,34 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
       }
     } catch (error) { console.error(error); } finally { setIsDrawerLoading(false); }
   };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawApplicationId = params.get("applicationId");
+    if (!rawApplicationId) return;
+    const applicationId = Number(rawApplicationId);
+    if (!Number.isSafeInteger(applicationId) || applicationId < 1) return;
+    if (deepLinkOpenedRef.current === applicationId) return;
+    deepLinkOpenedRef.current = applicationId;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(`/api/afiliaciones/expedientes/${applicationId}/card`, { cache: "no-store" });
+        const result = await response.json();
+        if (cancelled) return;
+        if (response.ok && result.success && result.data) {
+          await handleOpenDrawer(result.data, "resumen");
+        } else {
+          showToast(result?.message || "No se pudo abrir el expediente del enlace.", "error");
+        }
+      } catch (error) {
+        console.error(error);
+        if (!cancelled) showToast("No se pudo abrir el expediente del enlace.", "error");
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleResolveSingleObservation = async (obsId: number, comment: string) => {
     if (!drawerData) return;
