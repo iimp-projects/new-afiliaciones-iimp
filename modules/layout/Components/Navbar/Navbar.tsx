@@ -125,7 +125,8 @@ export function Navbar({ user, onToggleSidebar }: NavbarProps) {
       try { await notificationsApi.markRead(notification.id); } catch { void loadNotifications(); }
     }
     setIsNotifOpen(false);
-    if (notification.href) router.push(notification.href);
+    const target = notification.applicationId ? `/intranet/expedientes?applicationId=${notification.applicationId}` : notification.href;
+    if (target) router.push(target);
   };
 
   const handleMarkAllRead = async () => {

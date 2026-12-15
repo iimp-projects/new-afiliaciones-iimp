@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useSearchParams } from "next/navigation";
 import { SmartCaseCard } from "@/modules/shared/Components/SmartCaseCard/SmartCaseCard";
 import { ExpedientesFilterBar } from "../Components/ExpedientesFilterBar";
 import { ExpedientesPagination } from "../Components/ExpedientesPagination";
@@ -28,6 +29,8 @@ import { AdminAssociateDataDialog } from "@/modules/afiliaciones/asociados/Compo
 import { NavigationHeaderIcon } from "@/modules/layout/Components/NavigationHeaderIcon";
 
 export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
+  const searchParams = useSearchParams();
+  const applicationIdQuery = searchParams.get("applicationId");
   const [expedientes, setExpedientes] = useState<SmartCaseCardData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDrawerLoading, setIsDrawerLoading] = useState(false);
@@ -278,10 +281,11 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
   };
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const rawApplicationId = params.get("applicationId");
-    if (!rawApplicationId) return;
-    const applicationId = Number(rawApplicationId);
+    if (!applicationIdQuery) {
+      deepLinkOpenedRef.current = null;
+      return;
+    }
+    const applicationId = Number(applicationIdQuery);
     if (!Number.isSafeInteger(applicationId) || applicationId < 1) return;
     if (deepLinkOpenedRef.current === applicationId) return;
     deepLinkOpenedRef.current = applicationId;
@@ -303,7 +307,7 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [applicationIdQuery]);
 
   const handleResolveSingleObservation = async (obsId: number, comment: string) => {
     if (!drawerData) return;

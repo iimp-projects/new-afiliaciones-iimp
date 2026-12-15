@@ -87,8 +87,9 @@ export function NotificationsCenter() {
 
   const markRead = useCallback(
     async (notification: NotificationDTO) => {
+      const target = notification.applicationId ? `/intranet/expedientes?applicationId=${notification.applicationId}` : notification.href;
       if (notification.status !== "UNREAD") {
-        if (notification.href) router.push(notification.href);
+        if (target) router.push(target);
         return;
       }
       setItems((prev) => prev.map((item) => (item.id === notification.id ? { ...item, status: "READ" as const, readAt: new Date().toISOString() } : item)));
@@ -99,7 +100,7 @@ export function NotificationsCenter() {
       } catch {
         void load();
       }
-      if (notification.href) router.push(notification.href);
+      if (target) router.push(target);
     },
     [load, router],
   );
