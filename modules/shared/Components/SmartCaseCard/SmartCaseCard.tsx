@@ -112,7 +112,7 @@ export function SmartCaseCard({
 
               {onCreateQuota && (
                 <button onClick={(e) => { e.stopPropagation(); setIsMenuOpen(false); onCreateQuota(); }} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50 hover:text-[#C5A059] transition-colors outline-none">
-                  <Coins size={15} strokeWidth={2.5} /> Crear cuota
+                  <Coins size={15} strokeWidth={2.5} /> Gestionar cuotas
                 </button>
               )}
 

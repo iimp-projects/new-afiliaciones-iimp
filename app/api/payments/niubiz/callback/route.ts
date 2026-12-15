@@ -50,6 +50,7 @@ export async function POST(request: Request) {
     // dentro del flujo para que el usuario vea el motivo y pueda reintentar.
     // PENDING/PROCESSING siguen en el fallback conservador para no habilitar
     // un nuevo pago si la autorización puede estar todavía en curso.
+    if (payment.applicationId == null) return noConfirmationRedirect(request);
     const destination = payment.status === "FAILED" || payment.status === "PAID"
       ? "/consulta"
       : "/consulta/pago/no-confirmado";

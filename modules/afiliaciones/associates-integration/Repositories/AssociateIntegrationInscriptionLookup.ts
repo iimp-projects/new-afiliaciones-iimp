@@ -9,7 +9,7 @@ export async function findIntegrationIdByInscription(personId: number, year?: nu
     });
     if (coverage) {
       const payment = await prisma.payment.findUnique({ where: { id: coverage.paymentId }, select: { applicationId: true } });
-      if (payment) {
+      if (payment?.applicationId) {
         const integration = await prisma.associateIntegration.findUnique({ where: { applicationId: payment.applicationId }, select: { id: true } });
         if (integration) return integration.id;
       }

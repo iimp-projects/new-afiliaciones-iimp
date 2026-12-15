@@ -501,8 +501,10 @@ export function ProfileView({
 
 export function MembershipView({
   user,
+  summary,
 }: {
   user: CurrentUserDTO;
+  summary?: { membershipEnd: string | null; payableCount: number; futureCount: number; blockingCount: number; totalPayable: string };
 }) {
   return (
     <Base
@@ -512,11 +514,18 @@ export function MembershipView({
     >
       <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
         <Info label="Tipo" value={membershipType(user)} />
-        <Info label="Código" value={unavailable} />
-        <Info label="Estado" value="Activo" />
-        <Info label="Fecha de ingreso" value={unavailable} />
-        <Info label="Vigencia" value={unavailable} />
-        <Info label="Próxima renovación" value={unavailable} />
+        <Info label="Código" value={user.institutionalCode ?? unavailable} />
+        <Info label="Vigencia" value={summary?.membershipEnd ?? unavailable} />
+        <Info label="Cuotas pendientes" value={summary ? String(summary.payableCount) : unavailable} />
+        <Info label="Cuotas futuras" value={summary ? String(summary.futureCount) : unavailable} />
+        <Info label="Obligaciones que bloquean pago anticipado" value={summary ? String(summary.blockingCount) : unavailable} />
+        <Info label="Importe pagable" value={summary?.totalPayable || unavailable} />
+      </div>
+      <div className="mt-5">
+        <Link href="/intranet/mi-cuenta/pagos" className="inline-flex items-center gap-2 rounded-xl bg-[#172A45] px-4 py-2 text-sm font-bold text-white hover:bg-[#22395b]">
+          Ir a Membresía y pagos
+          <ArrowRight size={15} />
+        </Link>
       </div>
     </Base>
   );

@@ -35,7 +35,7 @@ function createdRow(overrides: Record<string, unknown> = {}) {
     periodStart: new Date("2027-01-01T00:00:00.000Z"),
     periodEnd: new Date("2027-12-31T00:00:00.000Z"),
     paidAt: null,
-    serviceReferences: { origin: "AFILIACIONES_LOCAL", idempotencyKey: KEY },
+    serviceReferences: { origin: "AFILIACIONES_LOCAL", idempotencyKey: KEY, tariff: { id: 1, year: 2027, membershipCategory: "ACTIVO", variant: "STANDARD", amount: "150.00", currency: "S/", source: "MANUAL", status: "ACTIVE" } },
     ...overrides,
   };
 }
@@ -49,6 +49,7 @@ function setup(overrides: Record<string, unknown> = {}) {
   const db = {
     person: { findUnique: vi.fn().mockResolvedValue(person()) },
     associateQuota,
+    quotaTariff: { findFirst: vi.fn().mockResolvedValue({ id: 1, year: 2027, membershipCategory: "ACTIVO", variant: "STANDARD", amount: new Prisma.Decimal("150.00"), currency: "PEN", source: "MANUAL", status: "ACTIVE", updatedAt: new Date() }) },
     auditLog: { create: vi.fn().mockResolvedValue({ id: 1 }) },
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(db)),
   };
@@ -133,6 +134,36 @@ describe("LocalQuotaCreationService", () => {
     const { service, db } = setup();
     db.person.findUnique.mockResolvedValue(null);
     await expect(service.create(7, { id: 42 }, validInput, "c")).rejects.toMatchObject({ code: "PERSON_NOT_FOUND", status: 404 });
+  });
+
+  it("exige tarifa institucional activa y rechaza importes que no coinciden", async () => {
+    const missing = setup();
+    missing.db.quotaTariff.findFirst.mockResolvedValue(null);
+    await expect(missing.service.create(7, { id: 42 }, validInput, "c-tariff")).rejects.toMatchObject({ code: "TARIFF_NOT_FOUND", status: 409 });
+    const { service } = setup();
+    await expect(service.create(7, { id: 42 }, { ...validInput, amount: 151 }, "c-amount")).rejects.toMatchObject({ code: "AMOUNT_MISMATCH", status: 400 });
+  });
+
+  it("reutiliza la tarifa institucional vigente para ejercicios futuros sin tarifa propia", async () => {
+    const { service, db, associateQuota } = setup();
+    associateQuota.create.mockResolvedValue(createdRow({
+      year: 2040,
+      sourceKey: "AFILIACIONES|hash|CUOTA|2040|1",
+      periodStart: new Date("2040-01-01T00:00:00.000Z"),
+      periodEnd: new Date("2040-12-31T00:00:00.000Z"),
+      serviceReferences: { origin: "AFILIACIONES_LOCAL", idempotencyKey: "local-key-2040-1234567890", tariff: { id: 9, year: 2029, membershipCategory: "ACTIVO", variant: "STANDARD", amount: "150.00", currency: "S/", source: "MANUAL", status: "ACTIVE", fallback: true } },
+    }));
+    db.quotaTariff.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 9, year: 2029, membershipCategory: "ACTIVO", variant: "STANDARD", amount: new Prisma.Decimal("150.00"), currency: "PEN", source: "MANUAL", status: "ACTIVE", updatedAt: new Date() });
+
+    const result = await service.create(7, { id: 42 }, { ...validInput, year: 2040, idempotencyKey: "local-key-2040-1234567890" }, "c-fallback");
+
+    expect(result.preview.anio).toBe(2040);
+    expect(result.preview.importe).toBe("150.00");
+    const data = associateQuota.create.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.year).toBe(2040);
+    expect(data.serviceReferences).toMatchObject({ tariff: expect.objectContaining({ year: 2029, amount: "150.00", fallback: true }) });
   });
 
   it("sugiere el siguiente periodo a partir de la ultima cuota local", async () => {

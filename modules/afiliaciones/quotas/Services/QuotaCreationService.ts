@@ -16,7 +16,7 @@ import { QuotaSyncLockedError } from "./QuotaSyncLock";
 import { assertQuotaCreationEnabled } from "../Config/QuotaCreationConfig";
 import { getQuotaCreationSource, type QuotaSource } from "../Config/QuotaSourceConfig";
 import { LocalQuotaCreationError, LocalQuotaCreationService } from "./LocalQuotaCreationService";
-import type { QuotaCreationErrorCode, QuotaCreationPreview, QuotaCreationResult, SieQuotaPreview } from "../Models/QuotaCreation";
+import type { QuotaAnnualitiesCreateResult, QuotaAnnualitiesPreview, QuotaCreationErrorCode, QuotaCreationPreview, QuotaCreationResult, SieQuotaPreview } from "../Models/QuotaCreation";
 
 export class QuotaCreationError extends Error {
   public constructor(
@@ -82,6 +82,20 @@ export class QuotaCreationService {
     const identity = await this.resolveIdentity(personId);
     const preview = await this.safePreview(identity.institutionalCode);
     return { identity: toPreviewIdentity(identity, preview), preview, source: "SIE" };
+  }
+
+  /**
+   * ADVANCE-QUOTAS-IMPLEMENTATION-02: la creación de anualidades es local en
+   * PostgreSQL. Nunca llama a los servicios de creación de cuotas del SIE.
+   */
+  public async previewAnnualities(personId: number, rawInput: unknown): Promise<QuotaAnnualitiesPreview> {
+    this.assertEnabled();
+    return this.runLocal(() => this.local.previewAnnualities(personId, rawInput));
+  }
+
+  public async createAnnualities(personId: number, actor: Actor, rawInput: unknown, correlationId: string): Promise<QuotaAnnualitiesCreateResult> {
+    this.assertEnabled();
+    return this.runLocal(() => this.local.createAnnualities(personId, actor, rawInput, correlationId));
   }
 
   public async create(personId: number, actor: Actor, rawInput: unknown, correlationId: string): Promise<QuotaCreationResult> {

@@ -155,6 +155,7 @@ async function main() {
 
   const byApplication = new Map<number, typeof eligible>();
   for (const payment of eligible) {
+    if (payment.applicationId == null) continue;
     const list = byApplication.get(payment.applicationId) ?? [];
     list.push(payment);
     byApplication.set(payment.applicationId, list);
