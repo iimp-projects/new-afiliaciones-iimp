@@ -698,6 +698,7 @@ export function PendingReviewsView() {
       description="Expedientes pendientes de revisión por Logística, Atención al Asociado y Comité."
       resultLabel={activeTab === "pending" ? "expediente pendiente" : "envío registrado"}
       resultCount={activeTab === "pending" ? meta.total : historyMeta.total}
+      hideResultBar={activeTab === "pending"}
       compactSpacing
       headerActions={activeTab === "pending" ? pendingHeaderActions : historyHeaderActions}
       filters={
