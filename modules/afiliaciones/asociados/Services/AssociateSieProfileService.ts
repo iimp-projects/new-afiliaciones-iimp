@@ -2,13 +2,15 @@ import { prisma } from "@/lib/prisma";
 import { AssociatesApiClient } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiClient";
 import { AssociatesPayloadValidationError, toSieDocumentType } from "@/modules/afiliaciones/associates-integration/Mappers/AssociatesPayloadMapper";
 import type { SieAssociateState } from "@/modules/afiliaciones/associates-integration/Models/AssociateIntegration";
+import { isPostgresQuotaSource } from "@/modules/afiliaciones/quotas/Config/QuotaSourceConfig";
+import { QuotaObligationStateService } from "@/modules/afiliaciones/quotas/Services/QuotaObligationStateService";
 
 type AssociateLookup = {
   membershipApplication: {
-    findFirst(args: unknown): Promise<{ person: { documentType: string; documentNumber: string; deletedAt: Date | null } | null } | null>;
+    findFirst(args: unknown): Promise<{ person: { id?: number; documentType: string; documentNumber: string; deletedAt: Date | null } | null } | null>;
   };
   person: {
-    findUnique(args: unknown): Promise<{ documentType: string; documentNumber: string; deletedAt: Date | null } | null>;
+    findUnique(args: unknown): Promise<{ id?: number; documentType: string; documentNumber: string; deletedAt: Date | null } | null>;
   };
 };
 
@@ -32,6 +34,7 @@ export type AssociateSieProfileResponse =
         fechaFin: string;
         docGSer: string;
         docGNro: string;
+        provider?: string | null;
       }>;
     };
 
@@ -58,10 +61,14 @@ export class AssociateSieProfileService {
 
     const application = await this.database.membershipApplication.findFirst({
       where: { id: applicationId, status: "COMPLETED", deletedAt: null, person: { is: { deletedAt: null } } },
-      select: { person: { select: { documentType: true, documentNumber: true, deletedAt: true } } },
+      select: { person: { select: { id: true, documentType: true, documentNumber: true, deletedAt: true } } },
     });
     if (!application?.person) throw new AssociateSieProfileError("Asociado no encontrado.", 404);
     if (!application.person.documentNumber.trim()) throw new AssociateSieProfileError("El asociado no tiene un documento válido para consultar SIE.", 422);
+    if (isPostgresQuotaSource() && application.person.id) {
+      const state = await new QuotaObligationStateService().loadFromPostgres({ personId: application.person.id });
+      return toAssociateSieProfileResponse(state, this.now().toISOString());
+    }
 
     let tipoDocumento: "1" | "4" | "7";
     try {
@@ -91,10 +98,14 @@ export class AssociateSieProfileService {
 
     const person = await this.database.person.findUnique({
       where: { id: personId, deletedAt: null },
-      select: { documentType: true, documentNumber: true, deletedAt: true },
+      select: { id: true, documentType: true, documentNumber: true, deletedAt: true },
     });
     if (!person) throw new AssociateSieProfileError("Asociado no encontrado.", 404);
     if (!person.documentNumber.trim()) throw new AssociateSieProfileError("El asociado no tiene un documento válido para consultar SIE.", 422);
+    if (isPostgresQuotaSource()) {
+      const state = await new QuotaObligationStateService().loadFromPostgres({ personId: person.id ?? personId });
+      return toAssociateSieProfileResponse(state, this.now().toISOString());
+    }
 
     let tipoDocumento: "1" | "4" | "7";
     try {

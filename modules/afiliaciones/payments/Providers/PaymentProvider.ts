@@ -4,7 +4,7 @@ import type { PaymentGateway } from "@prisma/client";
 
 export interface PaymentProviderCommand {
   paymentId: number;
-  applicationId: number;
+  applicationId?: number | null;
   billingData: CreatePaymentInput["billingData"];
   amount: number;
   currency: "PEN";

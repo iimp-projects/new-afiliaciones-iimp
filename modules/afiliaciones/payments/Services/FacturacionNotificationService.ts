@@ -53,7 +53,7 @@ export class FacturacionNotificationService {
         },
       },
     });
-    if (!payment) return { sent: false };
+    if (!payment || payment.applicationId == null || !payment.application) return { sent: false };
 
     const integration = await prisma.associateIntegration.findUnique({ where: { applicationId: payment.applicationId }, select: { operation: true, status: true, externalVoucher: true } });
     if (integration?.operation !== "PAGO_MANUAL" || !integration.externalVoucher) return { sent: false };

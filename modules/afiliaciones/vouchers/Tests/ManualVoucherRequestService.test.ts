@@ -50,6 +50,7 @@ function quota(concepto: "INSCRIPCION" | "CUOTA", anno: number, monto: number, e
 }
 
 const state = (cuotas: ReturnType<typeof quota>[]): SieAssociateState => ({ status: true, cuotas });
+const allowAllEligibility = { assertCanPay: async () => ({ canPayAdvance: true, blockingDebts: [], classifications: [], payableQuotas: [] }) };
 
 class FakeStore implements IVoucherRequestStore {
   records: VoucherRequestRecord[] = [];
@@ -164,7 +165,7 @@ describe("ManualVoucherRequestService", () => {
   it("genera un voucher PAGO_MANUAL sin comprobante y sin marcar la cuota pagada", async () => {
     const store = new FakeStore();
     const sie = client({ state: state([quota("CUOTA", 2024, 150, "Pendiente")]), result: { externalAssociateCode: 12564, externalMessage: "Success", httpStatus: 200, voucher: 5001, ingreso: "EXISTENTE" } });
-    const service = new ManualVoucherRequestService({ store, client: sie, now: () => new Date("2026-12-07T15:00:00Z") });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: sie, now: () => new Date("2026-12-07T15:00:00Z") });
     const result = await service.create(input(), "corr-1");
     expect(result.outcome).toBe("GENERATED");
     expect(result.request.status).toBe("GENERATED");
@@ -179,14 +180,14 @@ describe("ManualVoucherRequestService", () => {
 
   it("bloquea un segundo voucher sobre la misma cuota (resultado ya generado)", async () => {
     const store = new FakeStore();
-    const service = new ManualVoucherRequestService({ store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente")]) }) });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente")]) }) });
     await service.create(input(), "corr-1");
     await expect(service.create(input(), "corr-2")).rejects.toMatchObject({ code: "VOUCHER_IN_PROGRESS" });
   });
 
   it("serializa solicitudes concurrentes y permite solo una", async () => {
     const store = new FakeStore();
-    const service = new ManualVoucherRequestService({ store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente")]) }) });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente")]) }) });
     const settled = await Promise.allSettled([service.create(input(), "a"), service.create(input(), "b")]);
     const fulfilled = settled.filter((item) => item.status === "fulfilled");
     const rejected = settled.filter((item) => item.status === "rejected");
@@ -207,7 +208,7 @@ describe("ManualVoucherRequestService", () => {
         return { externalAssociateCode: 12564, externalMessage: "Success", httpStatus: 200, voucher: 7001 };
       },
     };
-    const service = new ManualVoucherRequestService({ store, client: sie as never });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: sie as never });
     const first = await service.create(input(), "corr");
     expect(first.outcome).toBe("RETRYABLE");
     const number = first.request.operationNumber;
@@ -221,21 +222,21 @@ describe("ManualVoucherRequestService", () => {
   });
 
   it("bloquea cuotas que ya están en voucher o pagadas", async () => {
-    const enVoucher = new ManualVoucherRequestService({ store: new FakeStore(), client: client({ state: state([quota("CUOTA", 2026, 150, "EnVoucher", { voucher: 4526 })]) }) });
+    const enVoucher = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store: new FakeStore(), client: client({ state: state([quota("CUOTA", 2026, 150, "EnVoucher", { voucher: 4526 })]) }) });
     await expect(enVoucher.create(input({ selection: [{ concepto: "CUOTA", anno: 2026 }] }), "c")).rejects.toMatchObject({ code: "QUOTA_EN_VOUCHER" });
-    const paid = new ManualVoucherRequestService({ store: new FakeStore(), client: client({ state: state([quota("CUOTA", 2025, 150, "Facturado")]) }) });
+    const paid = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store: new FakeStore(), client: client({ state: state([quota("CUOTA", 2025, 150, "Facturado")]) }) });
     await expect(paid.create(input({ selection: [{ concepto: "CUOTA", anno: 2025 }] }), "c")).rejects.toMatchObject({ code: "QUOTA_ALREADY_PAID" });
   });
 
   it("no permite saltar la cuota pendiente más antigua", async () => {
     const store = new FakeStore();
-    const service = new ManualVoucherRequestService({ store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente"), quota("CUOTA", 2025, 150, "Pendiente")]) }) });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente"), quota("CUOTA", 2025, 150, "Pendiente")]) }) });
     await expect(service.create(input({ selection: [{ concepto: "CUOTA", anno: 2025 }] }), "c")).rejects.toMatchObject({ code: "OLDER_PENDING_QUOTA" });
   });
 
   it("permite seleccionar varias cuotas pendientes consecutivas", async () => {
     const store = new FakeStore();
-    const service = new ManualVoucherRequestService({ store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente"), quota("CUOTA", 2025, 150, "Pendiente")]) }) });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente"), quota("CUOTA", 2025, 150, "Pendiente")]) }) });
     const result = await service.create(input({ selection: [{ concepto: "CUOTA", anno: 2024 }, { concepto: "CUOTA", anno: 2025 }] }), "c");
     expect(result.outcome).toBe("GENERATED");
   });
@@ -247,7 +248,7 @@ describe("ManualVoucherRequestService", () => {
       async getAssociateStateForQuotas() { return usdState; },
       async createAssociate(payload: unknown) { calls.push(payload as { servicios: Array<{ moneda: string }> }); return { externalAssociateCode: 1, externalMessage: "Success", httpStatus: 200, voucher: 9 }; },
     };
-    const service = new ManualVoucherRequestService({ store: new FakeStore(), client: sie as never });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store: new FakeStore(), client: sie as never });
     const result = await service.create(input({ selection: [{ concepto: "CUOTA", anno: 2026 }] }), "c");
     expect(result.outcome).toBe("GENERATED");
     expect(calls[0].servicios[0].moneda).toBe("US$");
@@ -260,7 +261,7 @@ describe("ManualVoucherRequestService", () => {
       async getAssociateStateForQuotas() { return currentState; },
       async createAssociate() { return { externalAssociateCode: 12564, externalMessage: "Success", httpStatus: 200, voucher: 5001 }; },
     };
-    const service = new ManualVoucherRequestService({ store, client: sie as never });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: sie as never });
     const created = await service.create(input(), "c");
     currentState = state([quota("CUOTA", 2024, 150, "Facturado")]);
     const reconciled = await service.reconcile(created.request.id, 9);
@@ -272,7 +273,7 @@ describe("ManualVoucherRequestService", () => {
   it("bloquea el voucher cuando la obligación ya está reservada por una pasarela", async () => {
     const store = new FakeStore();
     const reservations = { reserve: async () => ({ ok: false, conflicts: [{ concept: "CUOTA" as const, year: 2024, currency: "S/" }] }), release: async () => undefined, markUncertain: async () => undefined, markConfirmed: async () => undefined, listActiveGatewayOwnerRefs: async () => [] };
-    const service = new ManualVoucherRequestService({ store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente")]) }), reservations });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: client({ state: state([quota("CUOTA", 2024, 150, "Pendiente")]) }), reservations });
     await expect(service.create(input(), "c")).rejects.toMatchObject({ code: "OBLIGATION_RESERVED" });
   });
 
@@ -283,7 +284,7 @@ describe("ManualVoucherRequestService", () => {
       async getAssociateStateForQuotas() { return currentState; },
       async createAssociate() { return { externalAssociateCode: 12564, externalMessage: "Success", httpStatus: 200, voucher: 5001 }; },
     };
-    const service = new ManualVoucherRequestService({ store, client: sie as never });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: sie as never });
     await service.create(input(), "c");
     currentState = state([quota("CUOTA", 2024, 150, "Facturado")]);
     const result = await service.reconcilePending(10);
@@ -293,7 +294,7 @@ describe("ManualVoucherRequestService", () => {
 
   it("rechaza adherentes para voucher manual", async () => {
     const store = new FakeStore();
-    const service = new ManualVoucherRequestService({ store, client: client({ state: state([quota("CUOTA", 2026, 150, "Pendiente", { tipo: "Adherente" })]) }) });
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: client({ state: state([quota("CUOTA", 2026, 150, "Pendiente", { tipo: "Adherente" })]) }) });
     await expect(service.create(input({ selection: [{ concepto: "CUOTA", anno: 2026 }] }), "c")).rejects.toBeInstanceOf(VoucherRequestError);
   });
 });

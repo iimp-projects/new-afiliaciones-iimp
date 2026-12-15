@@ -239,6 +239,7 @@ model Person {
   siePersonLink           SiePersonLink?
   associateCards          AssociateCard[]
   quotas                  AssociateQuota[]
+  payments                Payment[]
   quotaSyncItems          QuotaSyncItem[]
   accessSessions          AccessSession[]
   accessMovements         AccessMovement[]
@@ -662,7 +663,9 @@ model ProfessionalExperience {
 
 model Payment {
   id                      Int                   @id @default(autoincrement())
-  applicationId           Int                   @map("application_id")
+  applicationId           Int?                  @map("application_id")
+  personId                Int?                  @map("person_id")
+  idempotencyKey          String?               @unique @map("idempotency_key") @db.VarChar(120)
   gateway                 PaymentGateway        @default(NIUBIZ)
   transactionId           String?               @map("transaction_id") @db.VarChar(100)
   authorizationCode       String?               @map("authorization_code") @db.VarChar(50)
@@ -691,12 +694,44 @@ model Payment {
   createdAt               DateTime              @default(now()) @map("created_at")
   updatedAt               DateTime              @updatedAt @map("updated_at")
   billing                 Billing?
-  application             MembershipApplication @relation(fields: [applicationId], references: [id])
+  application             MembershipApplication? @relation(fields: [applicationId], references: [id])
+  person                  Person?                @relation(fields: [personId], references: [id], onDelete: SetNull)
+  quotaDetails            PaymentQuotaDetail[]
 
   @@index([applicationId])
+  @@index([personId])
   @@index([status])
   @@index([transactionId])
   @@map("payments")
+}
+
+// ADVANCE-QUOTAS-IMPLEMENTATION-02: detalle persistente de obligaciones
+// cubiertas por un pago consolidado de cuotas (manual o pasarela). Aditivo.
+model PaymentQuotaDetail {
+  id             Int            @id @default(autoincrement())
+  paymentId      Int            @map("payment_id")
+  quotaId        Int?           @map("quota_id")
+  sourceKey      String         @map("source_key") @db.VarChar(160)
+  concept        QuotaConcept
+  quotaNumber    Int?           @map("quota_number")
+  year           Int
+  currency       String         @db.VarChar(8)
+  amount         Decimal        @db.Decimal(12, 2)
+  membershipType String         @map("membership_type") @db.VarChar(40)
+  periodStart    DateTime?      @map("period_start") @db.Date
+  periodEnd      DateTime?      @map("period_end") @db.Date
+  status         String         @default("PENDING") @db.VarChar(20)
+  voucher        Int?
+  coveredAt      DateTime?      @map("covered_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  payment        Payment        @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@unique([paymentId, sourceKey])
+  @@index([paymentId])
+  @@index([quotaId])
+  @@index([sourceKey])
+  @@map("payment_quota_details")
 }
 
 model Billing {

@@ -50,7 +50,7 @@ export class PaymentConfirmationEmailService {
 
   async sendIfNeeded(paymentId: number): Promise<void> {
     const payment = await this.repository.findPaymentConfirmationDetails(paymentId);
-    if (!payment || payment.status !== PaymentStatus.PAID || payment.confirmationEmailSentAt) return;
+    if (!payment || !payment.application || payment.applicationId == null || payment.status !== PaymentStatus.PAID || payment.confirmationEmailSentAt) return;
 
     const recipient = payment.application.email?.trim();
     if (!recipient) return;
@@ -83,7 +83,7 @@ export class PaymentConfirmationEmailService {
         to: recipient,
         ...copies,
         subject: emailSettings.subject ?? PaymentConfirmationEmailService.defaultSubject,
-        html: buildPaymentConfirmationEmail(payment, { voucher: await resolveManualVoucher(payment.applicationId) }),
+        html: buildPaymentConfirmationEmail({ ...payment, application: payment.application! }, { voucher: await resolveManualVoucher(payment.applicationId) }),
       });
       await this.transactionalEmails.markAccepted(id, result?.messageId);
       await this.repository.markConfirmationEmailSent(payment.id);
@@ -98,7 +98,7 @@ export class PaymentConfirmationEmailService {
 
   async resend(paymentId: number): Promise<void> {
     const payment = await this.repository.findPaymentConfirmationDetails(paymentId);
-    if (!payment || payment.status !== PaymentStatus.PAID) throw new Error("No hay un pago aprobado para reenviar la confirmación.");
+    if (!payment || !payment.application || payment.applicationId == null || payment.status !== PaymentStatus.PAID) throw new Error("No hay un pago aprobado para reenviar la confirmación.");
     const recipient = payment.application.email?.trim();
     if (!recipient) throw new Error("El expediente no tiene un correo válido para enviar la confirmación.");
     const emailSettings = await this.settings.getPaymentConfirmationEmailSettings();
@@ -108,14 +108,14 @@ export class PaymentConfirmationEmailService {
       to: recipient,
       ...copies,
       subject: emailSettings.subject ?? PaymentConfirmationEmailService.defaultSubject,
-      html: buildPaymentConfirmationEmail(payment, { voucher: await resolveManualVoucher(payment.applicationId) }),
+      html: buildPaymentConfirmationEmail({ ...payment, application: payment.application! }, { voucher: await resolveManualVoucher(payment.applicationId) }),
     });
     await this.repository.markConfirmationEmailSent(payment.id);
   }
 
   async sendIncidentIfNeeded(paymentId: number): Promise<void> {
     const payment = await this.repository.findPaymentConfirmationDetails(paymentId);
-    if (!payment || payment.status !== PaymentStatus.FAILED) return;
+    if (!payment || !payment.application || payment.applicationId == null || payment.status !== PaymentStatus.FAILED) return;
     const recipient = payment.application.email?.trim();
     if (!recipient) return;
 
@@ -141,7 +141,7 @@ export class PaymentConfirmationEmailService {
         to: recipient,
         ...copies,
         subject: PaymentConfirmationEmailService.incidentSubject,
-        html: buildPaymentIncidentEmail(payment),
+        html: buildPaymentIncidentEmail({ ...payment, application: payment.application! }),
       });
       await this.transactionalEmails.markAccepted(id, result?.messageId);
     } catch (error) {

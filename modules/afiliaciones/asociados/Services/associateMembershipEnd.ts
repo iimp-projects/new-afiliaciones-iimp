@@ -16,6 +16,10 @@ export async function resolveMembershipEndPersonIds(from?: Date, to?: Date): Pro
       concept: QuotaConcept.CUOTA,
       personId: { not: null },
       periodEnd: { not: null },
+      OR: [
+        { paidAt: { not: null } },
+        { financialStatus: "PAGADA" },
+      ],
     },
     _max: { periodEnd: true },
   });

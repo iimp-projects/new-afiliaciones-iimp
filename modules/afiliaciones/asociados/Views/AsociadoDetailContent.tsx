@@ -18,6 +18,7 @@ import { AsociadosMapper } from "../Mappers/AsociadosMapper";
 import { InstitutionalIdentitySection } from "../Components/InstitutionalIdentitySection";
 import { InstitutionalCodesList } from "../Components/InstitutionalCodesList";
 import { AdminCarnetPanel } from "@/modules/afiliaciones/carnet/Views/AdminCarnetPanel";
+import { QuotaPaymentModal } from "@/modules/afiliaciones/quotas/Components/QuotaPaymentModal";
 import {
   resolveInstitutionalCodeView,
   resolveMembershipEnd,
@@ -154,7 +155,7 @@ export function AsociadoDetailContent({ tab, user, canResetSandboxPayments = fal
     </div>
   );
   if (tab === "informacion") return <div className="space-y-5"><Section icon={<User/>} title="Datos personales"><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{isHistorical && <Field label="Código institucional" value={user.sieCode}/>}<Field label="Nombres" value={person.firstName}/><Field label="Apellido paterno" value={person.paternalLastName}/><Field label="Apellido materno" value={person.maternalLastName}/><Field label="Documento" value={person.documentType ? `${documentTypeLabel(person.documentType)} ${person.documentNumber}` : person.documentNumber}/><Field label="Fecha de nacimiento" value={formatBirthDate(person.birthDate)}/><Field label="Nacionalidad" value={person.nationality?.name}/><Field label="Correo principal" value={contact?.email ?? user.email}/><Field label="Teléfono" value={contact?.phoneNumber}/><Field label="Dirección" value={address?.street} full/><Field label="País" value={address?.country?.name}/><Field label="Departamento" value={address?.district?.province?.department?.name}/><Field label="Provincia" value={address?.district?.province?.name}/><Field label="Distrito" value={address?.district?.name}/></div></Section><Section icon={<GraduationCap/>} title="Formación académica"><div className="grid gap-5 sm:grid-cols-2"><Field label="Universidad" value={academic?.university?.name}/><Field label="Carrera o especialidad" value={academic?.specialty?.name}/><Field label="Grado" value={academic?.degree?.name ?? academic?.degreeTitle}/><Field label="Ciclo" value={academic?.termOrSemester}/><Field label="Año de egreso" value={academic?.graduationYear}/><Field label="Colegiatura" value={academic?.professionalAssociation}/><Field label="Número de colegiatura" value={academic?.licenseNumber}/></div></Section>{!isStudentMember && <Section icon={<Briefcase/>} title="Información laboral"><div className="grid gap-5 sm:grid-cols-2"><Field label="Empresa actual" value={employment?.company?.name}/><Field label="Cargo" value={employment?.position?.name}/><Field label="Área" value={employment?.area}/><Field label="Correo corporativo" value={employment?.workEmail}/><Field label="Teléfono de trabajo" value={employment?.workPhone}/><Field label="Dirección laboral" value={employment?.workingAddress}/></div></Section>}</div>;
-  if (tab === "membresia-pagos") return <MembershipPaymentsTab payments={payments} sieState={sieState} canResetSandboxPayments={canResetSandboxPayments}/>;
+  if (tab === "membresia-pagos") return <MembershipPaymentsTab payments={payments} sieState={sieState} canResetSandboxPayments={canResetSandboxPayments} personId={typeof person.id === "number" ? person.id : null} canManageQuotas={canReadMemberships}/>;
   if (tab === "cuenta") { const account = person.user; return <div className="space-y-5">{isHistorical ? (account ? <Section icon={<User/>} title="Cuenta y acceso"><div className="grid gap-5 sm:grid-cols-2"><Field label="Estado de cuenta" value={label(account.status ?? "PENDING")}/><Field label="Usuario" value={account.email}/><Field label="Creada" value={formatDate(account.createdAt)}/><Field label="Último acceso" value={formatDate(account.lastLoginAt, true)}/><Field label="Rol" value={account.role?.name ?? account.role?.slug}/></div></Section> : <Empty text="Este asociado no tiene una cuenta de acceso en el sistema."/>) : <Section icon={<User/>} title="Cuenta y acceso"><div className="grid gap-5 sm:grid-cols-2"><Field label="Estado de cuenta" value={label(user.status ?? "PENDING")}/><Field label="Usuario" value={user.email}/><Field label="Creada" value={formatDate(user.createdAt)}/><Field label="Último acceso" value={formatDate(user.lastLoginAt, true)}/><Field label="Rol" value={user.role?.name ?? user.role?.slug}/></div></Section>}{typeof person.id === "number" && <AssociateAccessActions personId={person.id} applicationId={application?.status === "COMPLETED" && application?.id ? Number(application.id) : undefined} hasPaidPayment={payments.some((payment: any) => payment.status === "PAID")} />}</div>; }
   if (tab === "historial") return <HistoryTab user={user} applications={applications} payments={paidPayments}/>;
   if (tab === "carnet" && typeof person.id === "number") return <AdminCarnetPanel personId={person.id}/>;
@@ -166,7 +167,9 @@ type SieFinancialBucket = Array<{ moneda: string; amount: number }>;
 export function summarizeSieFinancials(quotas: any[]): { invoiced: SieFinancialBucket; pending: SieFinancialBucket } {
   const invoiced = new Map<string, number>();
   const pending = new Map<string, number>();
+  const currentYear = new Date().getUTCFullYear();
   for (const quota of quotas) {
+    if (quota.estadoContable !== "Facturado" && Number(quota.anno) > currentYear) continue;
     const bucket = quota.estadoContable === "Facturado" ? invoiced : pending;
     bucket.set(quota.moneda, (bucket.get(quota.moneda) ?? 0) + Number(quota.monto));
   }
@@ -190,20 +193,22 @@ type EconomicRow = {
   comprobanteUrl?: string;
   observaciones: string;
   payment: any | null;
+  soloFechaCalendario?: boolean;
 };
 
 export function buildEconomicRows(sieQuotas: any[], payments: any[]): EconomicRow[] {
   const sieRows: EconomicRow[] = sieQuotas.map((quota, index) => ({
     id: `sie-${index}`,
-    fecha: quota.fechaPago ? new Date(quota.fechaPago) : null,
+    fecha: quota.fechaPago ? new Date(`${quota.fechaPago}T12:00:00.000Z`) : null,
     concepto: quota.concepto === "INSCRIPCION" ? "Inscripción" : `Cuota ${quota.numero ?? ""}`.trim(),
     periodo: quota.fechaInicio && quota.fechaFin ? `${quota.fechaInicio} — ${quota.fechaFin}` : quota.anno ? String(quota.anno) : "—",
-    origen: "SIE",
+    origen: quota.provider === "AFILIACIONES" ? "Sistema de Afiliaciones" : "SIE",
     estado: quota.estadoContable,
     monto: sieMoney(quota.monto, quota.moneda),
     comprobante: quota.docGSer && quota.docGNro ? `${quota.docGSer}-${quota.docGNro}` : "—",
     observaciones: quota.tipo || "—",
     payment: null,
+    soloFechaCalendario: true,
   }));
   const paymentRows: EconomicRow[] = payments.map((payment) => ({
     id: `payment-${payment.id}`,
@@ -223,18 +228,29 @@ export function buildEconomicRows(sieQuotas: any[], payments: any[]): EconomicRo
 
 function OriginBadge({ origen, payment }: { origen: EconomicRow["origen"]; payment: any | null }) {
   if (origen === "SIE") return <span className="whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-black text-sky-700">SIE</span>;
+  if (!payment) return <span className="whitespace-nowrap rounded-full bg-[#FDFBF8] px-2.5 py-1 text-[10px] font-black text-[#7F561E]">Afiliaciones</span>;
   const originLabel = paymentOriginLabel(payment) || "Pasarela";
   const manual = originLabel === "Manual";
   return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-black ${manual ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{originLabel}</span>;
 }
 
 function EconomicStatus({ value, origen }: { value: string; origen: EconomicRow["origen"] }) {
-  if (origen === "SIE") return <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${value === "Facturado" ? "bg-emerald-50 text-emerald-700" : value === "Pendiente" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{value}</span>;
+  const localStatus = value === "EnVoucher"
+    ? { label: "Pagada · pendiente de facturación", tone: "bg-emerald-50 text-emerald-700" }
+    : value === "Pendiente"
+      ? { label: "Pendiente de pago", tone: "bg-amber-50 text-amber-700" }
+      : value === "Facturado"
+        ? { label: "Pagada · comprobante emitido", tone: "bg-emerald-50 text-emerald-700" }
+        : { label: label(value), tone: "bg-slate-100 text-slate-600" };
+  if (origen === "SIE" || origen === "Sistema de Afiliaciones") {
+    return <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${localStatus.tone}`}>{localStatus.label}</span>;
+  }
   return <Status value={value}/>;
 }
 
-function MembershipPaymentsTab({ payments, sieState, canResetSandboxPayments }: { payments: any[]; sieState: AssociateSieProfileViewState; canResetSandboxPayments: boolean }) {
+function MembershipPaymentsTab({ payments, sieState, canResetSandboxPayments, personId, canManageQuotas }: { payments: any[]; sieState: AssociateSieProfileViewState; canResetSandboxPayments: boolean; personId?: number | null; canManageQuotas?: boolean }) {
   const [originFilter, setOriginFilter] = useState<"ALL" | "SIE" | "PASARELA">("ALL");
+  const [manageOpen, setManageOpen] = useState(false);
   const sieQuotas = sieState.kind === "loaded" && sieState.data.registered ? sieState.data.quotas : [];
   const rows = buildEconomicRows(sieQuotas, payments);
   const filteredRows = originFilter === "ALL" ? rows : originFilter === "SIE" ? rows.filter((row) => row.origen === "SIE") : rows.filter((row) => row.origen !== "SIE");
@@ -249,6 +265,7 @@ function MembershipPaymentsTab({ payments, sieState, canResetSandboxPayments }: 
   return (
     <div className="space-y-5">
       <Section icon={<Landmark />} title="Historial de cuotas y pagos">
+        {personId != null && canManageQuotas && <div className="mb-4 flex justify-end"><button type="button" onClick={() => setManageOpen(true)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#C5A059] bg-[#172A45] px-4 text-xs font-semibold text-white hover:bg-[#22395b]">Gestionar cuotas</button></div>}
         <div className="mb-4 flex w-full gap-0 overflow-x-auto rounded-t-2xl border-b-2 border-slate-100 bg-white px-2 md:justify-between">
           {([["ALL", "Todos"], ["SIE", "SIE"], ["PASARELA", "Pasarela"]] as const).map(([value, text]) => (
             <button
@@ -283,7 +300,7 @@ function MembershipPaymentsTab({ payments, sieState, canResetSandboxPayments }: 
               <tbody className="divide-y divide-slate-100">
                 {filteredRows.map((row) => (
                   <tr key={row.id} className="align-top">
-                    <td className="whitespace-nowrap px-3 py-3 text-slate-500">{row.fecha ? formatDate(row.fecha, true) : "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-slate-500">{row.fecha ? (row.soloFechaCalendario ? formatBirthDate(row.fecha) : formatDate(row.fecha, true)) : "—"}</td>
                     <td className="px-3 py-3 font-bold text-slate-700">{row.concepto}</td>
                     <td className="px-3 py-3 text-slate-500">{row.periodo}</td>
                     <td className="px-3 py-3"><OriginBadge origen={row.origen} payment={row.payment} /></td>
@@ -299,6 +316,7 @@ function MembershipPaymentsTab({ payments, sieState, canResetSandboxPayments }: 
           </div>
         )}
       </Section>
+      {manageOpen && personId != null && <QuotaPaymentModal personId={personId} onClose={() => setManageOpen(false)} canManage={Boolean(canManageQuotas)} />}
     </div>
   );
 }
@@ -375,8 +393,8 @@ function AssociateExecutiveSummary({ user, application, completion, payments, is
             <dd className="text-sm font-bold capitalize text-slate-800">{summary.accountStatus}</dd>
           </div>
           <div className="flex flex-col justify-between gap-1 border-b border-slate-50 pb-4 sm:flex-row sm:items-center">
-            <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Fin de membresía (SIE)</dt>
-            <dd className="text-sm font-bold text-slate-800">{summary.membershipEnd ? formatDate(summary.membershipEnd) : "Sin datos SIE"}</dd>
+              <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Fin de membresía</dt>
+              <dd className="text-sm font-bold text-slate-800">{summary.membershipEnd ? formatCalendarDate(summary.membershipEnd) : "Sin datos"}</dd>
           </div>
           <div className="flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
             <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Cuotas pendientes (SIE)</dt>

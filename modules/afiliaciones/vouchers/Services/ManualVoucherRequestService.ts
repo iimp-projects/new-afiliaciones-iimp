@@ -10,6 +10,7 @@ import type { IVoucherRequestStore } from "../Repositories/Interfaces/IVoucherRe
 import { FinancialObligationReservationService, type ReservationPort } from "@/modules/afiliaciones/payments/Reservations/FinancialObligationReservationService";
 import { QuotaObligationStateService } from "@/modules/afiliaciones/quotas/Services/QuotaObligationStateService";
 import { getQuotaReadSource } from "@/modules/afiliaciones/quotas/Config/QuotaSourceConfig";
+import { QuotaAdvanceEligibilityError, QuotaAdvanceEligibilityService } from "@/modules/afiliaciones/quotas/Services/QuotaAdvanceEligibilityService";
 import {
   VoucherRequestError,
   type CreateVoucherRequestInput,
@@ -30,6 +31,7 @@ type Dependencies = {
   mapper?: AssociatesPayloadMapper;
   reservations?: ReservationPort;
   obligations?: QuotaObligationStateService;
+  eligibility?: Pick<QuotaAdvanceEligibilityService, "assertCanPay">;
   now?: () => Date;
 };
 
@@ -64,6 +66,7 @@ export class ManualVoucherRequestService {
   private readonly mapper: AssociatesPayloadMapper;
   private readonly reservations: ReservationPort;
   private readonly obligations: QuotaObligationStateService;
+  private readonly eligibility: Pick<QuotaAdvanceEligibilityService, "assertCanPay">;
   private readonly now: () => Date;
   private clientOverride: SieClient | null;
 
@@ -72,6 +75,7 @@ export class ManualVoucherRequestService {
     this.mapper = deps.mapper ?? new AssociatesPayloadMapper();
     this.reservations = deps.reservations ?? new FinancialObligationReservationService();
     this.obligations = deps.obligations ?? new QuotaObligationStateService();
+    this.eligibility = deps.eligibility ?? new QuotaAdvanceEligibilityService();
     this.now = deps.now ?? (() => new Date());
     this.clientOverride = deps.client ?? null;
   }
@@ -118,7 +122,7 @@ export class ManualVoucherRequestService {
     const { type } = this.resolveMembership(state);
 
     const lines = this.validateSelection(state, selection);
-    await this.assertEmissionSupported(person, selection);
+    await this.assertAdvancePaymentEligibility(person.personId, lines.map((line) => line.anno));
     const currency = lines[0].moneda;
     if (lines.some((line) => line.moneda !== currency)) throw new VoucherRequestError("No se pueden mezclar monedas en una misma solicitud.", "CURRENCY_MISMATCH", 409);
 
@@ -190,6 +194,7 @@ export class ManualVoucherRequestService {
     }
     if (!record.personId) throw new VoucherRequestError("La solicitud no tiene asociado vinculado.", "PERSON_NOT_FOUND", 409);
     const person = await this.requirePerson(record.personId);
+    await this.assertAdvancePaymentEligibility(person.personId, record.services.map((item) => item.anno));
     const updated = await this.store.updateStatus(record.id, { status: "PROCESSING", attempts: record.attempts + 1, lastAttemptAt: this.now() });
     void actorUserId;
     return this.dispatch(person, updated, record.services);
@@ -422,6 +427,17 @@ export class ManualVoucherRequestService {
     return record;
   }
 
+  private async assertAdvancePaymentEligibility(personId: number, targetYears: number[]): Promise<void> {
+    try {
+      await this.eligibility.assertCanPay(personId, targetYears, this.now());
+    } catch (error) {
+      if (error instanceof QuotaAdvanceEligibilityError) {
+        throw new VoucherRequestError(error.message, error.code, error.status);
+      }
+      throw error;
+    }
+  }
+
   private async loadSieState(person: VoucherPersonSource): Promise<SieAssociateState> {
     return this.client().getAssociateStateForQuotas({ tipoDocumento: toSieDocumentType(person.documentType), numDocumento: person.documentNumber });
   }
@@ -434,21 +450,6 @@ export class ManualVoucherRequestService {
   private async loadObligationState(person: VoucherPersonSource): Promise<SieAssociateState> {
     if (getQuotaReadSource() === "POSTGRES") return this.obligations.loadFromPostgres(person);
     return this.loadSieState(person);
-  }
-
-  /**
-   * Con fuente PostgreSQL, las obligaciones exclusivamente locales no existen en
-   * el contrato SIE y no pueden emitirse como voucher institucional. Se bloquea
-   * de forma explicita para evitar vouchers inciertos o rechazados.
-   */
-  private async assertEmissionSupported(person: VoucherPersonSource, selection: VoucherServiceSelection[]): Promise<void> {
-    if (getQuotaReadSource() !== "POSTGRES") return;
-    if (await this.obligations.allSieBacked(person.personId, selection)) return;
-    throw new VoucherRequestError(
-      "La cuota seleccionada existe solo en Afiliaciones y aun no esta reconocida por el contrato institucional de voucher. Contacte a Facturacion para sincronizarla antes de emitir el voucher.",
-      "LOCAL_VOUCHER_UNSUPPORTED",
-      409,
-    );
   }
 
   private client(): SieClient {

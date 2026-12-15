@@ -19,6 +19,7 @@ export async function GET(request: Request) {
 
   const action = payment.status === "FAILED" ? getNiubizActionCode(payment.actionCode ?? payment.failureCode) : undefined;
   const application = payment.application;
+  if (!application) return NextResponse.json({ message: "El pago no corresponde a una solicitud." }, { status: 404 });
   const person = application.person;
   const fullName = person ? [person.firstName, person.paternalLastName, person.maternalLastName].filter(Boolean).join(" ") : "Postulante";
   const paid = payment.status === "PAID";

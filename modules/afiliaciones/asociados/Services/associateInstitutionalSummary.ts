@@ -82,11 +82,17 @@ export function resolvePendingQuotaSummary(
   return { count: pending.length, snapshotAt };
 }
 
-/** Fin de membresia segun la ultima cuota CUOTA del snapshot (solo lectura). */
+/**
+ * Fin de membresia segun la ultima cuota CUOTA con pago confirmado
+ * (paidAt o financialStatus PAGADA). Una cuota futura creada pero no pagada no
+ * extiende la vigencia.
+ */
 export function resolveMembershipEnd(quotas: readonly QuotaLike[] | null | undefined): Date | null {
   if (!Array.isArray(quotas)) return null;
   return quotas.reduce<Date | null>((latest, quota) => {
     if (quota?.concept !== "CUOTA") return latest;
+    const confirmedPaid = quota.paidAt != null || String(quota.financialStatus ?? "").toUpperCase() === "PAGADA";
+    if (!confirmedPaid) return latest;
     const end = toDate(quota?.periodEnd);
     return end && (!latest || end > latest) ? end : latest;
   }, null);

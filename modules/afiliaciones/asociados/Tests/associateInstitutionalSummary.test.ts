@@ -68,8 +68,9 @@ describe("associateInstitutionalSummary — snapshot financiero", () => {
 
   it("toma el fin de membresía más reciente y la primera cuota", () => {
     const quotas = [
-      { concept: "CUOTA", periodStart: new Date("2024-01-01T00:00:00.000Z"), periodEnd: new Date("2024-12-31T00:00:00.000Z") },
-      { concept: "CUOTA", periodStart: new Date("2025-01-01T00:00:00.000Z"), periodEnd: new Date("2025-12-31T00:00:00.000Z") },
+      { concept: "CUOTA", periodStart: new Date("2024-01-01T00:00:00.000Z"), periodEnd: new Date("2024-12-31T00:00:00.000Z"), paidAt: new Date("2024-01-15T00:00:00.000Z") },
+      { concept: "CUOTA", periodStart: new Date("2025-01-01T00:00:00.000Z"), periodEnd: new Date("2025-12-31T00:00:00.000Z"), paidAt: new Date("2025-01-15T00:00:00.000Z") },
+      { concept: "CUOTA", periodStart: new Date("2026-01-01T00:00:00.000Z"), periodEnd: new Date("2026-12-31T00:00:00.000Z"), paidAt: null },
       { concept: "INSCRIPCION", periodStart: null, periodEnd: null },
     ];
 

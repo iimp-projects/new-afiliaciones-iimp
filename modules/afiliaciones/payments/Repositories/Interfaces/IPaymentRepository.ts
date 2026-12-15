@@ -72,7 +72,7 @@ export interface PaymentGatewayResult {
 
 export interface PersistedPayment {
   id: number;
-  applicationId: number;
+  applicationId: number | null;
   totalAmount: number;
   registrationAmount?: number | null;
   membershipFeeAmount?: number | null;
@@ -114,7 +114,7 @@ export interface PaymentConfirmationDetails extends PersistedPayment {
     submittedAt: Date | null;
     createdAt: Date;
     person: { firstName: string; paternalLastName: string; maternalLastName: string | null } | null;
-  };
+  } | null;
   billing: {
     taxId: string;
     businessName: string;
