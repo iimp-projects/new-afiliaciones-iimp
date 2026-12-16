@@ -9,7 +9,9 @@ export type VoucherServiceSelection = { concepto: VoucherConcept; anno: number }
 /** Línea con importe resuelto desde SIE. */
 export type VoucherServiceLine = VoucherServiceSelection & { moneda: "S/" | "US$"; monto: number };
 
-export type VoucherPaymentType = 1 | 2 | 3 | 4;
+export type VoucherPaymentType = 1 | 2 | 3 | 4 | 5;
+
+export type VoucherOperation = "PAGO_MANUAL" | "PAGO_PASARELA";
 
 export type VoucherBillingInput = {
   tipoFacturacion?: "01" | "03";
@@ -28,6 +30,10 @@ export type CreateVoucherRequestInput = {
   personId: number;
   applicationId?: number | null;
   actorUserId: number;
+  operation?: VoucherOperation;
+  operationNumber?: string;
+  /** El pago externo ya mantiene la reserva de obligaciones (p. ej. Payment/Reservation). */
+  reservationHeldExternally?: boolean;
   tipoPago: VoucherPaymentType;
   selection: VoucherServiceSelection[];
   billing?: VoucherBillingInput;
@@ -122,7 +128,7 @@ export type VoucherReconcileSummary = {
 
 /** El payload que se envía al SIE se persiste normalizado por AssociatesPayloadMapper. */
 export type VoucherPayload = {
-  Operacion: Extract<SieAssociateOperation, "PAGO_MANUAL">;
+  Operacion: Extract<SieAssociateOperation, "PAGO_MANUAL" | "PAGO_PASARELA">;
   Pago: AssociatePaymentSnapshot;
 } & Record<string, unknown>;
 
@@ -141,6 +147,7 @@ export type VoucherErrorCode =
   | "OBLIGATION_RESERVED"
   | "RESERVATION_UNAVAILABLE"
   | "LOCAL_VOUCHER_UNSUPPORTED"
+  | "SIE_TARIFF_UNAVAILABLE"
   | "ADVANCE_PAYMENT_BLOCKED"
   | "ADVANCE_PAYMENT_SEQUENCE_INVALID"
   | "SIE_UNAVAILABLE"

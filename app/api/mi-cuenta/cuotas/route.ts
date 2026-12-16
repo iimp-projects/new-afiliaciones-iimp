@@ -1,12 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { contextService } from "@/modules/auth/context/service";
-import { isAdvanceQuotasEnabled, isAdvanceQuotasGatewayEnabled, isAdvanceQuotasSimulationEnabled } from "@/modules/afiliaciones/quotas/Config/QuotaAdvanceConfig";
-import { paymentConfig } from "@/modules/afiliaciones/payments/Config/PaymentConfig";
-import { MockPaymentProvider, type MockPaymentScenario } from "@/modules/afiliaciones/payments/Providers/MockPaymentProvider";
-import { NiubizPaymentProvider } from "@/modules/afiliaciones/payments/Providers/NiubizPaymentProvider";
+import { isAdvanceQuotasEnabled, isAdvanceQuotasGatewayEnabled } from "@/modules/afiliaciones/quotas/Config/QuotaAdvanceConfig";
 import { AssociateQuotaPaymentService, QuotaAdvancePaymentError } from "@/modules/afiliaciones/quotas/Services/AssociateQuotaPaymentService";
-import { QuotaGatewayError, AssociateQuotaGatewayService } from "@/modules/afiliaciones/quotas/Services/AssociateQuotaGatewayService";
+import { QuotaGatewayError, AssociateQuotaGatewayService, createQuotaGatewayProvider } from "@/modules/afiliaciones/quotas/Services/AssociateQuotaGatewayService";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,20 +41,11 @@ export async function POST(request: Request) {
     const body = await request.json() as Record<string, unknown>;
     const quotaIds = Array.isArray(body.quotaIds) ? body.quotaIds.map(Number) : [];
     const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey : "";
-    const service = new AssociateQuotaGatewayService({ provider: portalProvider() });
-    const data = await service.initiate({ personId, idempotencyKey, quotaIds, billing: body.billing });
+    const service = new AssociateQuotaGatewayService({ provider: createQuotaGatewayProvider() });
+    const data = await service.initiate({ personId, idempotencyKey, quotaIds, billing: body.billing, returnPath: "/intranet/mi-cuenta/pagos" });
     return NextResponse.json({ success: true, data }, { status: data.outcome === "PENDING_RECOVERY" ? 202 : data.outcome === "FAILED" ? 422 : 200, headers: NO_STORE });
   } catch (error) {
     if (error instanceof QuotaGatewayError) return NextResponse.json({ success: false, code: error.code, message: error.message }, { status: error.status, headers: NO_STORE });
     return NextResponse.json({ success: false, message: "No fue posible iniciar el pago en línea." }, { status: 403, headers: NO_STORE });
   }
-}
-
-function portalProvider() {
-  if (isAdvanceQuotasSimulationEnabled()) {
-    const scenario = (process.env.ADVANCE_QUOTAS_GATEWAY_MOCK_SCENARIO ?? "PAID").toUpperCase();
-    const normalized: MockPaymentScenario = scenario === "FAILED" || scenario === "PENDING" ? scenario : "PAID";
-    return new MockPaymentProvider(normalized);
-  }
-  return new NiubizPaymentProvider(paymentConfig.niubiz, paymentConfig.environment);
 }

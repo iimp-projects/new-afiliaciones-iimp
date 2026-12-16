@@ -92,6 +92,20 @@ describe("QuotaAdvanceEligibilityService", () => {
     await expect(service.assertCanPay(1, [2030], NOW)).rejects.toMatchObject({ code: "ADVANCE_PAYMENT_SEQUENCE_INVALID", status: 409 });
   });
 
+  it("permite incluir la cuota pendiente del año actual en la misma selección anticipada", async () => {
+    const service = serviceWith([
+      quota({ id: 30, year: 2026, sourceKey: "AFILIACIONES|h|CUOTA|2026|1" }),
+      quota({ id: 31, year: 2027, sourceKey: "AFILIACIONES|h|CUOTA|2027|1" }),
+      quota({ id: 32, year: 2028, sourceKey: "AFILIACIONES|h|CUOTA|2028|1" }),
+    ]);
+    const selected = await service.evaluate(1, { targetYears: [2026, 2027, 2028], now: NOW });
+    expect(selected.canPayAdvance).toBe(true);
+    expect(selected.blockingDebts).toHaveLength(0);
+    await expect(service.assertCanPay(1, [2026, 2027, 2028], NOW)).resolves.toMatchObject({ canPayAdvance: true });
+    await expect(service.assertCanPay(1, [2026, 2027], NOW)).resolves.toMatchObject({ canPayAdvance: true });
+    await expect(service.assertCanPay(1, [2027, 2028], NOW)).rejects.toMatchObject({ code: "ADVANCE_PAYMENT_BLOCKED", status: 409 });
+  });
+
   it("trata cuota anulada o no exigible sin bloquear", async () => {
     const service = serviceWith([
       quota({ id: 6, year: 2025, sourceKey: "SIE|1|CUOTA|2025|1", financialStatus: "ANULADA" }),

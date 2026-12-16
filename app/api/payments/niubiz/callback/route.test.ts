@@ -4,6 +4,19 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   authorizeFromCallback: vi.fn(),
   createRestoreReference: vi.fn(),
+  verifyCallbackReference: vi.fn(),
+  quotaAuthorizeFromCallback: vi.fn(),
+  createQuotaProvider: vi.fn(() => ({})),
+}));
+
+vi.mock("@/modules/afiliaciones/quotas/Services/AssociateQuotaGatewayService", () => ({
+  AssociateQuotaGatewayService: class {
+    authorizeFromCallback = mocks.quotaAuthorizeFromCallback;
+  },
+  QuotaGatewayError: class QuotaGatewayError extends Error {
+    constructor(message: string, public readonly code: string, public readonly status: number) { super(message); }
+  },
+  createQuotaGatewayProvider: mocks.createQuotaProvider,
 }));
 
 vi.mock("@/modules/afiliaciones/payments/Services/PaymentService", () => ({
@@ -15,6 +28,7 @@ vi.mock("@/modules/afiliaciones/payments/Services/PaymentService", () => ({
 vi.mock("@/modules/afiliaciones/payments/Services/PaymentAuthorizationService", () => ({
   paymentAuthorizationService: {
     createRestoreReference: mocks.createRestoreReference,
+    verifyCallbackReference: mocks.verifyCallbackReference,
     restoreCookieName: "payment_restore_session",
   },
 }));
@@ -49,6 +63,35 @@ describe("Niubiz callback redirects use the canonical base URL", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", QA_URL);
     mocks.createRestoreReference.mockReturnValue({ reference: "ref-123", session: "session-123" });
+    mocks.verifyCallbackReference.mockResolvedValue(null);
+  });
+
+  it("redirige un callback GATEWAY_QUOTA al destino permitido con restauración segura", async () => {
+    mocks.verifyCallbackReference.mockResolvedValue({
+      paymentId: 88,
+      applicationId: null,
+      personId: 7,
+      returnPath: "/intranet/consultar",
+      purpose: "payment_callback",
+      jti: "quota-jti",
+      expiresAt: Date.now() + 60_000,
+    });
+    mocks.quotaAuthorizeFromCallback.mockResolvedValue({
+      result: { outcome: "PAID", paymentId: 88, personId: 7 },
+      reference: { paymentId: 88, applicationId: null, personId: 7, returnPath: "/intranet/consultar" },
+    });
+    mocks.createRestoreReference.mockReturnValueOnce({ reference: "quota-restore", session: "quota-session" });
+    const formData = new FormData();
+    formData.set("transactionToken", "A".repeat(32));
+    formData.set("channel", "web");
+    const request = new NextRequest("https://0.0.0.0:3000/api/payments/niubiz/callback", { method: "POST", body: formData });
+    const response = await POST(request);
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`${QA_URL}/intranet/consultar?payment_restore=quota-restore`);
+    expect(response.headers.get("set-cookie")).toContain("payment_restore_session=quota-session");
+    expect(mocks.createRestoreReference).toHaveBeenCalledWith(88, null, 600, { personId: 7, returnPath: "/intranet/consultar" });
+    expect(mocks.authorizeFromCallback).not.toHaveBeenCalled();
   });
 
   it("no-confirmado usa la URL pública canónica (nunca 0.0.0.0)", () => {

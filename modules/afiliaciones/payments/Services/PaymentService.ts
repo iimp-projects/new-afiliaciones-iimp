@@ -193,7 +193,7 @@ export class PaymentService {
 
   async authorizeFromCallback(callbackReference: string | undefined, transactionToken: string, paymentChannel?: string): Promise<PersistedPayment> {
     const reference = await this.authorizationService.verifyCallbackReference(callbackReference);
-    if (!reference) throw new PaymentServiceError("La referencia temporal del Checkout no es válida o expiró.", 403);
+    if (!reference || reference.applicationId == null) throw new PaymentServiceError("La referencia temporal del Checkout no es válida o expiró.", 403);
     const payment = await this.authorizeNiubizPayment(
       await this.repository.findPaymentByIdForApplication(reference.paymentId, reference.applicationId),
       transactionToken,

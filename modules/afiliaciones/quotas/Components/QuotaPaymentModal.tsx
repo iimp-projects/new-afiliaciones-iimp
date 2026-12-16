@@ -4,11 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, CreditCard, Landmark, Loader2, Receipt, X } from "lucide-react";
 import BillingDataSection, { type BillingDataValue } from "@/modules/afiliaciones/payments/Components/BillingDataSection";
 import { billingDataSchema } from "@/modules/afiliaciones/payments/DTOs/billing.schema";
+import { NiubizCheckout } from "@/modules/afiliaciones/payments/Components/NiubizCheckout";
+import type { NiubizCheckoutConfig } from "@/modules/afiliaciones/payments/DTOs/Niubiz/NiubizCheckout.dto";
 import { toBillingDocumentType } from "../Utils/voucherBilling";
 
 type QuotaLine = {
   quotaId: number;
   sourceKey: string;
+  concept: "CUOTA" | "INSCRIPCION";
+  exigible: boolean;
   year: number;
   quotaNumber: number | null;
   currency: string;
@@ -34,6 +38,7 @@ type PaymentPreview = {
   canPayAdvance: boolean;
   blockingDebts: QuotaLine[];
   payableQuotas: QuotaLine[];
+  classifications: QuotaLine[];
   totalsByCurrency: Array<{ currency: string; amount: string }>;
   membershipEnd: string | null;
 };
@@ -71,6 +76,7 @@ export function QuotaPaymentModal({ personId, onClose, onChanged, onCreateAnnual
   const [paidAt, setPaidAt] = useState(() => new Date().toISOString().slice(0, 10));
   const [billing, setBilling] = useState<BillingDataValue>(EMPTY_BILLING);
   const [submitting, setSubmitting] = useState(false);
+  const [checkout, setCheckout] = useState<NiubizCheckoutConfig | null>(null);
   const keyRef = useRef<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -104,10 +110,18 @@ export function QuotaPaymentModal({ personId, onClose, onChanged, onCreateAnnual
   const currencies = useMemo(() => [...new Set(selectedLines.map((item) => item.currency))], [selectedLines]);
   const total = useMemo(() => selectedLines.reduce((sum, item) => sum + Number(item.amount), 0).toFixed(2), [selectedLines]);
   const billingValid = billingDataSchema.safeParse(billing).success;
-  const canSubmit = Boolean(preview?.canPayAdvance) && selectedLines.length > 0 && currencies.length === 1 && billingValid && !submitting;
+  const requiredQuotaIds = useMemo(
+    () => (preview?.classifications ?? [])
+      .filter((item) => item.concept === "CUOTA" && item.exigible && ["CURRENT_EXIGIBLE", "OVERDUE_FROM_2010"].includes(item.reason))
+      .map((item) => item.quotaId),
+    [preview],
+  );
+  const missingRequiredQuotaIds = useMemo(() => requiredQuotaIds.filter((id) => !selected.has(id)), [requiredQuotaIds, selected]);
+  const canSubmit = Boolean(preview?.canPayAdvance) && missingRequiredQuotaIds.length === 0 && selectedLines.length > 0 && currencies.length === 1 && billingValid && !submitting;
 
   const toggle = (quotaId: number) => {
     keyRef.current = null;
+    setCheckout(null);
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(quotaId)) next.delete(quotaId);
@@ -121,6 +135,7 @@ export function QuotaPaymentModal({ personId, onClose, onChanged, onCreateAnnual
     setSubmitting(true);
     setError("");
     setResult("");
+    setCheckout(null);
     const idempotencyKey = keyRef.current ?? idKey();
     keyRef.current = idempotencyKey;
     try {
@@ -160,6 +175,7 @@ export function QuotaPaymentModal({ personId, onClose, onChanged, onCreateAnnual
         const data = body.data;
         setResult(`${data.message}${data.voucher != null ? ` Voucher ${data.voucher} (${data.voucherMode ?? "LOCAL"}).` : ""} Vigencia hasta ${data.membershipEnd ?? "—"}.`);
         if (data.outcome === "PAID") keyRef.current = null;
+        if (data.checkout) setCheckout(data.checkout as NiubizCheckoutConfig);
       }
       await load();
       onChanged?.();
@@ -200,6 +216,11 @@ export function QuotaPaymentModal({ personId, onClose, onChanged, onCreateAnnual
                   <p className="mt-1">Regularice primero: {preview.blockingDebts.map((item) => `${item.year} (${money(item.amount, item.currency)})`).join(", ")}. Las deudas anteriores a 2010 no bloquean.</p>
                 </section>
               )}
+              {missingRequiredQuotaIds.length > 0 && (
+                <section className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-900">
+                  Para continuar, incluya en la misma selección las obligaciones exigibles pendientes de regularización.
+                </section>
+              )}
 
               <section>
                 <div className="mb-2 flex items-center justify-between gap-3">
@@ -231,8 +252,8 @@ export function QuotaPaymentModal({ personId, onClose, onChanged, onCreateAnnual
                 <>
                   <section className="grid gap-3 sm:grid-cols-2">
                     <div className="flex rounded-xl border border-[#E4E2E0] p-1">
-                      <button type="button" onClick={() => { keyRef.current = null; setMode("MANUAL"); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${mode === "MANUAL" ? "bg-[#172A45] text-white" : "text-[#5F5E5D] hover:bg-slate-50"}`}><Receipt size={14} /> Pago manual</button>
-                      <button type="button" onClick={() => { keyRef.current = null; setMode("GATEWAY"); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${mode === "GATEWAY" ? "bg-[#172A45] text-white" : "text-[#5F5E5D] hover:bg-slate-50"}`}><CreditCard size={14} /> Pasarela Niubiz</button>
+                      <button type="button" onClick={() => { keyRef.current = null; setCheckout(null); setMode("MANUAL"); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${mode === "MANUAL" ? "bg-[#172A45] text-white" : "text-[#5F5E5D] hover:bg-slate-50"}`}><Receipt size={14} /> Pago manual</button>
+                      <button type="button" onClick={() => { keyRef.current = null; setCheckout(null); setMode("GATEWAY"); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${mode === "GATEWAY" ? "bg-[#172A45] text-white" : "text-[#5F5E5D] hover:bg-slate-50"}`}><CreditCard size={14} /> Pasarela Niubiz</button>
                     </div>
                     {mode === "MANUAL" && (
                       <div className="grid grid-cols-2 gap-2">
@@ -264,6 +285,12 @@ export function QuotaPaymentModal({ personId, onClose, onChanged, onCreateAnnual
                       {mode === "MANUAL" ? "Registrar pago y voucher" : "Iniciar pago Niubiz"}
                     </button>
                   </div>
+                  {checkout && (
+                    <section className="rounded-xl border border-[#E8D09E] bg-[#FDFBF8] p-4">
+                      <p className="mb-3 text-center text-xs font-semibold text-[#7F561E]">Complete el pago en el Checkout seguro de Niubiz</p>
+                      <NiubizCheckout config={checkout} autoOpen />
+                    </section>
+                  )}
                   <p className="text-[11px] leading-5 text-[#827568]">El pago se calcula en el backend. No se crean cuotas implícitamente al confirmar el pago. En LOCAL la emisión SIE se muestra como simulación cuando el flag de simulación está habilitado.</p>
                 </>
               )}

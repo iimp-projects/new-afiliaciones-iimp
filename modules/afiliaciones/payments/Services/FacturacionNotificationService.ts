@@ -42,8 +42,16 @@ export class FacturacionNotificationService {
     const payment = await prisma.payment.findUnique({
       where: { id: paymentId },
       select: {
-        id: true, applicationId: true, status: true, gateway: true, paymentMethod: true, paymentBrand: true,
+        id: true, applicationId: true, personId: true, status: true, gateway: true, paymentMethod: true, paymentBrand: true, paymentChannel: true, gatewayPayload: true,
         transactionId: true, totalAmount: true, registrationAmount: true, membershipFeeAmount: true, currency: true, paymentDate: true,
+        quotaDetails: { select: { year: true, amount: true, voucher: true } },
+        person: {
+          select: {
+            documentType: true, documentNumber: true,
+            firstName: true, paternalLastName: true, maternalLastName: true,
+            associateCode: true, sieAssociateRecords: { orderBy: { id: "asc" }, take: 1, select: { externalCode: true } },
+          },
+        },
         billing: { select: { receiptType: true, documentType: true, taxId: true, businessName: true, billingAddress: true, billingEmail: true, billingContact: true } },
         application: {
           select: {
@@ -53,10 +61,22 @@ export class FacturacionNotificationService {
         },
       },
     });
-    if (!payment || payment.applicationId == null || !payment.application) return { sent: false };
+    if (!payment) return { sent: false };
 
-    const integration = await prisma.associateIntegration.findUnique({ where: { applicationId: payment.applicationId }, select: { operation: true, status: true, externalVoucher: true } });
-    if (integration?.operation !== "PAGO_MANUAL" || !integration.externalVoucher) return { sent: false };
+    let voucher: number | null = null;
+    if (payment.applicationId != null && payment.application) {
+      const integration = await prisma.associateIntegration.findUnique({ where: { applicationId: payment.applicationId }, select: { operation: true, status: true, externalVoucher: true } });
+      if (integration?.operation !== "PAGO_MANUAL" || !integration.externalVoucher) return { sent: false };
+      voucher = integration.externalVoucher;
+    } else if (payment.personId != null) {
+      const payload = payment.gatewayPayload && typeof payment.gatewayPayload === "object" && !Array.isArray(payment.gatewayPayload)
+        ? payment.gatewayPayload as Record<string, unknown>
+        : {};
+      voucher = typeof payload.voucher === "number" ? payload.voucher : payment.quotaDetails.find((detail) => detail.voucher != null)?.voucher ?? null;
+      if (payment.paymentChannel !== "MANUAL_QUOTA" || voucher == null) return { sent: false };
+    } else {
+      return { sent: false };
+    }
 
     const recipient = resolveFacturacionRecipient();
     if (!recipient) {
@@ -64,13 +84,18 @@ export class FacturacionNotificationService {
       return { sent: false, pendingConfiguration: true };
     }
 
-    const person = payment.application.person;
+    const person = payment.application?.person ?? payment.person;
     const fullName = [person?.firstName, person?.paternalLastName, person?.maternalLastName].filter(Boolean).join(" ").trim();
     const code = person?.sieAssociateRecords[0]?.externalCode ?? person?.associateCode ?? "—";
-    const concepts = [
-      payment.registrationAmount != null ? `Inscripción ${money(payment.registrationAmount.toNumber(), payment.currency)}` : null,
-      payment.membershipFeeAmount != null ? `Cuota ${money(payment.membershipFeeAmount.toNumber(), payment.currency)}` : null,
-    ].filter(Boolean).join(" · ");
+    const documentType = payment.application?.documentType ?? payment.person?.documentType ?? "";
+    const documentNumber = payment.application?.documentNumber ?? payment.person?.documentNumber ?? "";
+    const quotaYears = [...new Set(payment.quotaDetails.map((detail) => detail.year))].sort((a, b) => a - b);
+    const concepts = quotaYears.length > 0
+      ? `Cuotas ${quotaYears.join(", ")}`
+      : [
+          payment.registrationAmount != null ? `Inscripción ${money(payment.registrationAmount.toNumber(), payment.currency)}` : null,
+          payment.membershipFeeAmount != null ? `Cuota ${money(payment.membershipFeeAmount.toNumber(), payment.currency)}` : null,
+        ].filter(Boolean).join(" · ");
 
     const content = `
       <p style="margin:0 0 12px;">Estimados,</p>
@@ -78,13 +103,13 @@ export class FacturacionNotificationService {
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
         ${row("Asociado", fullName)}
         ${row("Código institucional", String(code))}
-        ${row("Documento", `${payment.application.documentType} ${payment.application.documentNumber}`)}
+        ${row("Documento", `${documentType} ${documentNumber}`.trim())}
         ${row("Conceptos", concepts)}
         ${row("Importe", money(payment.totalAmount.toNumber(), payment.currency))}
         ${row("Fecha de pago", payment.paymentDate ? new Intl.DateTimeFormat("es-PE", { dateStyle: "long" }).format(payment.paymentDate) : null)}
         ${row("Medio de pago", paymentMethodLabel(payment.paymentMethod, payment.paymentBrand))}
         ${row("Referencia bancaria", payment.transactionId)}
-        ${row("Voucher institucional", String(integration.externalVoucher))}
+        ${row("Voucher institucional", String(voucher))}
         ${row("Comprobante solicitado", payment.billing?.receiptType === "FACTURA" ? "Factura" : "Boleta")}
         ${row("Doc. facturación", payment.billing ? `${payment.billing.documentType ?? ""} ${payment.billing.taxId}` : null)}
         ${row("Razón social / nombre", payment.billing?.businessName)}
@@ -99,14 +124,14 @@ export class FacturacionNotificationService {
     const html = emailLayout({
       category: "Solicitud de comprobante",
       title: "Solicitud de emisión de comprobante",
-      summary: `Asociado ${code} · Voucher ${integration.externalVoucher}`,
+      summary: `Asociado ${code} · Voucher ${voucher}`,
       content,
       maxWidth: 600,
     });
 
     await this.mail.sendMail({
       to: recipient,
-      subject: `Solicitud de emisión de comprobante – Asociado ${code} – Voucher ${integration.externalVoucher}`,
+      subject: `Solicitud de emisión de comprobante – Asociado ${code} – Voucher ${voucher}`,
       html,
     });
     return { sent: true };

@@ -3,6 +3,7 @@ import { PaymentServiceError, paymentService } from "@/modules/afiliaciones/paym
 import { paymentAuthorizationService } from "@/modules/afiliaciones/payments/Services/PaymentAuthorizationService";
 import { paymentConfig } from "@/modules/afiliaciones/payments/Config/PaymentConfig";
 import { getAppBaseUrl } from "@/lib/config/env";
+import { AssociateQuotaGatewayService, QuotaGatewayError, createQuotaGatewayProvider } from "@/modules/afiliaciones/quotas/Services/AssociateQuotaGatewayService";
 
 const CARD_TRANSACTION_TOKEN = /^[A-Za-z0-9]{32}$/;
 
@@ -45,18 +46,42 @@ export async function POST(request: Request) {
       return noConfirmationRedirect(request);
     }
     const callbackReference = new URL(request.url).searchParams.get("payment_callback") ?? undefined;
+    const reference = typeof paymentAuthorizationService.verifyCallbackReference === "function"
+      ? await paymentAuthorizationService.verifyCallbackReference(callbackReference)
+      : null;
+    if (reference && reference.applicationId == null && reference.personId) {
+      const quotaService = new AssociateQuotaGatewayService({ provider: createQuotaGatewayProvider() });
+      const { result } = await quotaService.authorizeFromCallback(callbackReference, token, parsedChannel);
+      if (result.outcome === "PENDING") return noConfirmationRedirect(request);
+      const returnPath = reference.returnPath ?? "/intranet/consultar";
+      const restore = paymentAuthorizationService.createRestoreReference(result.paymentId, null, paymentConfig.authorizationTtlSeconds, {
+        personId: reference.personId,
+        returnPath,
+      });
+      const url = new URL(returnPath, getAppBaseUrl());
+      url.searchParams.set("payment_restore", restore.reference);
+      const response = NextResponse.redirect(url, 303);
+      response.cookies.set(paymentAuthorizationService.restoreCookieName, restore.session, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        path: "/",
+        maxAge: paymentConfig.authorizationTtlSeconds,
+      });
+      return response;
+    }
     const payment = await paymentService.authorizeFromCallback(callbackReference, token, parsedChannel);
     // Un FAILED es un rechazo terminal confirmado: restaurar el contexto seguro
     // dentro del flujo para que el usuario vea el motivo y pueda reintentar.
     // PENDING/PROCESSING siguen en el fallback conservador para no habilitar
-    // un nuevo pago si la autorización puede estar todavía en curso.
+    // un nuevo pago si la autorizaci��n puede estar todav��a en curso.
     if (payment.applicationId == null) return noConfirmationRedirect(request);
     const destination = payment.status === "FAILED" || payment.status === "PAID"
       ? "/consulta"
       : "/consulta/pago/no-confirmado";
     return redirectWithRestoreSession(destination, payment.id, payment.applicationId);
   } catch (error) {
-    if (error instanceof PaymentServiceError) {
+    if (error instanceof PaymentServiceError || error instanceof QuotaGatewayError) {
       console.info("[NIUBIZ_CALLBACK] Resultado controlado.", { status: error.status });
       return noConfirmationRedirect(request);
     }

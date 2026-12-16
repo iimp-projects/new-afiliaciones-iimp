@@ -102,6 +102,47 @@ describe("payment restore route", () => {
     expect(body.payment.paymentBrand).toBe("YAPE");
   });
 
+  it("restores a GATEWAY_QUOTA payment by personId and reports pending institutional recovery", async () => {
+    mocks.verifyRestoreReference.mockReturnValue({ paymentId: 88, applicationId: null, personId: 7 });
+    mocks.findPaymentConfirmationDetails.mockResolvedValue({
+      ...payment,
+      id: 88,
+      applicationId: null,
+      application: null,
+      personId: 7,
+      paymentChannel: "GATEWAY_QUOTA",
+      gatewayPayload: { institutionalStatus: "PENDING", voucherStatus: "PENDING" },
+      quotaDetails: [{ year: 2027, amount: 150, status: "PENDING", voucher: null }],
+      totalAmount: 150,
+    });
+    const response = await GET(request());
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(body.quotaPayment).toMatchObject({
+      paymentId: 88,
+      personId: 7,
+      status: "PAID",
+      institutionalStatus: "PENDING",
+      recoveryPending: true,
+    });
+    expect(body.quotaPayment.message).toContain("sin volver a cobrar");
+  });
+
+  it("rejects a quota restore when the payment belongs to another person", async () => {
+    mocks.verifyRestoreReference.mockReturnValue({ paymentId: 88, applicationId: null, personId: 7 });
+    mocks.findPaymentConfirmationDetails.mockResolvedValue({
+      ...payment,
+      id: 88,
+      applicationId: null,
+      application: null,
+      personId: 99,
+      paymentChannel: "GATEWAY_QUOTA",
+    });
+    const response = await GET(request());
+    expect(response.status).toBe(404);
+  });
+
   it("restores the safe Niubiz message and code for confirmed decline 116", async () => {
     mocks.findPaymentConfirmationDetails.mockResolvedValue({
       ...payment,
