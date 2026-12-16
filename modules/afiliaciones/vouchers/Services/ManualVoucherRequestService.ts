@@ -80,7 +80,7 @@ export class ManualVoucherRequestService {
     this.obligations = deps.obligations ?? new QuotaObligationStateService();
     this.eligibility = deps.eligibility ?? new QuotaAdvanceEligibilityService();
     this.hasActiveTariff = deps.hasActiveTariff ?? (async (year, currency) => {
-      const count = await prisma.quotaTariff.count({ where: { year, currency, status: "ACTIVE" } });
+      const count = await prisma.quotaTariff.count({ where: { year, currency: { in: tariffCurrencyCandidates(currency) }, status: "ACTIVE" } });
       return count > 0;
     });
     this.now = deps.now ?? (() => new Date());
@@ -529,6 +529,13 @@ export class ManualVoucherRequestService {
   private client(): SieClient {
     return (this.clientOverride ??= new AssociatesApiClient());
   }
+}
+
+export function tariffCurrencyCandidates(currency: string): string[] {
+  const normalized = currency.trim().toUpperCase();
+  if (normalized === "PEN" || normalized === "S/") return ["PEN", "S/"];
+  if (normalized === "USD" || normalized === "US$") return ["USD", "US$"];
+  return [currency];
 }
 
 function normalizeSelection(selection: VoucherServiceSelection[]): VoucherServiceSelection[] {

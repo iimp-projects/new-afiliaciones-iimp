@@ -13,7 +13,7 @@ import {
   type VoucherServiceSelection,
   type VoucherStatusPatch,
 } from "../Models/VoucherRequest";
-import { ManualVoucherRequestService } from "../Services/ManualVoucherRequestService";
+import { ManualVoucherRequestService, tariffCurrencyCandidates } from "../Services/ManualVoucherRequestService";
 
 const person = (): VoucherPersonSource => ({
   personId: 5,
@@ -364,6 +364,12 @@ describe("ManualVoucherRequestService", () => {
   });
 
   afterEach(() => vi.unstubAllEnvs());
+
+  it("consulta tarifas activas normalizando monedas PEN/USD y S//US$", () => {
+    expect(tariffCurrencyCandidates("S/")).toEqual(["PEN", "S/"]);
+    expect(tariffCurrencyCandidates("PEN")).toEqual(["PEN", "S/"]);
+    expect(tariffCurrencyCandidates("US$")).toEqual(["USD", "US$"]);
+  });
 
   it("bloquea preventivamente una anualidad sin tarifa oficial local sin consultar SIE", async () => {
     vi.stubEnv("QUOTA_READ_SOURCE", "POSTGRES");
