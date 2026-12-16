@@ -15,23 +15,28 @@ import { billingDataSchema, type BillingDataInput } from "@/modules/afiliaciones
 import type { PaymentGatewayResult } from "@/modules/afiliaciones/payments/Repositories/Interfaces/IPaymentRepository";
 import type { PaymentProvider, PaymentProviderCommand } from "@/modules/afiliaciones/payments/Providers/PaymentProvider";
 import { PaymentMethod as PaymentMethodEnum } from "@prisma/client";
+import { MockPaymentProvider, type MockPaymentScenario } from "@/modules/afiliaciones/payments/Providers/MockPaymentProvider";
+import { NiubizPaymentProvider } from "@/modules/afiliaciones/payments/Providers/NiubizPaymentProvider";
 import { ManualPaymentCoverageService, type CoverageServiceLine } from "@/modules/afiliaciones/payments/Services/ManualPaymentCoverageService";
 import {
   FinancialObligationReservationService,
   ReservationUnavailableError,
   type ReservationPort,
 } from "@/modules/afiliaciones/payments/Reservations/FinancialObligationReservationService";
-import { isAdvanceQuotasSimulationEnabled } from "../Config/QuotaAdvanceConfig";
+import { paymentAuthorizationService } from "@/modules/afiliaciones/payments/Services/PaymentAuthorizationService";
+import { paymentConfig } from "@/modules/afiliaciones/payments/Config/PaymentConfig";
+import { PaymentConfirmationEmailService } from "@/modules/afiliaciones/payments/Services/PaymentConfirmationEmailService";
+import { PaymentRepository } from "@/modules/afiliaciones/payments/Repositories/PaymentRepository";
+import { ManualVoucherRequestService } from "@/modules/afiliaciones/vouchers/Services/ManualVoucherRequestService";
+import { VoucherRequestError, type VoucherBillingInput } from "@/modules/afiliaciones/vouchers/Models/VoucherRequest";
+import type { QuotaInstitutionalPortInput } from "./SieQuotaPaymentAdapter";
+import { isAdvanceQuotasNotificationsEnabled, isAdvanceQuotasSimulationEnabled } from "../Config/QuotaAdvanceConfig";
 import {
   QuotaAdvanceEligibilityError,
   QuotaAdvanceEligibilityService,
 } from "./QuotaAdvanceEligibilityService";
-import {
-  SieQuotaPaymentAdapter,
-  type QuotaInstitutionalPortInput,
-  type SieQuotaPaymentBillingData,
-  type SieQuotaPaymentPersonData,
-} from "./SieQuotaPaymentAdapter";
+
+export type QuotaPaymentReturnPath = "/intranet/consultar" | "/intranet/mi-cuenta/pagos";
 
 export type QuotaGatewayOutcome = "PAID" | "PENDING" | "FAILED" | "PENDING_RECOVERY";
 
@@ -50,6 +55,7 @@ export type QuotaGatewayInitiateInput = {
   quotaIds: number[];
   billing?: unknown;
   clientIp?: string;
+  returnPath?: QuotaPaymentReturnPath;
 };
 
 export type QuotaGatewayResult = {
@@ -108,15 +114,26 @@ const gatewayPaymentInclude = {
 
 type GatewayPayment = Prisma.PaymentGetPayload<{ include: typeof gatewayPaymentInclude }>;
 
-type AuthorizingProvider = PaymentProvider & {
+export type AuthorizingProvider = PaymentProvider & {
   authorize?(command: Pick<PaymentProviderCommand, "paymentId" | "applicationId" | "amount" | "currency">, transactionToken: string, paymentChannel?: string): Promise<{ result: PaymentGatewayResult }>;
 };
+
+export function createQuotaGatewayProvider(): AuthorizingProvider {
+  if (isAdvanceQuotasSimulationEnabled()) {
+    const scenario = (process.env.ADVANCE_QUOTAS_GATEWAY_MOCK_SCENARIO ?? "PAID").toUpperCase();
+    const normalized: MockPaymentScenario = scenario === "FAILED" || scenario === "PENDING" ? scenario : "PAID";
+    return new MockPaymentProvider(normalized);
+  }
+  return new NiubizPaymentProvider(paymentConfig.niubiz, paymentConfig.environment);
+}
 
 export class AssociateQuotaGatewayService {
   private readonly eligibility: QuotaAdvanceEligibilityService;
   private readonly coverage: Pick<ManualPaymentCoverageService, "apply">;
   private readonly reservations: ReservationPort;
   private readonly institutional: QuotaInstitutionalPaymentPort;
+  private readonly voucherRequests: Pick<ManualVoucherRequestService, "create" | "assertInstitutionalQuotaSupport">;
+  private readonly confirmationEmail: Pick<PaymentConfirmationEmailService, "sendIfNeeded">;
 
   public constructor(private readonly dependencies: {
     db?: Db;
@@ -125,13 +142,17 @@ export class AssociateQuotaGatewayService {
     coverage?: Pick<ManualPaymentCoverageService, "apply">;
     reservations?: ReservationPort;
     institutional?: QuotaInstitutionalPaymentPort;
+    voucherRequests?: Pick<ManualVoucherRequestService, "create" | "assertInstitutionalQuotaSupport">;
+    confirmationEmail?: Pick<PaymentConfirmationEmailService, "sendIfNeeded">;
   }) {
     this.db = dependencies.db ?? prisma;
     this.provider = dependencies.provider;
     this.eligibility = dependencies.eligibility ?? new QuotaAdvanceEligibilityService(this.db);
     this.coverage = dependencies.coverage ?? new ManualPaymentCoverageService({ db: this.db });
     this.reservations = dependencies.reservations ?? new FinancialObligationReservationService();
+    this.voucherRequests = dependencies.voucherRequests ?? new ManualVoucherRequestService();
     this.institutional = dependencies.institutional ?? defaultInstitutionalPaymentPort;
+    this.confirmationEmail = dependencies.confirmationEmail ?? new PaymentConfirmationEmailService(new PaymentRepository());
   }
 
   private readonly db: Db;
@@ -180,8 +201,17 @@ export class AssociateQuotaGatewayService {
       if (error instanceof QuotaAdvanceEligibilityError) throw new QuotaGatewayError(error.message, error.code, error.status, { blockingDebts: error.blocking });
       throw error;
     }
+    if (!isAdvanceQuotasSimulationEnabled()) {
+      try {
+        await this.voucherRequests.assertInstitutionalQuotaSupport(input.personId, quotas.map((quota) => ({ concepto: "CUOTA" as const, anno: quota.year })));
+      } catch (error) {
+        if (error instanceof VoucherRequestError) throw new QuotaGatewayError(error.message, error.code, error.status);
+        throw error;
+      }
+    }
     const billing = resolveGatewayBilling(person, input.billing);
     this.provider.assertReady();
+    const operationNumber = `GQP-${input.idempotencyKey}`.slice(0, 40);
 
     const created = await this.db.$transaction(async (tx) => {
       const payment = await tx.payment.create({
@@ -198,9 +228,12 @@ export class AssociateQuotaGatewayService {
           paymentChannel: "GATEWAY_QUOTA",
           gatewayPayload: {
             gatewayQuotaPayment: true,
-            operationNumber: `GQP-${input.idempotencyKey}`.slice(0, 40),
+            operationNumber,
             idempotencyKey: input.idempotencyKey,
             quotaYears: quotas.map((quota) => quota.year),
+            moneyStatus: "PENDING",
+            institutionalStatus: "PENDING",
+            returnPath: input.returnPath ?? "/intranet/consultar",
           },
           billing: { create: stripPaymentId(billing) },
           quotaDetails: {
@@ -274,6 +307,35 @@ export class AssociateQuotaGatewayService {
       throw new QuotaGatewayError("No se pudo iniciar la sesión de pago.", "GATEWAY_UNAVAILABLE", 503);
     }
 
+    if (providerResult.checkout) {
+      try {
+        const callbackReference = await paymentAuthorizationService.createCallbackReference(created.id, null, paymentConfig.authorizationTtlSeconds, {
+          personId: person.id,
+          returnPath: input.returnPath ?? "/intranet/consultar",
+        });
+        const callbackUrl = new URL(providerResult.checkout.callbackUrl);
+        callbackUrl.searchParams.set("payment_callback", callbackReference);
+        providerResult = { ...providerResult, checkout: { ...providerResult.checkout, callbackUrl: callbackUrl.toString() } };
+        await this.db.payment.update({
+          where: { id: created.id },
+          data: {
+            gatewayPayload: {
+              gatewayQuotaPayment: true,
+              operationNumber,
+              idempotencyKey: input.idempotencyKey,
+              quotaYears: quotas.map((quota) => quota.year),
+              moneyStatus: "PENDING",
+              institutionalStatus: "PENDING",
+              returnPath: input.returnPath ?? "/intranet/consultar",
+              checkout: providerResult.checkout as unknown as Prisma.InputJsonValue,
+            },
+          },
+        });
+      } catch (error) {
+        await this.failPayment(created.id, "GATEWAY_CALLBACK_SETUP_FAILED", error instanceof Error ? error.message : "No se pudo preparar el retorno del Checkout.");
+        throw new QuotaGatewayError("No se pudo preparar el retorno de la sesión de pago.", "GATEWAY_UNAVAILABLE", 503);
+      }
+    }
     if (providerResult.status === PaymentStatus.PAID) {
       return this.persistPaid(created.id, providerResult);
     }
@@ -281,18 +343,6 @@ export class AssociateQuotaGatewayService {
       await this.persistFailed(created.id, providerResult);
       return this.buildResult(await this.findPaymentById(created.id), "FAILED", false, null);
     }
-    await this.db.payment.update({
-      where: { id: created.id },
-      data: {
-        gatewayPayload: {
-          gatewayQuotaPayment: true,
-          operationNumber: `GQP-${input.idempotencyKey}`.slice(0, 40),
-          idempotencyKey: input.idempotencyKey,
-          quotaYears: quotas.map((quota) => quota.year),
-          checkout: (providerResult.checkout ?? null) as unknown as Prisma.InputJsonValue,
-        },
-      },
-    });
     return this.buildResult(await this.findPaymentById(created.id), "PENDING", false, null, providerResult.checkout);
   }
 
@@ -304,14 +354,9 @@ export class AssociateQuotaGatewayService {
     if (payment.status !== PaymentStatus.PENDING) throw new QuotaGatewayError("El pago ya está siendo procesado o no puede autorizarse.", "PAYMENT_PROCESSING", 409);
     if (payment.paymentChannel !== "GATEWAY_QUOTA") throw new QuotaGatewayError("El pago no corresponde a una orden de cuotas.", "INVALID_PAYMENT", 409);
     if (!transactionToken) throw new QuotaGatewayError("Falta el token de transacción.", "INVALID_INPUT", 400);
-    const person = payment.person;
-    if (!person) throw new QuotaGatewayError("El pago no tiene asociado vinculado.", "PERSON_NOT_FOUND", 409);
-    try {
-      await this.eligibility.assertCanPay(person.id, payment.quotaDetails.map((detail) => detail.year));
-    } catch (error) {
-      if (error instanceof QuotaAdvanceEligibilityError) throw new QuotaGatewayError(error.message, error.code, error.status, { blockingDebts: error.blocking });
-      throw error;
-    }
+    if (!payment.person) throw new QuotaGatewayError("El pago no tiene asociado vinculado.", "PERSON_NOT_FOUND", 409);
+    // La elegibilidad y las reservas ya se validaron al iniciar la orden. Un
+    // callback nunca debe dejar de confirmar un cobro por cambios posteriores.
     const claimed = await this.db.payment.updateMany({ where: { id: paymentId, status: PaymentStatus.PENDING }, data: { status: PaymentStatus.PROCESSING } });
     if (claimed.count !== 1) throw new QuotaGatewayError("El pago ya está siendo procesado.", "PAYMENT_PROCESSING", 409);
 
@@ -345,6 +390,30 @@ export class AssociateQuotaGatewayService {
     }
   }
 
+  /**
+   * Autoriza el retorno del Checkout Niubiz para una orden GATEWAY_QUOTA usando
+   * la referencia firmada y de un solo uso del callback existente.
+   */
+  public async authorizeFromCallback(
+    callbackReference: string | undefined,
+    transactionToken: string,
+    paymentChannel?: string,
+  ): Promise<{ result: QuotaGatewayResult; reference: Awaited<ReturnType<typeof paymentAuthorizationService.verifyCallbackReference>> }> {
+    const reference = await paymentAuthorizationService.verifyCallbackReference(callbackReference);
+    if (!reference || reference.applicationId != null || !reference.personId) {
+      throw new QuotaGatewayError("La referencia temporal del Checkout no es válida o expiró.", "PAYMENT_AUTH_INVALID_OR_EXPIRED", 403);
+    }
+    const payment = await this.findPaymentById(reference.paymentId);
+    if (payment.personId !== reference.personId || payment.paymentChannel !== "GATEWAY_QUOTA") {
+      throw new QuotaGatewayError("El pago no corresponde a la orden de cuotas referenciada.", "INVALID_PAYMENT", 404);
+    }
+    const result = await this.authorize(reference.paymentId, transactionToken, paymentChannel, `gateway-quota-callback:${reference.paymentId}`);
+    if (result.outcome === "PAID" || result.outcome === "PENDING_RECOVERY" || result.outcome === "FAILED") {
+      await paymentAuthorizationService.consumeCallbackReference(callbackReference);
+    }
+    return { result, reference };
+  }
+
   public async recoverApprovedById(paymentId: number, correlationId = `gateway-recover:${paymentId}`): Promise<QuotaGatewayResult> {
     const payment = await this.findPaymentById(paymentId);
     if (payment.paymentChannel !== "GATEWAY_QUOTA") throw new QuotaGatewayError("El pago no corresponde a una orden de cuotas.", "INVALID_PAYMENT", 409);
@@ -357,39 +426,57 @@ export class AssociateQuotaGatewayService {
       return this.buildResult(payment, "PAID", true, null);
     }
     const payload = asRecord(payment.gatewayPayload);
-    const existingVoucher = payment.quotaDetails.find((detail) => detail.voucher != null)?.voucher ?? null;
+    const existingVoucher = typeof payload.voucher === "number"
+      ? payload.voucher
+      : payment.quotaDetails.find((detail) => detail.voucher != null)?.voucher ?? null;
     let voucher = existingVoucher;
     let mode = typeof payload.voucherMode === "string" ? payload.voucherMode : null;
+    const operationNumber = typeof payload.operationNumber === "string"
+      ? payload.operationNumber.slice(0, 40)
+      : `GQP-${String(payment.id).padStart(8, "0")}`;
     try {
       if (voucher == null) {
-        const notified = await this.institutional({
-          paymentId: payment.id,
-          personId: payment.personId ?? 0,
-          operationNumber: (typeof payload.operationNumber === "string" ? payload.operationNumber : `GQP-${payment.id}`).slice(0, 40),
-          totalAmount: payment.totalAmount.toFixed(2),
-          currency: "S/",
-          lines: payment.quotaDetails.map((detail) => ({ year: detail.year, concept: "CUOTA" as const, currency: detail.currency, amount: detail.amount.toFixed(2) })),
-          person: payment.person ? toInstitutionalPerson(payment.person) : {
-            documentType: "DNI",
-            documentNumber: "",
-            firstName: "",
-            paternalLastName: "",
-            maternalLastName: null,
-            gender: null,
-            address: null,
-            phone: null,
-            email: null,
-            affiliateType: null,
-          },
-          billing: toInstitutionalBilling(payment.billing),
-          paidAt: payment.paymentDate ?? new Date(),
-          paymentMethod: payment.paymentMethod,
-          paymentBrand: payment.paymentBrand,
-          reference: payment.transactionId,
-          cardType: payment.cardType,
-        });
-        voucher = notified.voucher;
-        mode = notified.mode;
+        if (isAdvanceQuotasSimulationEnabled()) {
+          voucher = 910_000_000 + payment.id;
+          mode = "SIMULATED_LOCAL";
+        } else {
+          const notified = await this.institutional({
+            paymentId: payment.id,
+            personId: payment.personId ?? 0,
+            operationNumber,
+            totalAmount: payment.totalAmount.toFixed(2),
+            currency: "S/",
+            lines: payment.quotaDetails.map((detail) => ({ year: detail.year, concept: "CUOTA" as const, currency: detail.currency, amount: detail.amount.toFixed(2) })),
+            person: {
+              documentType: payment.person?.documentType ?? "DNI",
+              documentNumber: payment.person?.documentNumber ?? "",
+              firstName: payment.person?.firstName ?? "",
+              paternalLastName: payment.person?.paternalLastName ?? "",
+              maternalLastName: payment.person?.maternalLastName ?? null,
+              gender: payment.person?.gender ?? null,
+              address: payment.person?.addresses[0]?.street ?? null,
+              phone: payment.person?.contacts[0]?.phoneNumber ?? null,
+              email: payment.person?.contacts[0]?.email ?? null,
+              affiliateType: payment.person?.sieAssociateRecords[0]?.sourceType ?? null,
+            },
+            billing: payment.billing ? {
+              receiptType: payment.billing.receiptType,
+              documentType: payment.billing.documentType,
+              taxId: payment.billing.taxId,
+              businessName: payment.billing.businessName,
+              billingAddress: payment.billing.billingAddress,
+              billingEmail: payment.billing.billingEmail,
+              billingContact: payment.billing.billingContact,
+            } : null,
+            paidAt: payment.paymentDate ?? new Date(),
+            paymentMethod: payment.paymentMethod,
+            paymentBrand: payment.paymentBrand,
+            reference: payment.transactionId,
+            cardType: payment.cardType,
+          });
+          voucher = notified.voucher;
+          mode = notified.mode;
+        }
       }
       const services: CoverageServiceLine[] = payment.quotaDetails.map((detail) => ({
         concept: "CUOTA",
@@ -417,8 +504,12 @@ export class AssociateQuotaGatewayService {
           data: {
             gatewayPayload: {
               ...payload,
+              moneyStatus: "CONFIRMED",
+              institutionalStatus: "COVERED",
+              voucherStatus: "GENERATED",
               voucher,
               voucherMode: mode,
+              voucherRequestOperationNumber: operationNumber,
               coverageStatus: "COVERED",
               recoveryError: null,
               coveredAt: coveredAt.toISOString(),
@@ -444,19 +535,28 @@ export class AssociateQuotaGatewayService {
       });
       await this.reservations.markConfirmed("PAYMENT", String(payment.id));
       const refreshed = await this.findPaymentById(payment.id);
+      if (isAdvanceQuotasNotificationsEnabled()) {
+        await this.confirmationEmail.sendIfNeeded(payment.id).catch(() => undefined);
+      }
       return this.buildResult(refreshed, "PAID", false, null);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Error de cobertura posterior al pago.";
+      const restricted = /tarifa oficial/i.test(message);
       await this.reservations.markUncertain("PAYMENT", String(payment.id));
       await this.db.payment.update({
         where: { id: payment.id },
         data: {
           gatewayPayload: {
             ...payload,
+            moneyStatus: "CONFIRMED",
+            institutionalStatus: restricted ? "RESTRICTED_SIE_TARIFF" : voucher == null ? "PENDING" : "ISSUED_PENDING_COVERAGE",
+            voucherStatus: voucher == null ? "PENDING" : "ISSUED_PENDING_COVERAGE",
             voucher,
             voucherMode: mode,
+            voucherRequestOperationNumber: operationNumber,
             coverageStatus: voucher == null ? "PENDING_SIE" : "ISSUED_PENDING_COVERAGE",
             recoveryError: message.slice(0, 500),
+            ...(error instanceof QuotaGatewayError ? { institutionalErrorCode: error.code } : {}),
           },
         },
       }).catch(() => undefined);
@@ -467,7 +567,7 @@ export class AssociateQuotaGatewayService {
           action: "ADVANCE_QUOTA_GATEWAY_PAYMENT_RECOVERY_PENDING",
           entity: "Payment",
           entityId: String(payment.id),
-          newValues: { personId: payment.personId, error: message.slice(0, 500), voucher },
+          newValues: { personId: payment.personId, error: message.slice(0, 500), voucher, restricted, ...(error instanceof QuotaGatewayError ? { code: error.code } : {}) },
         },
       }).catch(() => undefined);
       return this.buildResult(await this.findPaymentById(payment.id), "PENDING_RECOVERY", false, message);
@@ -475,6 +575,8 @@ export class AssociateQuotaGatewayService {
   }
 
   private async persistPaid(paymentId: number, result: PaymentGatewayResult): Promise<QuotaGatewayResult> {
+    const existing = await this.findPaymentById(paymentId);
+    const existingPayload = asRecord(existing.gatewayPayload);
     await this.db.$transaction(async (tx) => {
       await tx.payment.update({
         where: { id: paymentId },
@@ -493,7 +595,13 @@ export class AssociateQuotaGatewayService {
           traceNumber: result.traceNumber,
           paymentMethod: result.paymentMethod ?? PaymentMethodEnum.CARD,
           paymentBrand: result.paymentBrand ?? result.cardBrand ?? null,
-          gatewayPayload: result.gatewayPayload,
+          gatewayPayload: {
+            ...existingPayload,
+            ...(result.gatewayPayload && typeof result.gatewayPayload === "object" && !Array.isArray(result.gatewayPayload) ? result.gatewayPayload as Record<string, unknown> : {}),
+            moneyStatus: "CONFIRMED",
+            institutionalStatus: "PENDING",
+            voucherStatus: "PENDING",
+          },
           failureCode: null,
           failureReason: null,
           failureAt: null,
@@ -717,38 +825,67 @@ async function confirmedMembershipEnd(db: Db, personId: number): Promise<string 
   return ends.reduce((latest, date) => (date > latest ? date : latest)).toISOString().slice(0, 10);
 }
 
+/**
+ * Emisión institucional PAGO_PASARELA reutilizando ManualVoucherRequestService:
+ * mismo contrato SIE, mismo mapper y cliente; una sola operación para todas las
+ * cuotas seleccionadas, con número de operación estable para recuperación.
+ */
 const defaultInstitutionalPaymentPort: QuotaInstitutionalPaymentPort = async (input) => {
   if (isAdvanceQuotasSimulationEnabled()) {
     return { voucher: 910_000_000 + input.paymentId, mode: "SIMULATED_LOCAL", reference: `SIM-${input.operationNumber}` };
   }
-  const notified = await new SieQuotaPaymentAdapter().sendGateway(input);
-  return { voucher: notified.voucher, mode: "SIE", reference: notified.reference };
+  const billing = toVoucherBillingInput(input.billing);
+  try {
+    const result = await new ManualVoucherRequestService().create({
+      personId: input.personId,
+      applicationId: null,
+      actorUserId: 0,
+      operation: "PAGO_PASARELA",
+      operationNumber: input.operationNumber,
+      reservationHeldExternally: true,
+      tipoPago: 5,
+      selection: input.lines.map((line) => ({ concepto: "CUOTA" as const, anno: line.year })),
+      billing,
+    }, `gateway-quota:${input.paymentId}`);
+    if (result.outcome === "GENERATED" && result.request.voucher != null) {
+      return {
+        voucher: result.request.voucher,
+        mode: "SIE",
+        reference: result.request.ingreso ?? result.request.operationNumber,
+      };
+    }
+    const message = result.request.lastErrorMessage
+      ?? (result.outcome === "FAILED" ? "SIE rechazó la emisión del voucher institucional." : "SIE dejó la emisión del voucher pendiente de confirmación.");
+    const restricted = /tarifa oficial/i.test(message);
+    throw new QuotaGatewayError(message, restricted ? "SIE_TARIFF_UNAVAILABLE" : result.outcome === "FAILED" ? "SIE_REJECTED" : "SIE_PENDING", restricted ? 409 : 502);
+  } catch (error) {
+    if (error instanceof QuotaGatewayError) throw error;
+    if (error instanceof VoucherRequestError) throw new QuotaGatewayError(error.message, error.code, error.status);
+    throw error;
+  }
 };
 
-function toInstitutionalPerson(person: NonNullable<GatewayPayment["person"]>): SieQuotaPaymentPersonData {
+function toVoucherBillingInput(billing: QuotaInstitutionalPortInput["billing"]): VoucherBillingInput | undefined {
+  if (!billing) return undefined;
+  const isInvoice = billing.receiptType === "FACTURA" || billing.documentType === "RUC";
+  if (isInvoice) {
+    return {
+      tipoFacturacion: "01",
+      tipDocFacturacion: "6",
+      numDocFacturacion: billing.taxId,
+      razonSocial: billing.businessName,
+      dirFacturacion: billing.billingAddress ?? undefined,
+      ...(billing.billingContact ? { nombreContactoFact: billing.billingContact } : {}),
+      ...(billing.billingEmail ? { correoContactoFact: billing.billingEmail } : {}),
+    };
+  }
+  const code = billing.documentType === "CE" ? "4" : billing.documentType === "PASSPORT" ? "7" : "1";
   return {
-    documentType: person.documentType,
-    documentNumber: person.documentNumber,
-    firstName: person.firstName,
-    paternalLastName: person.paternalLastName,
-    maternalLastName: person.maternalLastName,
-    gender: person.gender,
-    address: person.addresses[0]?.street ?? null,
-    phone: person.contacts[0]?.phoneNumber ?? null,
-    email: person.contacts[0]?.email ?? null,
-    affiliateType: person.sieAssociateRecords[0]?.sourceType ?? null,
-  };
-}
-
-function toInstitutionalBilling(billing: GatewayPayment["billing"]): SieQuotaPaymentBillingData {
-  if (!billing) return null;
-  return {
-    receiptType: billing.receiptType,
-    documentType: billing.documentType,
-    taxId: billing.taxId,
-    businessName: billing.businessName,
-    billingAddress: billing.billingAddress,
-    billingEmail: billing.billingEmail,
-    billingContact: billing.billingContact,
+    tipoFacturacion: "03",
+    tipDocFacturacion: code,
+    numDocFacturacion: billing.taxId,
+    dirFacturacion: billing.billingAddress ?? undefined,
+    ...(billing.billingContact ? { nombreContactoFact: billing.billingContact } : {}),
+    ...(billing.billingEmail ? { correoContactoFact: billing.billingEmail } : {}),
   };
 }

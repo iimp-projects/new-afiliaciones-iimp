@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AssociatesApiError } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiError";
 import type { AssociatesCreateResult } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiClient";
 import type { SieAssociateState } from "@/modules/afiliaciones/associates-integration/Models/AssociateIntegration";
@@ -129,6 +129,7 @@ class FakeStore implements IVoucherRequestStore {
     return record;
   }
   async findById(id: number): Promise<VoucherRequestRecord | null> { return this.records.find((item) => item.id === id) ?? null; }
+  async findByOperationNumber(operationNumber: string): Promise<VoucherRequestRecord | null> { return this.records.find((item) => item.operationNumber === operationNumber) ?? null; }
   async listByPerson(personId: number): Promise<VoucherRequestRecord[]> { return this.records.filter((item) => item.personId === personId); }
   async applyVoucherToQuotas(_personId: number, services: VoucherServiceSelection[], voucher: number | null, requestId: number): Promise<number> {
     this.applied.push({ services, voucher, requestId });
@@ -296,5 +297,97 @@ describe("ManualVoucherRequestService", () => {
     const store = new FakeStore();
     const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: client({ state: state([quota("CUOTA", 2026, 150, "Pendiente", { tipo: "Adherente" })]) }) });
     await expect(service.create(input({ selection: [{ concepto: "CUOTA", anno: 2026 }] }), "c")).rejects.toBeInstanceOf(VoucherRequestError);
+  });
+
+  it("emite PAGO_PASARELA con TipoPago 5 usando el contrato existente y sin duplicar reserva externa", async () => {
+    const store = new FakeStore();
+    const sie = client({ state: state([quota("CUOTA", 2027, 150, "Pendiente")]) });
+    const reservations = { reserve: vi.fn(), release: vi.fn(), markUncertain: vi.fn(), markConfirmed: vi.fn(), listActiveGatewayOwnerRefs: vi.fn() };
+    const service = new ManualVoucherRequestService({
+      eligibility: allowAllEligibility as never,
+      store,
+      client: sie as never,
+      reservations: reservations as never,
+      hasActiveTariff: async () => true,
+    });
+    const result = await service.create(input({
+      operation: "PAGO_PASARELA",
+      operationNumber: "GQP-op-1234567890",
+      tipoPago: 5,
+      reservationHeldExternally: true,
+      selection: [{ concepto: "CUOTA", anno: 2027 }],
+    }), "corr-gateway");
+    expect(result.outcome).toBe("GENERATED");
+    expect(result.request.operationNumber).toBe("GQP-op-1234567890");
+    expect(reservations.reserve).not.toHaveBeenCalled();
+    const sent = sie.calls[0] as { Operacion: string; Pago: { NumeroOperacion: string; TipoPago: number } };
+    expect(sent.Operacion).toBe("PAGO_PASARELA");
+    expect(sent.Pago.TipoPago).toBe(5);
+    expect(sent.Pago.NumeroOperacion).toBe("GQP-op-1234567890");
+  });
+
+  it("reutiliza el mismo NumeroOperacion al recuperar una solicitud pendiente sin crear duplicados", async () => {
+    const store = new FakeStore();
+    let failing = true;
+    const calls: Array<{ Pago: { NumeroOperacion: string } }> = [];
+    const sie = {
+      async getAssociateStateForQuotas() { return state([quota("CUOTA", 2027, 150, "Pendiente")]); },
+      async createAssociate(payload: unknown) {
+        calls.push(payload as { Pago: { NumeroOperacion: string } });
+        if (failing) throw new AssociatesApiError("timeout", { retryable: true, operation: "CREATE_ASSOCIATE", kind: "TIMEOUT" });
+        return { externalAssociateCode: 12564, externalMessage: "Success", httpStatus: 200, voucher: 8101 };
+      },
+    };
+    const service = new ManualVoucherRequestService({ eligibility: allowAllEligibility as never, store, client: sie as never });
+    const first = await service.create(input({
+      operation: "PAGO_PASARELA",
+      operationNumber: "GQP-op-recovery-01",
+      tipoPago: 5,
+      reservationHeldExternally: true,
+      selection: [{ concepto: "CUOTA", anno: 2027 }],
+    }), "corr-1");
+    expect(first.outcome).toBe("RETRYABLE");
+    failing = false;
+    const recovered = await service.create(input({
+      operation: "PAGO_PASARELA",
+      operationNumber: "GQP-op-recovery-01",
+      tipoPago: 5,
+      reservationHeldExternally: true,
+      selection: [{ concepto: "CUOTA", anno: 2027 }],
+    }), "corr-2");
+    expect(recovered.outcome).toBe("GENERATED");
+    expect(recovered.request.voucher).toBe(8101);
+    expect(store.records).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].Pago.NumeroOperacion).toBe("GQP-op-recovery-01");
+    expect(calls[1].Pago.NumeroOperacion).toBe("GQP-op-recovery-01");
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("bloquea preventivamente una anualidad sin tarifa oficial local sin consultar SIE", async () => {
+    vi.stubEnv("QUOTA_READ_SOURCE", "POSTGRES");
+    const store = new FakeStore();
+    const sie = { getAssociateStateForQuotas: vi.fn(), createAssociate: vi.fn() };
+    const service = new ManualVoucherRequestService({
+      store,
+      client: sie as never,
+      obligations: { loadFromPostgres: async () => state([quota("CUOTA", 2027, 150, "Pendiente"), quota("CUOTA", 2028, 150, "Pendiente")]) } as never,
+      hasActiveTariff: async (year) => year <= 2027,
+    });
+    await expect(service.assertInstitutionalQuotaSupport(5, [{ concepto: "CUOTA", anno: 2027 }, { concepto: "CUOTA", anno: 2028 }])).rejects.toMatchObject({ code: "SIE_TARIFF_UNAVAILABLE", status: 409 });
+    expect(sie.getAssociateStateForQuotas).not.toHaveBeenCalled();
+    await expect(service.assertInstitutionalQuotaSupport(5, [{ concepto: "CUOTA", anno: 2027 }])).resolves.toBeUndefined();
+  });
+
+  it("no bloquea la selección por cuotas históricas anteriores a 2010", async () => {
+    const store = new FakeStore();
+    const service = new ManualVoucherRequestService({
+      eligibility: allowAllEligibility as never,
+      store,
+      client: client({ state: state([quota("CUOTA", 2009, 100, "Pendiente"), quota("CUOTA", 2026, 150, "Pendiente")]) }) as never,
+    });
+    const result = await service.create(input({ selection: [{ concepto: "CUOTA", anno: 2026 }] }), "c");
+    expect(result.outcome).toBe("GENERATED");
   });
 });

@@ -59,4 +59,17 @@ describe("PaymentAuthorizationService", () => {
     expect(service.verifyRestoreReference(restore.reference, restore.session)).toMatchObject({ paymentId: 7, applicationId: 42 });
     expect(service.verifyRestoreReference(restore.reference, "otra-sesion")).toBeNull();
   });
+
+  it("admite referencias de callback y restauración para pagos de cuotas por personId", async () => {
+    const service = new PaymentAuthorizationService();
+    const callback = await service.createCallbackReference(77, null, 60, { personId: 9, returnPath: "/intranet/consultar" });
+    expect(await service.verifyCallbackReference(callback)).toMatchObject({ paymentId: 77, applicationId: null, personId: 9, returnPath: "/intranet/consultar" });
+    expect(await service.consumeCallbackReference(callback)).toMatchObject({ paymentId: 77, applicationId: null, personId: 9 });
+    expect(await service.verifyCallbackReference(callback)).toBeNull();
+
+    const restore = service.createRestoreReference(78, null, 60, { personId: 9, returnPath: "/intranet/mi-cuenta/pagos" });
+    expect(service.verifyRestoreReference(restore.reference, restore.session)).toMatchObject({ paymentId: 78, applicationId: null, personId: 9, returnPath: "/intranet/mi-cuenta/pagos" });
+    expect(() => service.createRestoreReference(79, null, 60, {})).toThrow(/applicationId o personId/);
+    expect(() => service.createRestoreReference(79, null, 60, { personId: 9, returnPath: "/fuera" as never })).toThrow(/destino de retorno/);
+  });
 });

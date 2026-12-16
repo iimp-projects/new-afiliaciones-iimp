@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, CreditCard, Loader2, RefreshCcw } from "lucide-react";
 import BillingDataSection, { type BillingDataValue } from "@/modules/afiliaciones/payments/Components/BillingDataSection";
 import { billingDataSchema } from "@/modules/afiliaciones/payments/DTOs/billing.schema";
+import { NiubizCheckout } from "@/modules/afiliaciones/payments/Components/NiubizCheckout";
+import type { NiubizCheckoutConfig } from "@/modules/afiliaciones/payments/DTOs/Niubiz/NiubizCheckout.dto";
 import { toBillingDocumentType } from "@/modules/afiliaciones/quotas/Utils/voucherBilling";
 
-type QuotaLine = { quotaId: number; year: number; quotaNumber: number | null; currency: string; amount: string; periodStart: string | null; periodEnd: string | null; reason: string };
+type QuotaLine = { quotaId: number; concept: "CUOTA" | "INSCRIPCION"; exigible: boolean; year: number; quotaNumber: number | null; currency: string; amount: string; periodStart: string | null; periodEnd: string | null; reason: string };
 type Preview = {
   identity: { fullName: string; documentType: string; documentNumber: string; email: string | null; address: string | null };
   currentYear: number;
@@ -44,7 +46,7 @@ function newKey() {
   return `portal-quota-${Date.now()}-${Math.random().toString(36).slice(2, 18)}`;
 }
 
-export function AssociatePaymentsPanel() {
+export function AssociatePaymentsPanel({ initialRestoreReference }: { initialRestoreReference?: string }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -52,6 +54,7 @@ export function AssociatePaymentsPanel() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [billing, setBilling] = useState<BillingDataValue>(EMPTY_BILLING);
   const [submitting, setSubmitting] = useState(false);
+  const [checkout, setCheckout] = useState<NiubizCheckoutConfig | null>(null);
   const keyRef = useRef<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -81,15 +84,45 @@ export function AssociatePaymentsPanel() {
 
   useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]);
 
+  useEffect(() => {
+    if (!initialRestoreReference) return;
+    let active = true;
+    void fetch(`/api/payments/restore?payment_restore=${encodeURIComponent(initialRestoreReference)}`, { credentials: "include", cache: "no-store" })
+      .then(async (response) => ({ ok: response.ok, body: await response.json().catch(() => null) }))
+      .then(({ ok, body }) => {
+        if (!active) return;
+        const quotaPayment = body?.quotaPayment as { status?: string; recoveryPending?: boolean; message?: string } | undefined;
+        if (!ok || !quotaPayment) {
+          setError(body?.message ?? "No se pudo restaurar el resultado del pago.");
+          return;
+        }
+        const text = quotaPayment.message ?? "Estado del pago recuperado.";
+        if (quotaPayment.status === "PAID" && !quotaPayment.recoveryPending) setMessage(text);
+        else if (quotaPayment.status === "FAILED") setError(text);
+        else setMessage(text);
+        void load();
+      })
+      .catch(() => { if (active) setError("No se pudo restaurar el resultado del pago."); });
+    return () => { active = false; };
+  }, [initialRestoreReference, load]);
+
   const selectedLines = useMemo(() => (preview?.payableQuotas ?? []).filter((item) => selected.has(item.quotaId)), [preview, selected]);
   const currency = selectedLines[0]?.currency ?? null;
   const sameCurrency = selectedLines.every((item) => item.currency === currency);
   const total = selectedLines.reduce((sum, item) => sum + Number(item.amount), 0).toFixed(2);
   const billingValid = billingDataSchema.safeParse(billing).success;
-  const canPay = Boolean(preview?.canPayAdvance) && selectedLines.length > 0 && sameCurrency && currency === "S/" && billingValid && !submitting;
+  const requiredQuotaIds = useMemo(
+    () => (preview?.classifications ?? [])
+      .filter((item) => item.concept === "CUOTA" && item.exigible && ["CURRENT_EXIGIBLE", "OVERDUE_FROM_2010"].includes(item.reason))
+      .map((item) => item.quotaId),
+    [preview],
+  );
+  const missingRequiredQuotaIds = useMemo(() => requiredQuotaIds.filter((id) => !selected.has(id)), [requiredQuotaIds, selected]);
+  const canPay = Boolean(preview?.canPayAdvance) && missingRequiredQuotaIds.length === 0 && selectedLines.length > 0 && sameCurrency && currency === "S/" && billingValid && !submitting;
 
   const toggle = (id: number) => {
     keyRef.current = null;
+    setCheckout(null);
     setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   };
 
@@ -98,6 +131,7 @@ export function AssociatePaymentsPanel() {
     setSubmitting(true);
     setError("");
     setMessage("");
+    setCheckout(null);
     const idempotencyKey = keyRef.current ?? newKey();
     keyRef.current = idempotencyKey;
     try {
@@ -111,6 +145,7 @@ export function AssociatePaymentsPanel() {
       const data = body.data;
       setMessage(`${data.message}${data.voucher != null ? ` Voucher ${data.voucher} (${data.voucherMode ?? "LOCAL"}).` : ""} Vigencia hasta ${data.membershipEnd ?? "—"}.`);
       if (data.outcome === "PAID") keyRef.current = null;
+      if (data.checkout) setCheckout(data.checkout as NiubizCheckoutConfig);
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No fue posible iniciar el pago.");
@@ -133,6 +168,8 @@ export function AssociatePaymentsPanel() {
             <div><p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Año de referencia</p><p className="mt-1 text-lg font-black text-[#172A45]">{preview.currentYear}</p></div>
           </section>
           {preview.blockingDebts.length > 0 && <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><p className="font-bold">Regulariza tus cuotas vencidas desde 2010 antes de pagar ejercicios futuros.</p><p className="mt-1 text-xs">{preview.blockingDebts.map((item) => `${item.year}: ${money(item.amount, item.currency)}`).join(" · ")}</p></section>}
+          {missingRequiredQuotaIds.length > 0 && <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">Incluye en la misma selección las obligaciones exigibles pendientes para poder continuar.</section>}
+          {checkout && <section className="rounded-2xl border border-[#E8D09E] bg-[#FDFBF8] p-4"><p className="mb-3 text-center text-sm font-bold text-[#7F561E]">Complete el pago en el Checkout seguro de Niubiz</p><NiubizCheckout config={checkout} autoOpen /></section>}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-black text-slate-900">Cuotas actuales y futuras</h2>
             <p className="mt-1 text-sm text-slate-500">Las cuotas futuras no exigibles se muestran como próximas anualidades y no se consideran deuda vencida.</p>

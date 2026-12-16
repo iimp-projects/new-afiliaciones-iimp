@@ -84,6 +84,23 @@ export interface PersistedPayment {
 export type ActivePaymentIntegrationSource = AssociateSnapshotSource & { applicationId: number; payment: { id: number; status: PaymentStatus; gateway: PaymentGateway; registrationAmount: number | null; membershipFeeAmount: number | null; totalAmount: number; currency: "PEN"; paymentDate: Date | null; paymentMethod: PaymentMethod | null; paymentBrand: string | null; paymentChannel: string | null; cardType: string | null } };
 
 export interface PaymentConfirmationDetails extends PersistedPayment {
+  personId?: number | null;
+  person?: {
+    firstName: string;
+    paternalLastName: string;
+    maternalLastName: string | null;
+    documentType: string;
+    documentNumber: string;
+    contacts?: Array<{ email: string | null; phoneNumber: string | null }>;
+    sieAssociateRecords?: Array<{ sourceType: string }>;
+  } | null;
+  gatewayPayload?: Prisma.JsonValue | null;
+  quotaDetails?: Array<{
+    year: number;
+    amount: Prisma.Decimal | number | string;
+    status: string;
+    voucher: number | null;
+  }>;
   transactionId?: string;
   authorizationCode?: string;
   paymentDate?: Date;

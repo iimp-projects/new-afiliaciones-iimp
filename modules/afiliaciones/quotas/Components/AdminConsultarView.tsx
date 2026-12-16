@@ -1,17 +1,40 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CreditCard, Search } from "lucide-react";
 import type { QuotaAssociateRow } from "../Models/QuotaAdmin";
 import { QuotaPaymentModal } from "./QuotaPaymentModal";
 import { formatNumber } from "./quotaUi";
 
-export function AdminConsultarView({ canManageQuotas }: { canManageQuotas: boolean }) {
+export function AdminConsultarView({ canManageQuotas, initialRestoreReference }: { canManageQuotas: boolean; initialRestoreReference?: string }) {
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<QuotaAssociateRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [restoreNotice, setRestoreNotice] = useState<{ tone: "ok" | "pending" | "error"; message: string } | null>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!initialRestoreReference) return;
+    let active = true;
+    void fetch(`/api/payments/restore?payment_restore=${encodeURIComponent(initialRestoreReference)}`, { credentials: "include", cache: "no-store" })
+      .then(async (response) => ({ ok: response.ok, body: await response.json().catch(() => null) }))
+      .then(({ ok, body }) => {
+        if (!active) return;
+        const quotaPayment = body?.quotaPayment as { personId?: number; status?: string; recoveryPending?: boolean; message?: string } | undefined;
+        if (!ok || !quotaPayment) {
+          setRestoreNotice({ tone: "error", message: body?.message ?? "No se pudo restaurar el resultado del pago." });
+          return;
+        }
+        setRestoreNotice({
+          tone: quotaPayment.status === "PAID" && !quotaPayment.recoveryPending ? "ok" : quotaPayment.status === "FAILED" ? "error" : "pending",
+          message: quotaPayment.message ?? "Estado del pago recuperado.",
+        });
+        if (quotaPayment.personId) setSelectedPersonId(quotaPayment.personId);
+      })
+      .catch(() => { if (active) setRestoreNotice({ tone: "error", message: "No se pudo restaurar el resultado del pago." }); });
+    return () => { active = false; };
+  }, [initialRestoreReference]);
 
   const runSearch = useCallback(async () => {
     setLoading(true);
@@ -40,6 +63,7 @@ export function AdminConsultarView({ canManageQuotas }: { canManageQuotas: boole
           <button type="submit" disabled={loading} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#172A45] px-5 text-sm font-bold text-white hover:bg-[#22395b] disabled:opacity-50"><Search size={15} /> {loading ? "Buscando…" : "Buscar"}</button>
         </form>
       </section>
+      {restoreNotice && <p role="status" className={`rounded-xl border p-3 text-sm font-medium ${restoreNotice.tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : restoreNotice.tone === "pending" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-rose-200 bg-rose-50 text-rose-700"}`}>{restoreNotice.message}</p>}
       {error && <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-100 px-4 py-3 text-xs font-bold text-slate-500">{formatNumber(rows.length)} asociado(s) en esta página</div>

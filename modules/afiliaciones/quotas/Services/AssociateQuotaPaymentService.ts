@@ -19,40 +19,23 @@ import {
   ReservationUnavailableError,
   type ReservationPort,
 } from "@/modules/afiliaciones/payments/Reservations/FinancialObligationReservationService";
-import { isAdvanceQuotasSimulationEnabled } from "../Config/QuotaAdvanceConfig";
+import { isAdvanceQuotasNotificationsEnabled, isAdvanceQuotasSimulationEnabled } from "../Config/QuotaAdvanceConfig";
 import {
   QuotaAdvanceEligibilityError,
   QuotaAdvanceEligibilityService,
   type QuotaAdvanceClassification,
 } from "./QuotaAdvanceEligibilityService";
+import { ManualVoucherRequestService } from "@/modules/afiliaciones/vouchers/Services/ManualVoucherRequestService";
 import {
-  SieQuotaPaymentAdapter,
-  type QuotaInstitutionalPortInput,
-  type SieQuotaPaymentBillingData,
-  type SieQuotaPaymentPersonData,
-} from "./SieQuotaPaymentAdapter";
+  VoucherRequestError,
+  type VoucherBillingInput,
+  type VoucherPaymentType,
+} from "@/modules/afiliaciones/vouchers/Models/VoucherRequest";
+import { PaymentConfirmationEmailService } from "@/modules/afiliaciones/payments/Services/PaymentConfirmationEmailService";
+import { FacturacionNotificationService } from "@/modules/afiliaciones/payments/Services/FacturacionNotificationService";
+import { PaymentRepository } from "@/modules/afiliaciones/payments/Repositories/PaymentRepository";
 
 export type AssociateQuotaPaymentOutcome = "COMPLETED" | "PENDING_RECOVERY";
-
-export type QuotaVoucherIssuance = {
-  voucher: number | null;
-  mode: "SIMULATED_LOCAL" | "SIE";
-  reference: string;
-};
-
-export type QuotaPaymentNotification = {
-  notify(input: {
-    paymentId: number;
-    personId: number;
-    voucher: number | null;
-    voucherMode: string | null;
-    totalAmount: string;
-    currency: string;
-    years: number[];
-  }): Promise<void>;
-};
-
-export type QuotaVoucherIssuer = (input: QuotaInstitutionalPortInput) => Promise<QuotaVoucherIssuance>;
 
 export type ManualQuotaPaymentInput = {
   personId: number;
@@ -134,23 +117,26 @@ export class AssociateQuotaPaymentService {
   private readonly eligibility: QuotaAdvanceEligibilityService;
   private readonly coverage: Pick<ManualPaymentCoverageService, "apply">;
   private readonly reservations: ReservationPort;
-  private readonly voucherIssuer: QuotaVoucherIssuer;
-  private readonly notification: QuotaPaymentNotification;
+  private readonly voucherRequests: Pick<ManualVoucherRequestService, "create" | "assertInstitutionalQuotaSupport">;
+  private readonly confirmationEmail: Pick<PaymentConfirmationEmailService, "sendIfNeeded">;
+  private readonly facturacionNotification: Pick<FacturacionNotificationService, "sendIfNeeded">;
 
   public constructor(dependencies: {
     db?: Db;
     eligibility?: QuotaAdvanceEligibilityService;
     coverage?: Pick<ManualPaymentCoverageService, "apply">;
     reservations?: ReservationPort;
-    voucherIssuer?: QuotaVoucherIssuer;
-    notification?: QuotaPaymentNotification;
+    voucherRequests?: Pick<ManualVoucherRequestService, "create" | "assertInstitutionalQuotaSupport">;
+    confirmationEmail?: Pick<PaymentConfirmationEmailService, "sendIfNeeded">;
+    facturacionNotification?: Pick<FacturacionNotificationService, "sendIfNeeded">;
   } = {}) {
     this.db = dependencies.db ?? prisma;
     this.eligibility = dependencies.eligibility ?? new QuotaAdvanceEligibilityService(this.db);
     this.coverage = dependencies.coverage ?? new ManualPaymentCoverageService({ db: this.db });
     this.reservations = dependencies.reservations ?? new FinancialObligationReservationService();
-    this.voucherIssuer = dependencies.voucherIssuer ?? defaultVoucherIssuer;
-    this.notification = dependencies.notification ?? { notify: async () => undefined };
+    this.voucherRequests = dependencies.voucherRequests ?? new ManualVoucherRequestService();
+    this.confirmationEmail = dependencies.confirmationEmail ?? new PaymentConfirmationEmailService(new PaymentRepository());
+    this.facturacionNotification = dependencies.facturacionNotification ?? new FacturacionNotificationService();
   }
 
   private readonly db: Db;
@@ -158,7 +144,16 @@ export class AssociateQuotaPaymentService {
   /** Vista previa de cuotas y elegibilidad para pago directo de asociado existente. */
   public async preview(personId: number, options: { now?: Date } = {}) {
     const person = await this.requirePerson(personId);
-    const eligibility = await this.eligibility.evaluate(personId, { now: options.now });
+    const initial = await this.eligibility.evaluate(personId, { now: options.now });
+    // El preview ofrece todas las obligaciones exigibles (incluida la del año
+    // actual) dentro de la misma selección; el pago queda habilitado si se
+    // incluyen todas. La validación definitiva se repite en assertCanPay.
+    const previewSelection = initial.classifications
+      .filter((item) => item.concept === "CUOTA" && item.exigible && item.year >= 2010)
+      .map((item) => item.year);
+    const eligibility = previewSelection.length > 0
+      ? await this.eligibility.evaluate(personId, { targetYears: previewSelection, now: options.now })
+      : initial;
     const quotas = eligibility.classifications.filter((item) => item.concept === "CUOTA" && item.exigible);
     const payable = quotas.filter((item) => item.accountingStatus === "PENDIENTE" && item.financialStatus !== "PAGADA");
     const currencies = [...new Set(payable.map((item) => item.currency))];
@@ -240,6 +235,14 @@ export class AssociateQuotaPaymentService {
       const duplicate = await this.db.payment.findFirst({ where: { gateway: PaymentGateway.BANK_TRANSFER, transactionId: reference }, select: { id: true } });
       if (duplicate) throw new QuotaAdvancePaymentError("La referencia de pago ya fue registrada.", "DUPLICATE_REFERENCE", 409);
     }
+    if (!isAdvanceQuotasSimulationEnabled()) {
+      try {
+        await this.voucherRequests.assertInstitutionalQuotaSupport(input.personId, quotas.map((quota) => ({ concepto: "CUOTA" as const, anno: quota.year })));
+      } catch (error) {
+        if (error instanceof VoucherRequestError) throw new QuotaAdvancePaymentError(error.message, error.code, error.status);
+        throw error;
+      }
+    }
 
     let reservation: Awaited<ReturnType<ReservationPort["reserve"]>>;
     try {
@@ -290,6 +293,8 @@ export class AssociateQuotaPaymentService {
               comment: input.comment ?? null,
               paidAt: input.paidAt.toISOString(),
               quotaYears: quotas.map((quota) => quota.year),
+              moneyStatus: "RECEIVED",
+              institutionalStatus: "PENDING",
               voucherStatus: "PENDING",
             },
             billing: { create: stripBillingPaymentId(billing) },
@@ -368,30 +373,71 @@ export class AssociateQuotaPaymentService {
     const person = payment.person;
     if (!person) throw new QuotaAdvancePaymentError("El pago no tiene asociado vinculado.", "PERSON_NOT_FOUND", 409);
     const payload = asRecord(payment.gatewayPayload);
-    const existingVoucher = payment.quotaDetails.find((detail) => detail.voucher != null)?.voucher ?? null;
-    const voucherMode = typeof payload.voucherMode === "string" ? payload.voucherMode : null;
-    const operationNumber = typeof payload.operationNumber === "string" ? payload.operationNumber : `MQP-${payment.id}`;
+    const existingVoucher = typeof payload.voucher === "number"
+      ? payload.voucher
+      : payment.quotaDetails.find((detail) => detail.voucher != null)?.voucher ?? null;
+    let mode = typeof payload.voucherMode === "string" ? payload.voucherMode : null;
+    const operationNumber = typeof payload.operationNumber === "string"
+      ? payload.operationNumber.slice(0, 40)
+      : `MQP-${String(payment.id).padStart(8, "0")}`;
+    const actorUserId = typeof payload.registeredBy === "number" && Number.isInteger(payload.registeredBy) ? payload.registeredBy : 0;
+    const reservationRef = payment.idempotencyKey ?? String(payment.id);
 
     let voucher = existingVoucher;
-    let mode = voucherMode;
+    let voucherRequestId = typeof payload.voucherRequestId === "number" ? payload.voucherRequestId : null;
     try {
       if (voucher == null) {
-        const issued = await this.voucherIssuer({
-          paymentId: payment.id,
-          personId: person.id,
-          operationNumber,
-          totalAmount: payment.totalAmount.toFixed(2),
-          currency: payment.currency === "USD" ? "US$" : "S/",
-          lines: payment.quotaDetails.map((detail) => ({ year: detail.year, concept: "CUOTA" as const, currency: detail.currency, amount: detail.amount.toFixed(2) })),
-          person: toInstitutionalPerson(person),
-          billing: toInstitutionalBilling(payment.billing),
-          paidAt: payment.paymentDate ?? new Date(),
-          paymentMethod: payment.paymentMethod,
-          paymentBrand: payment.paymentBrand,
-          reference: payment.transactionId,
-        });
-        voucher = issued.voucher;
-        mode = issued.mode;
+        if (isAdvanceQuotasSimulationEnabled()) {
+          voucher = 900_000_000 + payment.id;
+          mode = "SIMULATED_LOCAL";
+        } else {
+          const issued = await this.voucherRequests.create({
+            personId: person.id,
+            applicationId: null,
+            actorUserId,
+            operation: "PAGO_MANUAL",
+            operationNumber,
+            reservationHeldExternally: true,
+            tipoPago: mapManualVoucherPaymentType(payment.paymentMethod, payment.transactionId),
+            selection: payment.quotaDetails.map((detail) => ({ concepto: "CUOTA" as const, anno: detail.year })),
+            billing: toVoucherBillingInput(payment.billing),
+          }, correlationId);
+          voucherRequestId = issued.request.id;
+          if (issued.outcome !== "GENERATED" || issued.request.voucher == null) {
+            const reason = issued.request.lastErrorMessage
+              ?? (issued.outcome === "FAILED" ? "SIE rechazó la emisión del voucher institucional." : "SIE dejó la emisión del voucher pendiente de confirmación.");
+            const restricted = issued.outcome === "FAILED" && /tarifa oficial/i.test(reason);
+            await this.reservations.markUncertain("PAYMENT", reservationRef);
+            await this.db.payment.update({
+              where: { id: payment.id },
+              data: {
+                gatewayPayload: {
+                  ...payload,
+                  moneyStatus: "RECEIVED",
+                  institutionalStatus: restricted ? "RESTRICTED_SIE_TARIFF" : "PENDING",
+                  voucherStatus: issued.outcome,
+                  voucherRequestId,
+                  voucherRequestOperationNumber: operationNumber,
+                  recoveryError: reason.slice(0, 500),
+                },
+              },
+            }).catch(() => undefined);
+            await this.db.auditLog.create({
+              data: {
+                traceId: correlationId,
+                userId: null,
+                action: "ADVANCE_QUOTA_MANUAL_PAYMENT_RECOVERY_PENDING",
+                entity: "Payment",
+                entityId: String(payment.id),
+                newValues: { personId: person.id, error: reason.slice(0, 500), voucherRequestId, outcome: issued.outcome, restricted },
+              },
+            }).catch(() => undefined);
+            const refreshed = await this.db.payment.findUniqueOrThrow({ where: { id: payment.id }, include: paymentInclude });
+            return this.toResult(refreshed, "PENDING_RECOVERY", false, reason);
+          }
+          voucher = issued.request.voucher;
+          mode = "SIE";
+        }
       }
 
       const services: CoverageServiceLine[] = payment.quotaDetails.map((detail) => ({
@@ -424,9 +470,13 @@ export class AssociateQuotaPaymentService {
           data: {
             gatewayPayload: {
               ...payload,
+              moneyStatus: "RECEIVED",
+              institutionalStatus: "COVERED",
               voucherStatus: "GENERATED",
               voucher,
               voucherMode: mode,
+              ...(voucherRequestId != null ? { voucherRequestId } : {}),
+              voucherRequestOperationNumber: operationNumber,
               recoveryError: null,
               coveredAt: coveredAt.toISOString(),
             },
@@ -443,39 +493,38 @@ export class AssociateQuotaPaymentService {
               personId: person.id,
               voucher,
               voucherMode: mode,
+              voucherRequestId,
               years: payment.quotaDetails.map((detail) => detail.year),
               totalAmount: payment.totalAmount.toFixed(2),
             },
           },
         });
       });
-      await this.reservations.markConfirmed("PAYMENT", payment.idempotencyKey ?? String(payment.id));
-      const refreshed = await this.db.payment.findUniqueOrThrow({
-        where: { id: payment.id },
-        include: paymentInclude,
-      });
-      await this.notification.notify({
-        paymentId: payment.id,
-        personId: person.id,
-        voucher,
-        voucherMode: mode,
-        totalAmount: payment.totalAmount.toFixed(2),
-        currency: payment.currency === "USD" ? "US$" : "S/",
-        years: payment.quotaDetails.map((detail) => detail.year),
-      }).catch(() => undefined);
+      await this.reservations.markConfirmed("PAYMENT", reservationRef);
+      const refreshed = await this.db.payment.findUniqueOrThrow({ where: { id: payment.id }, include: paymentInclude });
+      if (isAdvanceQuotasNotificationsEnabled()) {
+        await this.confirmationEmail.sendIfNeeded(payment.id).catch(() => undefined);
+        await this.facturacionNotification.sendIfNeeded(payment.id).catch(() => undefined);
+      }
       return this.toResult(refreshed, "COMPLETED", false, null);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Error posterior al registro del pago.";
-      await this.reservations.markUncertain("PAYMENT", payment.idempotencyKey ?? String(payment.id));
+      const isVoucherError = error instanceof VoucherRequestError;
+      await this.reservations.markUncertain("PAYMENT", reservationRef);
       await this.db.payment.update({
         where: { id: payment.id },
         data: {
           gatewayPayload: {
             ...payload,
+            moneyStatus: "RECEIVED",
+            institutionalStatus: voucher == null ? "PENDING" : "ISSUED_PENDING_COVERAGE",
             voucherStatus: voucher == null ? "PENDING" : "ISSUED_PENDING_COVERAGE",
             voucher,
             voucherMode: mode,
+            ...(voucherRequestId != null ? { voucherRequestId } : {}),
+            voucherRequestOperationNumber: operationNumber,
             recoveryError: message.slice(0, 500),
+            ...(isVoucherError ? { institutionalErrorCode: error.code } : {}),
           },
         },
       }).catch(() => undefined);
@@ -486,7 +535,7 @@ export class AssociateQuotaPaymentService {
           action: "ADVANCE_QUOTA_MANUAL_PAYMENT_RECOVERY_PENDING",
           entity: "Payment",
           entityId: String(payment.id),
-          newValues: { personId: person.id, error: message.slice(0, 500), voucher },
+          newValues: { personId: person.id, error: message.slice(0, 500), voucher, ...(isVoucherError ? { code: error.code } : {}) },
         },
       }).catch(() => undefined);
       const refreshed = await this.db.payment.findUniqueOrThrow({
@@ -636,46 +685,36 @@ function resolveDirectBilling(
   };
 }
 
-const defaultVoucherIssuer: QuotaVoucherIssuer = async (input) => {
-  if (isAdvanceQuotasSimulationEnabled()) {
-    return {
-      voucher: 900_000_000 + input.paymentId,
-      mode: "SIMULATED_LOCAL",
-      reference: `SIM-${input.operationNumber}`,
-    };
-  }
-  const issued = await new SieQuotaPaymentAdapter().sendManual(input);
-  if (issued.voucher == null) {
-    throw new QuotaAdvancePaymentError("SIE no devolvió un número de voucher válido para el pago manual.", "SIE_INVALID_RESPONSE", 502);
-  }
-  return { voucher: issued.voucher, mode: "SIE", reference: issued.reference };
-};
-
-function toInstitutionalPerson(person: NonNullable<PaymentWithDetails["person"]>): SieQuotaPaymentPersonData {
-  return {
-    documentType: person.documentType,
-    documentNumber: person.documentNumber,
-    firstName: person.firstName,
-    paternalLastName: person.paternalLastName,
-    maternalLastName: person.maternalLastName,
-    gender: person.gender,
-    address: person.addresses[0]?.street ?? null,
-    phone: person.contacts[0]?.phoneNumber ?? null,
-    email: person.contacts[0]?.email ?? null,
-    affiliateType: person.sieAssociateRecords[0]?.sourceType ?? null,
-  };
+function mapManualVoucherPaymentType(method: PaymentMethod | string | null | undefined, reference?: string | null): VoucherPaymentType {
+  const normalized = String(method ?? "").toUpperCase();
+  if (normalized === "CASH") return 2;
+  if (normalized === "WALLET" || /YAPE|PLIN/i.test(reference ?? "")) return 4;
+  if (normalized === "BANK_TRANSFER") return 1;
+  return 3;
 }
 
-function toInstitutionalBilling(billing: PaymentWithDetails["billing"]): SieQuotaPaymentBillingData {
-  if (!billing) return null;
+function toVoucherBillingInput(billing: PaymentWithDetails["billing"]): VoucherBillingInput | undefined {
+  if (!billing) return undefined;
+  const isInvoice = billing.receiptType === "FACTURA" || billing.documentType === "RUC";
+  if (isInvoice) {
+    return {
+      tipoFacturacion: "01",
+      tipDocFacturacion: "6",
+      numDocFacturacion: billing.taxId,
+      razonSocial: billing.businessName,
+      dirFacturacion: billing.billingAddress ?? undefined,
+      ...(billing.billingContact ? { nombreContactoFact: billing.billingContact } : {}),
+      ...(billing.billingEmail ? { correoContactoFact: billing.billingEmail } : {}),
+    };
+  }
+  const code = billing.documentType === "CE" ? "4" : billing.documentType === "PASSPORT" ? "7" : "1";
   return {
-    receiptType: billing.receiptType,
-    documentType: billing.documentType,
-    taxId: billing.taxId,
-    businessName: billing.businessName,
-    billingAddress: billing.billingAddress,
-    billingEmail: billing.billingEmail,
-    billingContact: billing.billingContact,
+    tipoFacturacion: "03",
+    tipDocFacturacion: code,
+    numDocFacturacion: billing.taxId,
+    dirFacturacion: billing.billingAddress ?? undefined,
+    ...(billing.billingContact ? { nombreContactoFact: billing.billingContact } : {}),
+    ...(billing.billingEmail ? { correoContactoFact: billing.billingEmail } : {}),
   };
 }
 

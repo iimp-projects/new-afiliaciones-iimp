@@ -198,6 +198,18 @@ export class PaymentRepository implements IPaymentRepository, IPaymentSandboxRes
     const payment = await this.db.payment.findUnique({
       where: { id: paymentId },
       include: {
+        quotaDetails: { select: { year: true, amount: true, status: true, voucher: true } },
+        person: {
+          select: {
+            firstName: true,
+            paternalLastName: true,
+            maternalLastName: true,
+            documentType: true,
+            documentNumber: true,
+            contacts: { orderBy: [{ isPrimary: "desc" }, { id: "desc" }], take: 1, select: { email: true, phoneNumber: true } },
+            sieAssociateRecords: { where: { provider: { in: ["SIE", "AFILIACIONES"] } }, orderBy: { id: "asc" }, take: 1, select: { sourceType: true } },
+          },
+        },
         billing: { select: { taxId: true, businessName: true, billingAddress: true, billingEmail: true, documentType: true, receiptType: true, billingContact: true, verificationSource: true, verificationStatus: true, verifiedBusinessName: true, verifiedBillingAddress: true, verifiedTaxStatus: true, verifiedTaxCondition: true, verifiedAt: true, invoice: { select: { type: true, serie: true, number: true, issueDate: true, pdfUrl: true, xmlUrl: true, sunatCdrUrl: true } } } },
         application: {
           select: {
@@ -210,6 +222,10 @@ export class PaymentRepository implements IPaymentRepository, IPaymentSandboxRes
     if (!payment) return null;
     return {
       ...this.toPersistedPayment(payment),
+      personId: payment.personId,
+      person: payment.person,
+      gatewayPayload: payment.gatewayPayload,
+      quotaDetails: payment.quotaDetails,
       ...(payment.transactionId ? { transactionId: payment.transactionId } : {}),
       ...(payment.authorizationCode ? { authorizationCode: payment.authorizationCode } : {}),
       ...(payment.paymentDate ? { paymentDate: payment.paymentDate } : {}),

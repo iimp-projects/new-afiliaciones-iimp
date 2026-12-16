@@ -29,6 +29,7 @@ export interface IVoucherRequestStore {
   withPersonLock<T>(personId: number, fn: (scope: VoucherTxScope) => Promise<T>): Promise<T>;
   updateStatus(id: number, patch: VoucherStatusPatch): Promise<VoucherRequestRecord>;
   findById(id: number): Promise<VoucherRequestRecord | null>;
+  findByOperationNumber(operationNumber: string): Promise<VoucherRequestRecord | null>;
   listByPerson(personId: number): Promise<VoucherRequestRecord[]>;
   /** Marca localmente las cuotas seleccionadas como EN_VOUCHER (sin marcarlas pagadas). */
   applyVoucherToQuotas(personId: number, services: VoucherServiceSelection[], voucher: number | null, requestId: number, generatedAt: Date): Promise<number>;

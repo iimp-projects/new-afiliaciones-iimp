@@ -2,11 +2,8 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { ApiAuthorizationError, requireApiPermission } from "@/modules/auth/context/api-authorization";
-import { isAdvanceQuotasGatewayEnabled, isAdvanceQuotasSimulationEnabled } from "@/modules/afiliaciones/quotas/Config/QuotaAdvanceConfig";
-import { paymentConfig } from "@/modules/afiliaciones/payments/Config/PaymentConfig";
-import { MockPaymentProvider, type MockPaymentScenario } from "@/modules/afiliaciones/payments/Providers/MockPaymentProvider";
-import { NiubizPaymentProvider } from "@/modules/afiliaciones/payments/Providers/NiubizPaymentProvider";
-import { AssociateQuotaGatewayService, QuotaGatewayError } from "@/modules/afiliaciones/quotas/Services/AssociateQuotaGatewayService";
+import { isAdvanceQuotasGatewayEnabled } from "@/modules/afiliaciones/quotas/Config/QuotaAdvanceConfig";
+import { AssociateQuotaGatewayService, QuotaGatewayError, createQuotaGatewayProvider } from "@/modules/afiliaciones/quotas/Services/AssociateQuotaGatewayService";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,8 +32,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ per
     return fail(400, "INVALID_INPUT", "El cuerpo JSON no es válido.");
   }
   try {
-    const provider = buildLocalProvider();
-    const service = new AssociateQuotaGatewayService({ provider });
+    const service = new AssociateQuotaGatewayService({ provider: createQuotaGatewayProvider() });
     if (body.action === "confirm") {
       const paymentId = positiveInt(body.paymentId);
       const token = typeof body.transactionToken === "string" ? body.transactionToken : "";
@@ -63,6 +59,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ per
       quotaIds,
       billing: body.billing,
       clientIp: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || undefined,
+      returnPath: "/intranet/consultar",
     });
     return NextResponse.json({ success: true, data }, { status: data.outcome === "PENDING_RECOVERY" ? 202 : data.outcome === "FAILED" ? 422 : 200, headers: { ...NO_STORE, "X-Correlation-Id": correlationId } });
   } catch (error) {
@@ -70,15 +67,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ per
     console.error("[Quota Gateway Payment]", error instanceof Error ? error.name : "unknown");
     return fail(500, "INTERNAL_ERROR", "No fue posible procesar el pago por pasarela.");
   }
-}
-
-function buildLocalProvider() {
-  if (isAdvanceQuotasSimulationEnabled()) {
-    const scenario = (process.env.ADVANCE_QUOTAS_GATEWAY_MOCK_SCENARIO ?? "PAID").toUpperCase();
-    const normalized: MockPaymentScenario = scenario === "FAILED" || scenario === "PENDING" ? scenario : "PAID";
-    return new MockPaymentProvider(normalized);
-  }
-  return new NiubizPaymentProvider(paymentConfig.niubiz, paymentConfig.environment);
 }
 
 function positiveInt(value: unknown): number | null {

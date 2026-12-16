@@ -127,6 +127,11 @@ export class PrismaVoucherRequestStore implements IVoucherRequestStore {
     return row ? mapRecord(row) : null;
   }
 
+  async findByOperationNumber(operationNumber: string): Promise<VoucherRequestRecord | null> {
+    const row = await this.db.associateVoucherRequest.findUnique({ where: { operationNumber } });
+    return row ? mapRecord(row) : null;
+  }
+
   async listByPerson(personId: number): Promise<VoucherRequestRecord[]> {
     const rows = await this.db.associateVoucherRequest.findMany({ where: { personId }, orderBy: { id: "desc" }, take: 50 });
     return rows.map(mapRecord);
