@@ -617,7 +617,7 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
     }
     if (filters.year != null) where.year = filters.year;
     else if (filters.yearFrom != null || filters.yearTo != null) where.year = { gte: filters.yearFrom ?? 1900, lte: filters.yearTo ?? 2100 };
-    if (!filters.includeAbsent) where.isPresentInLastSuccessfulSync = true;
+    if (!filters.includeAbsent && !filters.paidOnly) where.isPresentInLastSuccessfulSync = true;
     if (filters.search) {
       const search = filters.search;
       andConditions.push({
