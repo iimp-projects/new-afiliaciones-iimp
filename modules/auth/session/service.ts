@@ -62,6 +62,12 @@ export class SessionService {
     return session;
   }
 
+  async setActiveRole(sessionId: string, activeRoleId: number): Promise<SessionDTO | null> {
+    const session = await this.getSessionById(sessionId);
+    if (!this.isSessionValid(session)) return null;
+    return sessionRepository.updateActiveRole(sessionId, activeRoleId);
+  }
+
   async refreshSession(sessionId: string, newExpirationDate: Date): Promise<SessionDTO | null> {
     const session = await this.getSessionById(sessionId);
     if (!this.isSessionValid(session)) {

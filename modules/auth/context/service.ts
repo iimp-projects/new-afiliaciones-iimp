@@ -39,7 +39,7 @@ class ContextService {
     const session = await this.getCurrentSession();
     if (!session) return null;
 
-    return contextRepository.getHydratedUser(session.userId);
+    return contextRepository.getHydratedUser(session.userId, session.activeRoleId);
   });
 
   /**

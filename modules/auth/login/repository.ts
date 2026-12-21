@@ -23,13 +23,17 @@ export class LoginRepository {
   }
 
   /**
-   * Obtiene el usuario y su credencial activa de tipo PASSWORD en una sola consulta.
+   * Obtiene todas las cuentas activas que comparten un correo (comparación
+   * case-insensitive) junto con su credencial PASSWORD activa.
    */
-  async findUserWithPassword(email: string) {
+  async findUsersWithPassword(email: string) {
     const select = {
       id: true,
       status: true,
       lockedUntil: true,
+      roleId: true,
+      role: { select: { id: true, slug: true, isActive: true } },
+      userRoles: { select: { role: { select: { id: true, slug: true, isActive: true } } } },
       credentials: {
         where: {
           type: CredentialType.PASSWORD,
@@ -40,17 +44,18 @@ export class LoginRepository {
       },
     };
 
-    if (await this.hasMustChangePasswordColumn()) {
-      return prisma.user.findUnique({
-        where: { email },
-        select: { ...select, mustChangePassword: true },
-      });
-    }
+    const where = { email: { equals: email, mode: "insensitive" as const } };
+    return await this.hasMustChangePasswordColumn()
+      ? prisma.user.findMany({ where, take: 10, select: { ...select, mustChangePassword: true } })
+      : prisma.user.findMany({ where, take: 10, select });
+  }
 
-    return prisma.user.findUnique({
-      where: { email },
-      select,
-    });
+  /**
+   * Compatibilidad con consumidores que esperan una sola cuenta por correo.
+   */
+  async findUserWithPassword(email: string) {
+    const users = await this.findUsersWithPassword(email);
+    return users[0] ?? null;
   }
 }
 

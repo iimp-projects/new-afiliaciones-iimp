@@ -78,7 +78,13 @@ export class AssociateAccessService {
       where: { id: personId },
       include: {
         contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
-        user: { include: { role: { select: { slug: true } }, credentials: { where: { type: CredentialType.PASSWORD, isActive: true }, select: { id: true } } } },
+        user: {
+          include: {
+            role: { select: { slug: true } },
+            userRoles: { select: { role: { select: { slug: true } } } },
+            credentials: { where: { type: CredentialType.PASSWORD, isActive: true }, select: { id: true } },
+          },
+        },
         sieAssociateRecords: { where: { linkStatus: "LINKED" }, include: { category: true }, orderBy: { updatedAt: "desc" }, take: 1 },
         applications: { where: { deletedAt: null, status: ApplicationStatus.COMPLETED }, select: { id: true, affiliateType: true }, orderBy: { updatedAt: "desc" }, take: 1 },
         _count: { select: { quotas: true } },
@@ -86,10 +92,13 @@ export class AssociateAccessService {
     });
     if (!person || person.deletedAt) return errorResult("La persona no está disponible para la gestión de acceso.");
 
-    const email = (person.contacts.find((contact) => contact.email)?.email || person.user?.email || "").trim().toLowerCase();
     const record = person.sieAssociateRecords[0];
     const category = record?.category ?? null;
     const application = person.applications[0] ?? null;
+    const roleSlug = category?.mappedRoleSlug
+      || (category?.code === "E" || application?.affiliateType === "STUDENT" ? "ASOCIADO_ESTUDIANTE" : "ASOCIADO_ACTIVO");
+
+    const email = (person.contacts.find((contact) => contact.email)?.email || person.user?.email || "").trim().toLowerCase();
     const applicant = {
       name: [person.firstName, person.paternalLastName, person.maternalLastName].filter(Boolean).join(" "),
       documentNumber: person.documentNumber,
@@ -99,6 +108,20 @@ export class AssociateAccessService {
 
     if (person.user) {
       const user = person.user;
+      const hasAssociateRole = user.role?.slug === roleSlug
+        || user.userRoles?.some((item) => item.role?.slug === roleSlug);
+      if (!hasAssociateRole) {
+        return {
+          status: "NOT_PROVISIONED",
+          userId: user.id,
+          email: user.email,
+          role: roleSlug,
+          applicant,
+          canRetryProvisioning: true,
+          canResendActivation: false,
+          message: "La cuenta ya existe con otro rol y requiere habilitar el acceso de asociado.",
+        };
+      }
       if (user.status === UserStatus.PENDING) return { status: "PENDING_ACTIVATION", userId: user.id, email: user.email, role: user.role?.slug, applicant, canRetryProvisioning: false, canResendActivation: true, message: "La cuenta fue creada y está pendiente de activación." };
       if (user.status === UserStatus.ACTIVE && user.credentials.length > 0) return { status: "ACTIVE", userId: user.id, email: user.email, role: user.role?.slug, applicant, canRetryProvisioning: false, canResendActivation: false, message: "La cuenta está activa y el asociado ya puede ingresar al portal." };
       return errorResult("La cuenta asociada no se encuentra en un estado habilitable.", user.id, user.email, user.role?.slug);
@@ -110,8 +133,6 @@ export class AssociateAccessService {
       return errorResult(`La categoría ${category.name} no habilita acceso al portal.`, undefined, email);
     }
 
-    const roleSlug = category?.mappedRoleSlug
-      || (category?.code === "E" || application?.affiliateType === "STUDENT" ? "ASOCIADO_ESTUDIANTE" : "ASOCIADO_ACTIVO");
     const role = await prisma.role.findUnique({ where: { slug: roleSlug }, select: { slug: true, isActive: true } });
     if (!role || !role.isActive) return errorResult(`No existe un rol activo para ${roleSlug}.`, undefined, email);
 
@@ -147,14 +168,33 @@ export class AssociateAccessService {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`associate-access-person:${personId}`}))`;
       const person = await tx.person.findUnique({
         where: { id: personId },
-        include: { contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] }, user: true },
+        include: {
+          contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
+          user: { include: { role: { select: { slug: true } } } },
+        },
       });
       if (!person || person.deletedAt) throw new AssociateAccessError("La persona no está disponible.", 404);
-      if (person.user) return person.user;
+      if (person.user) {
+        const existing = person.user;
+        const existingPrimaryIsInternal =
+          existing.roleId !== null &&
+          existing.roleId !== role.id &&
+          !["ASOCIADO_ACTIVO", "ASOCIADO_ESTUDIANTE"].includes(existing.role?.slug ?? "");
+        await tx.userRole.upsert({
+          where: { userId_roleId: { userId: existing.id, roleId: role.id } },
+          update: { isPrimary: !existingPrimaryIsInternal },
+          create: { userId: existing.id, roleId: role.id, isPrimary: !existingPrimaryIsInternal },
+        });
+        if (!existingPrimaryIsInternal && existing.roleId !== role.id) {
+          return tx.user.update({ where: { id: existing.id }, data: { roleId: role.id } });
+        }
+        return existing;
+      }
       const email = (person.contacts.find((contact) => contact.email)?.email || current.email || "").trim().toLowerCase();
       const duplicate = await tx.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true, personId: true } });
       if (duplicate && duplicate.personId !== person.id) throw new AssociateAccessError("El correo ya pertenece a otra cuenta.", 409);
       const user = await tx.user.create({ data: { email, personId: person.id, roleId: role.id, status: UserStatus.PENDING, type: UserType.AFFILIATE } });
+      await tx.userRole.create({ data: { userId: user.id, roleId: role.id, isPrimary: true } });
       await tx.auditLog.create({ data: { userId: actorUserId, action: "ASSOCIATE_ACCESS_PROVISIONED_BY_QUOTA", entity: "User", entityId: String(user.id), newValues: { personId, role: current.role } } });
       return user;
     });

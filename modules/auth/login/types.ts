@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const loginSchema = z.object({
   email: z.string().email('El formato del correo es inválido.'),
   password: z.string().min(1, 'La contraseña es requerida.'),
+  workspace: z.enum(["associate", "institutional"]).optional(),
 });
 
 export type LoginInputDTO = z.infer<typeof loginSchema>;

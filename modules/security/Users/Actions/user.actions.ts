@@ -95,7 +95,13 @@ export async function updateUserAction(prevState: any, formData: FormData) {
   try {
     const operator = await contextService.requirePermission("update", "users");
     
-    const rawData = Object.fromEntries(formData.entries());
+    const rawData: Record<string, unknown> = Object.fromEntries(formData.entries());
+    rawData.additionalRoleIds = Array.from(new Set(
+      formData
+        .getAll("additionalRoleIds")
+        .map((value) => Number(value))
+        .filter((value) => Number.isInteger(value) && value > 0),
+    ));
     const validatedData = updateUserSchema.safeParse(rawData);
     
     if (!validatedData.success) {
@@ -120,6 +126,17 @@ export async function updateUserAction(prevState: any, formData: FormData) {
       }
       if (!canAssignRoleSlug(operator, targetRoleSlug)) {
         return { success: false, message: "No tienes permisos para asignar el rol seleccionado." };
+      }
+    }
+
+    for (const roleId of validatedData.data.additionalRoleIds ?? []) {
+      if (roleId === validatedData.data.roleId) continue;
+      const additionalRoleSlug = await service.getRoleSlug(roleId);
+      if (!additionalRoleSlug) {
+        return { success: false, message: "Uno de los roles adicionales no existe." };
+      }
+      if (!canAssignRoleSlug(operator, additionalRoleSlug)) {
+        return { success: false, message: "No tienes permisos para asignar uno de los roles adicionales." };
       }
     }
 

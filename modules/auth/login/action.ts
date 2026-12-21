@@ -24,12 +24,13 @@ export async function loginAction(
       };
     }
 
-    const { email, password } = validatedFields.data;
+    const { email, password, workspace } = validatedFields.data;
 
     await signIn("credentials", {
       email,
       password,
-      redirectTo: "/intranet",
+      ...(workspace ? { workspace } : {}),
+      redirectTo: "/seleccionar-perfil",
     });
 
     return { success: true };
