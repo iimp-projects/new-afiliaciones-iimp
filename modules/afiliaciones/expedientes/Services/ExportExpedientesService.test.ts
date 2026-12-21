@@ -67,6 +67,27 @@ describe("ExportExpedientesService", () => {
     expect(workbook.getWorksheet("Expedientes")!.rowCount).toBe(2);
   });
 
+  it("excluye del Comité expedientes observados, subsanados o con áreas en subsanación", async () => {
+    const repository = {
+      getAllFiltered: async () => [
+        makeRecord(),
+        makeRecord({ status: "OBSERVED" }),
+        makeRecord({ status: "RESOLVED" }),
+        makeRecord({
+          validations: [
+            { department: { code: "LOGISTICA" }, status: "RESOLVED" },
+            { department: { code: "ASOCIADOS" }, status: "APPROVED" },
+          ],
+        }),
+      ],
+    } as unknown as ExpedienteRepository;
+
+    const service = new ExportExpedientesService(repository);
+    const workbook = await loadWorkbook(await service.execute({}, { isComite: true }));
+
+    expect(workbook.getWorksheet("Expedientes")!.rowCount).toBe(2);
+  });
+
   it("no aplica el filtro del Comité para otros roles", async () => {
     const repository = {
       getAllFiltered: async () => [

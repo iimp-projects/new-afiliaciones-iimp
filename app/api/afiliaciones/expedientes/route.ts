@@ -4,6 +4,7 @@ import { ExpedienteMapper } from "@/modules/afiliaciones/expedientes/Mappers/Exp
 import { prisma } from "@/lib/prisma";
 import { OperationalAlertStatus } from "@prisma/client";
 import { apiAuthorizationStatus, requireApiPermission } from "@/modules/auth/context/api-authorization";
+import { isReadyForComite } from "@/modules/afiliaciones/expedientes/Utils/comiteReadiness";
 
 export async function GET(request: NextRequest) {
   try {
@@ -71,23 +72,10 @@ export async function GET(request: NextRequest) {
     let expedientesFiltrados = result.data;
     let finalTotal = result.meta.total;
 
-    // 2. EL FILTRO MÁGICO PARA EL COMITÉ (A prueba de errores y estados subsanados)
+    // 2. El comité solo ve expedientes listos para su evaluación: Logística y
+    // Asociados aprobados, avales completos y fuera de subsanación.
     if (isComite) {
-      expedientesFiltrados = expedientesFiltrados.filter((app: any) => {
-        const isStudent = String(app.affiliateType).toUpperCase() === "STUDENT";
-
-        const logistica = app.validations?.find((v: any) => String(v.department?.code).toUpperCase() === "LOGISTICA");
-        const asociados = app.validations?.find((v: any) => String(v.department?.code).toUpperCase() === "ASOCIADOS");
-
-        // SOLUCIÓN ESTADO: Aceptamos "APPROVED" (Aprobado directo) o "RESOLVED" (Subsanado)
-        const logisticaOk = logistica?.status === "APPROVED" || logistica?.status === "RESOLVED";
-        const asociadosOk = asociados?.status === "APPROVED" || asociados?.status === "RESOLVED";
-
-        const avalesAprobados = app.approvals?.filter((a: any) => a.status === "APPROVED").length || 0;
-        const avalesListos = isStudent || avalesAprobados >= 2;
-
-        return logisticaOk && asociadosOk && avalesListos;
-      });
+      expedientesFiltrados = expedientesFiltrados.filter((app: any) => isReadyForComite(app));
 
       // Recalculamos la paginación en memoria para el frontend
       finalTotal = expedientesFiltrados.length;

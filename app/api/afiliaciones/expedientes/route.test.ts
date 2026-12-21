@@ -58,4 +58,42 @@ describe("expedientes list route — autorización por recurso", () => {
     await GET(new NextRequest("http://localhost/api/afiliaciones/expedientes"));
     expect(mocks.requireApiPermission).not.toHaveBeenCalledWith("read", "memberships");
   });
+
+  it("el comité no recibe expedientes en subsanación ni con áreas solo subsanadas", async () => {
+    mocks.requireApiPermission.mockResolvedValue({ id: 2, role: { slug: "COMITE_EVALUADOR" } });
+    mocks.toCardData.mockImplementation(async (app: { id: number }) => ({ rawId: app.id }));
+
+    const ready = {
+      id: 1,
+      status: "UNDER_EVALUACION",
+      affiliateType: "ACTIVE",
+      approvals: [{ status: "APPROVED" }, { status: "APPROVED" }],
+      validations: [
+        { department: { code: "LOGISTICA" }, status: "APPROVED" },
+        { department: { code: "ASOCIADOS" }, status: "APPROVED" },
+      ],
+    };
+    const observed = { ...ready, id: 2, status: "OBSERVED" };
+    const resolved = { ...ready, id: 3, status: "RESOLVED" };
+    const areaResolved = {
+      ...ready,
+      id: 4,
+      validations: [
+        { department: { code: "LOGISTICA" }, status: "RESOLVED" },
+        { department: { code: "ASOCIADOS" }, status: "APPROVED" },
+      ],
+    };
+
+    mocks.getPaginated.mockResolvedValue({
+      data: [ready, observed, resolved, areaResolved],
+      meta: { total: 4, page: 1, pageSize: 8, totalPages: 1 },
+    });
+
+    const response = await GET(new NextRequest("http://localhost/api/afiliaciones/expedientes?page=1&pageSize=8"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.meta.total).toBe(1);
+    expect(body.data).toEqual([{ rawId: 1 }]);
+  });
 });
