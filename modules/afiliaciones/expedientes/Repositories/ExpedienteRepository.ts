@@ -332,6 +332,46 @@ export class ExpedienteRepository {
       expediente.draftData = draft;
     }
 
-    return expediente;
+    const prevalidationRows = Array.isArray(expediente.documentPrevalidations)
+      ? expediente.documentPrevalidations
+      : [];
+    const prevalidationIds = prevalidationRows.map((item) => item.id);
+    const audits = prevalidationIds.length > 0
+      ? await prisma.auditLog.findMany({
+          where: {
+            entity: "DocumentPrevalidation",
+            action: "DOCUMENT_PREVALIDATION_REVALIDATED",
+            entityId: { in: prevalidationIds },
+          },
+          orderBy: { createdAt: "desc" },
+          select: { entityId: true, userId: true, createdAt: true, newValues: true },
+        })
+      : [];
+    const latestByPrevalidation = new Map<string, (typeof audits)[number]>();
+    for (const audit of audits) {
+      if (audit.entityId && !latestByPrevalidation.has(audit.entityId)) {
+        latestByPrevalidation.set(audit.entityId, audit);
+      }
+    }
+
+    return {
+      ...expediente,
+      documentPrevalidations: prevalidationRows.map((item) => {
+        const audit = latestByPrevalidation.get(item.id);
+        const newValues = audit?.newValues && typeof audit.newValues === "object" && !Array.isArray(audit.newValues)
+          ? audit.newValues as Record<string, unknown>
+          : null;
+        return {
+          ...item,
+          revalidationAudit: audit
+            ? {
+                executedByUserId: audit.userId,
+                executedAt: audit.createdAt.toISOString(),
+                trigger: typeof newValues?.trigger === "string" ? newValues.trigger : null,
+              }
+            : null,
+        };
+      }),
+    };
   }
 }

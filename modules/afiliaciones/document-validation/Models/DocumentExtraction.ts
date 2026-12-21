@@ -14,6 +14,7 @@ export const DOCUMENT_LEGIBILITY_VALUES = ["legible", "parcial", "ilegible"] as 
 
 export const documentExtractionSchema = z.object({
   tipo_documento: z.enum(DOCUMENT_TYPE_VALUES),
+  condicion_estudiantil_actual: z.boolean().nullable(),
   nombre_completo: z.string().trim().min(2).max(200).nullable(),
   universidad: z.string().trim().min(2).max(200).nullable(),
   carrera: z.string().trim().min(2).max(200).nullable(),
@@ -71,7 +72,12 @@ export function normalizeRawExtraction(raw: unknown): unknown {
   const normalized: Record<string, unknown> = { ...source };
 
   for (const field of STRING_FIELDS) normalized[field] = normalizeString(source[field]);
-  for (const field of ["firma_visible", "sello_visible", "documento_completo"] as const) {
+  for (const field of [
+    "condicion_estudiantil_actual",
+    "firma_visible",
+    "sello_visible",
+    "documento_completo",
+  ] as const) {
     normalized[field] = normalizeBoolean(source[field]);
   }
 

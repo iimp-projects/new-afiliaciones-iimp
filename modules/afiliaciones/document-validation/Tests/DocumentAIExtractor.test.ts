@@ -13,11 +13,13 @@ const config: DocumentAiConfig = {
   maxImageDimension: 6000,
   cacheTtlMs: 30 * 24 * 60 * 60 * 1000,
   maxAcademicAgeSemesters: 1,
+  maxDocumentAgeDays: 90,
   currentAcademicPeriod: null,
 };
 
 const extraction = {
   tipo_documento: "constancia_estudios",
+  condicion_estudiantil_actual: true,
   nombre_completo: "ANA MARIA QUISPE FLORES",
   universidad: "UNIVERSIDAD NACIONAL DE SAN ANTONIO ABAD DEL CUSCO",
   carrera: "INGENIERIA DE MINAS",

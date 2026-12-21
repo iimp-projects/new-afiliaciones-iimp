@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Clock3, HelpCircle, ShieldCheck, XCircle } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, CheckCircle2, Clock3, HelpCircle, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { formatPeruDateTime } from "@/modules/shared/Utils/formatPeruDateTime";
 import {
   DOCUMENT_TYPE_LABELS,
@@ -14,6 +15,7 @@ export interface DocumentPrevalidationAdminRecord {
   id: string;
   fileUrl: string;
   fileName: string;
+  fileHash?: string;
   status: "PENDING" | "PROCESSING" | "COMPLETED" | "TECHNICAL_ERROR";
   result: "PREVALIDATED" | "OBSERVED" | "NEEDS_REVIEW" | null;
   extraction: unknown;
@@ -30,6 +32,18 @@ export interface DocumentPrevalidationAdminRecord {
   errorCode: string | null;
   analyzedAt: string | null;
   createdAt: string;
+  revalidationAudit?: {
+    executedByUserId: number | null;
+    executedAt: string;
+    trigger?: string | null;
+  } | null;
+}
+
+interface DocumentPrevalidationAdminCardProps {
+  record: DocumentPrevalidationAdminRecord;
+  previousRecord?: DocumentPrevalidationAdminRecord | null;
+  isHistorical?: boolean;
+  onRevalidate?: (record: DocumentPrevalidationAdminRecord) => Promise<void> | void;
 }
 
 const RESULT_STYLES = {
@@ -99,6 +113,10 @@ function asExtraction(value: unknown): DocumentExtractionSummaryDTO | null {
     carrera: typeof record.carrera === "string" ? record.carrera : null,
     cicloAcademico: typeof record.ciclo_academico === "string" ? record.ciclo_academico : null,
     periodoAcademico: typeof record.periodo_academico === "string" ? record.periodo_academico : null,
+    fechaEmision: typeof record.fecha_emision === "string" ? record.fecha_emision : null,
+    condicionEstudiantilActual: typeof record.condicion_estudiantil_actual === "boolean"
+      ? record.condicion_estudiantil_actual
+      : null,
   };
 }
 
@@ -116,7 +134,12 @@ function statusBadge(record: DocumentPrevalidationAdminRecord) {
   return { label: "Sin resultado", className: "bg-slate-100 text-slate-600 border-slate-200", icon: AlertCircle };
 }
 
-export function DocumentPrevalidationAdminCard({ record }: { record: DocumentPrevalidationAdminRecord }) {
+export function DocumentPrevalidationAdminCard({
+  record,
+  previousRecord = null,
+  isHistorical = false,
+  onRevalidate,
+}: DocumentPrevalidationAdminCardProps) {
   const badge = statusBadge(record);
   const Icon = badge.icon;
   const extraction = asExtraction(record.extraction);
@@ -124,6 +147,34 @@ export function DocumentPrevalidationAdminCard({ record }: { record: DocumentPre
   const rules = asRules(record.rules);
   const warnings = asWarnings(record.warnings);
   const analyzedAt = record.analyzedAt ?? record.createdAt;
+  const previousRules = previousRecord ? asRules(previousRecord.rules) : [];
+  const changedRules = previousRecord
+    ? rules.flatMap((rule) => {
+        const previous = previousRules.find((item) => item.code === rule.code);
+        if (!previous || previous.status === rule.status) return [];
+        return [{
+          code: rule.code,
+          label: rule.label,
+          previousStatus: previous.status,
+          currentStatus: rule.status,
+        }];
+      })
+    : [];
+  const [revalidating, setRevalidating] = useState(false);
+  const [revalidationError, setRevalidationError] = useState<string | null>(null);
+
+  const handleRevalidate = async () => {
+    if (!onRevalidate || revalidating) return;
+    setRevalidating(true);
+    setRevalidationError(null);
+    try {
+      await onRevalidate(record);
+    } catch (error) {
+      setRevalidationError(error instanceof Error ? error.message : "No se pudo revalidar el documento.");
+    } finally {
+      setRevalidating(false);
+    }
+  };
 
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -139,10 +190,17 @@ export function DocumentPrevalidationAdminCard({ record }: { record: DocumentPre
             {record.cacheHit ? " · extracción reutilizada" : ""}
           </p>
         </div>
-        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${badge.className}`}>
-          <Icon size={13} aria-hidden="true" />
-          {badge.label}
-        </span>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          {isHistorical ? (
+            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-500">
+              Versión anterior
+            </span>
+          ) : null}
+          <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${badge.className}`}>
+            <Icon size={13} aria-hidden="true" />
+            {badge.label}
+          </span>
+        </div>
       </div>
 
       {record.status === "TECHNICAL_ERROR" ? (
@@ -176,7 +234,39 @@ export function DocumentPrevalidationAdminCard({ record }: { record: DocumentPre
               {extraction.cicloAcademico ?? "No identificado"} / {extraction.periodoAcademico ?? "No identificado"}
             </dd>
           </div>
+          {extraction.fechaEmision ? (
+            <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+              <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Fecha de emisión</dt>
+              <dd className="font-semibold text-slate-700">{extraction.fechaEmision}</dd>
+            </div>
+          ) : null}
+          {typeof extraction.condicionEstudiantilActual === "boolean" ? (
+            <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+              <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Condición estudiantil actual</dt>
+              <dd className="font-semibold text-slate-700">{extraction.condicionEstudiantilActual ? "Declarada" : "No declarada"}</dd>
+            </div>
+          ) : null}
         </dl>
+      ) : null}
+
+      {previousRecord ? (
+        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600">
+          <p className="font-bold text-slate-700">
+            Resultado anterior: {previousRecord.result ?? "Sin resultado"} → Actual: {record.result ?? "Sin resultado"}
+          </p>
+          {changedRules.length > 0 ? (
+            <ul className="mt-1 space-y-0.5">
+              {changedRules.map((rule) => (
+                <li key={rule.code}>
+                  <span className="font-mono font-bold">{rule.code}</span>{" "}
+                  {RULE_STATUS_LABELS[rule.previousStatus]} → {RULE_STATUS_LABELS[rule.currentStatus]} · {rule.label}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-slate-400">Sin cambios en el estado de las reglas.</p>
+          )}
+        </div>
       ) : null}
 
       {applicantContext && (applicantContext.careerName || applicantContext.declaredCycle !== null) ? (
@@ -218,8 +308,29 @@ export function DocumentPrevalidationAdminCard({ record }: { record: DocumentPre
 
       <p className="mt-3 text-[10px] font-mono text-slate-400">
         Modelo: {record.modelUsed ?? "No disponible"}
-        {record.modelVersion ? ` (${record.modelVersion})` : ""} · Reglas v{record.rulesVersion} · Prompt v{record.promptVersion}
+        {record.modelVersion ? ` (${record.modelVersion})` : ""} · Reglas v{record.rulesVersion} · Prompt v{record.promptVersion} · Esquema v{record.extractionSchemaVersion}
       </p>
+      {record.revalidationAudit ? (
+        <p className="mt-1 text-[10px] text-slate-500">
+          Revalidado por {record.revalidationAudit.executedByUserId != null ? `usuario #${record.revalidationAudit.executedByUserId}` : "sistema"} · {formatPeruDateTime(record.revalidationAudit.executedAt)}
+        </p>
+      ) : null}
+      {onRevalidate ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRevalidate}
+            disabled={revalidating || record.status === "PROCESSING"}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#C5A059] bg-white px-3 py-2 text-xs font-bold text-[#8b6a2b] outline-none transition hover:bg-[#C5A059]/10 focus-visible:ring-2 focus-visible:ring-[#C5A059]/40 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw size={14} className={revalidating ? "animate-spin" : ""} aria-hidden="true" />
+            {revalidating ? "Revalidando..." : "Revalidar documento"}
+          </button>
+          {revalidationError ? (
+            <span className="text-[11px] font-semibold text-red-600">{revalidationError}</span>
+          ) : null}
+        </div>
+      ) : null}
       <p className="mt-1 border-t border-slate-100 pt-2.5 text-[10px] leading-relaxed text-slate-400">
         El resultado de IA es una prevalidación documental y no certifica la autenticidad del documento. La decisión final corresponde al Área de Asociados.
       </p>
