@@ -74,13 +74,13 @@ const STATUS_STYLES: Readonly<Record<PrevalidationUiStatus, {
     role: "alert",
   },
   NEEDS_REVIEW: {
-    container: "border-red-300 bg-red-50/90",
+    container: "border-amber-300 bg-amber-50/90",
     icon: HelpCircle,
-    iconClass: "text-red-600",
+    iconClass: "text-amber-600",
     title: "Constancia en revisión",
     badgeLabel: "Por revisar",
-    badgeClass: "border-red-300 bg-white text-red-700",
-    defaultMessage: "El Área de Asociados revisará tu documento.",
+    badgeClass: "border-amber-300 bg-white text-amber-700",
+    defaultMessage: "El Área de Asociados revisará tu documento; puedes continuar con tu solicitud.",
     live: "assertive",
     role: "alert",
   },
@@ -119,6 +119,10 @@ function extractionItems(extraction: DocumentExtractionSummaryDTO | null | undef
   if (extraction.carrera) items.push(["Carrera", extraction.carrera]);
   if (extraction.cicloAcademico) items.push(["Ciclo", extraction.cicloAcademico]);
   if (extraction.periodoAcademico) items.push(["Periodo", extraction.periodoAcademico]);
+  if (extraction.fechaEmision) items.push(["Emisión", extraction.fechaEmision]);
+  if (typeof extraction.condicionEstudiantilActual === "boolean") {
+    items.push(["Condición actual", extraction.condicionEstudiantilActual ? "Sí" : "No"]);
+  }
   return items;
 }
 

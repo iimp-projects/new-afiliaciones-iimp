@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, CheckCircle2, CreditCard, Download, Eye, ExternalLink, FileCheck, FileQuestion, FileSignature, FileText, GraduationCap, Image as ImageIcon, X } from "lucide-react";
 import { DocumentPrevalidationAdminCard, type DocumentPrevalidationAdminRecord } from "@/modules/afiliaciones/document-validation/Components/DocumentPrevalidationAdminCard";
+import type { DocumentPrevalidationRevalidationResultDTO } from "@/modules/afiliaciones/document-validation/Models/DocumentPrevalidationDTO";
 import { formatPeruDateTime } from "@/modules/shared/Utils/formatPeruDateTime";
 
 const documentMetaConfig: Record<string, any> = {
@@ -52,9 +53,56 @@ interface PreviewDocument { url: string; type: string; name: string; fileName: s
 
 export function DocumentosTab({ payload, documents: directDocuments, onOpenDocument }: DocumentosTabProps) {
   const documents: any[] = directDocuments || payload?.documents || [];
-  const prevalidations: DocumentPrevalidationAdminRecord[] = Array.isArray(payload?.documentPrevalidations)
+  const payloadPrevalidations: DocumentPrevalidationAdminRecord[] = Array.isArray(payload?.documentPrevalidations)
     ? payload.documentPrevalidations
     : [];
+  const [prevalidations, setPrevalidations] = useState<DocumentPrevalidationAdminRecord[]>(payloadPrevalidations);
+  const [revalidationNotice, setRevalidationNotice] = useState<{ tone: "success" | "info"; text: string } | null>(null);
+
+  useEffect(() => {
+    setPrevalidations(payloadPrevalidations);
+    setRevalidationNotice(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payload?.documentPrevalidations]);
+
+  const handleRevalidate = async (record: DocumentPrevalidationAdminRecord) => {
+    const applicationId = Number(payload?.id);
+    if (!Number.isInteger(applicationId) || applicationId < 1) {
+      throw new Error("Expediente inválido.");
+    }
+    setRevalidationNotice(null);
+    const response = await fetch(
+      `/api/afiliaciones/expedientes/${applicationId}/document-prevalidation/revalidate`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prevalidationId: record.id }),
+      },
+    );
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.success || !body?.data) {
+      throw new Error(body?.message ?? "No se pudo revalidar el documento.");
+    }
+    const data = body.data as DocumentPrevalidationRevalidationResultDTO;
+    const currentRecord: DocumentPrevalidationAdminRecord = {
+      ...(data.current as DocumentPrevalidationAdminRecord),
+      fileHash: data.current.fileHash ?? record.fileHash,
+      revalidationAudit: data.reused
+        ? ((data.current as DocumentPrevalidationAdminRecord).revalidationAudit ?? null)
+        : { executedByUserId: data.executedByUserId, executedAt: data.executedAt, trigger: "ADMIN_UI" },
+    };
+    setPrevalidations((previous) => {
+      const exists = previous.some((item) => item.id === currentRecord.id);
+      if (exists) return previous.map((item) => (item.id === currentRecord.id ? currentRecord : item));
+      return [currentRecord, ...previous];
+    });
+    setRevalidationNotice({
+      tone: data.reused ? "info" : "success",
+      text: data.reused
+        ? "Ya existía un análisis vigente para este archivo; no se volvió a llamar al proveedor de IA."
+        : `Documento revalidado: ${data.previous.result ?? "sin resultado"} → ${data.current.result ?? "sin resultado"}.`,
+    });
+  };
 
   const versionGroups = new Map<string, any[]>();
   for (const document of documents) {
@@ -333,9 +381,28 @@ export function DocumentosTab({ payload, documents: directDocuments, onOpenDocum
               <p className="mt-0.5 text-xs text-slate-400">Resultado automático de apoyo. No reemplaza la decisión del Área de Asociados.</p>
             </div>
           </div>
-          {prevalidations.map((record) => (
-            <DocumentPrevalidationAdminCard key={record.id} record={record} />
-          ))}
+          {revalidationNotice ? (
+            <div className={`rounded-xl border px-3 py-2 text-xs font-semibold ${revalidationNotice.tone === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-sky-200 bg-sky-50 text-sky-700"}`}>
+              {revalidationNotice.text}
+            </div>
+          ) : null}
+          {prevalidations.map((record, index) => {
+            const fileKey = record.fileHash ?? record.id;
+            const latestIdForFile = prevalidations.find((item) => (item.fileHash ?? item.id) === fileKey)?.id;
+            const isHistorical = latestIdForFile !== record.id;
+            const previousRecord = prevalidations
+              .slice(index + 1)
+              .find((item) => (item.fileHash ?? item.id) === fileKey) ?? null;
+            return (
+              <DocumentPrevalidationAdminCard
+                key={record.id}
+                record={record}
+                previousRecord={previousRecord}
+                isHistorical={isHistorical}
+                onRevalidate={handleRevalidate}
+              />
+            );
+          })}
         </section>
       )}
 

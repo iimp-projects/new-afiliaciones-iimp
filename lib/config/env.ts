@@ -209,6 +209,7 @@ export interface DocumentAiConfig {
   readonly maxImageDimension: number;
   readonly cacheTtlMs: number;
   readonly maxAcademicAgeSemesters: number;
+  readonly maxDocumentAgeDays: number;
   readonly currentAcademicPeriod: string | null;
 }
 
@@ -255,6 +256,7 @@ export function getDocumentAiConfig(env: EnvSource = process.env): DocumentAiCon
   const maxImageDimension = readBoundedInteger(env, "DOCUMENT_AI_MAX_IMAGE_DIMENSION", 6000, 200, 12_000, issues);
   const cacheTtlHours = readBoundedInteger(env, "DOCUMENT_AI_CACHE_TTL_HOURS", 720, 1, 24 * 365, issues);
   const maxAcademicAgeSemesters = readBoundedInteger(env, "DOCUMENT_AI_VALIDITY_MAX_SEMESTERS", 1, 0, 4, issues);
+  const maxDocumentAgeDays = readBoundedInteger(env, "DOCUMENT_AI_MAX_DOCUMENT_AGE_DAYS", 90, 1, 365, issues);
   const currentAcademicPeriod = env.DOCUMENT_AI_CURRENT_PERIOD?.trim() || null;
   if (currentAcademicPeriod && !/^(19|20)\d{2}\s*[-/]?\s*(I|II|1|2)$/i.test(currentAcademicPeriod)) {
     issues.push({ variable: "DOCUMENT_AI_CURRENT_PERIOD", reason: "debe tener el formato AAAA-I o AAAA-II" });
@@ -272,6 +274,7 @@ export function getDocumentAiConfig(env: EnvSource = process.env): DocumentAiCon
     maxImageDimension,
     cacheTtlMs: cacheTtlHours * 60 * 60 * 1000,
     maxAcademicAgeSemesters,
+    maxDocumentAgeDays,
     currentAcademicPeriod,
   };
 }

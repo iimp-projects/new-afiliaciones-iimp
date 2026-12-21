@@ -30,5 +30,11 @@ describe("DocumentAiConfig", () => {
   it("rechaza límites fuera de rango", () => {
     expect(() => getDocumentAiConfig({ DOCUMENT_AI_TIMEOUT_MS: "1000" })).toThrow(ConfigurationError);
     expect(() => getDocumentAiConfig({ DOCUMENT_AI_MAX_PAGES: "100" })).toThrow(ConfigurationError);
+    expect(() => getDocumentAiConfig({ DOCUMENT_AI_MAX_DOCUMENT_AGE_DAYS: "0" })).toThrow(ConfigurationError);
+  });
+
+  it("usa 90 días como ventana documental por defecto y respeta override", () => {
+    expect(getDocumentAiConfig({}).maxDocumentAgeDays).toBe(90);
+    expect(getDocumentAiConfig({ DOCUMENT_AI_MAX_DOCUMENT_AGE_DAYS: "120" }).maxDocumentAgeDays).toBe(120);
   });
 });
