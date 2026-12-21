@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { NotifyAsociadosApprovalService, type PendingReviewArea } from "./NotifyAsociadosApprovalService";
 import { PENDING_REVIEW_AREA_LABELS, PENDING_REVIEW_RECIPIENTS } from "../Utils/pendingReviewRecipients";
 import { compareExpedientesByStatus } from "../Utils/expedienteOrder";
+import { isReadyForComite } from "../Utils/comiteReadiness";
 
 const PENDING_VALIDATION_STATUSES = ["PENDING", "UNDER_EVALUATION"] as const;
 const PENDING_AREAS: PendingReviewArea[] = ["LOGISTICA", "ASOCIADOS", "COMITE"];
@@ -230,17 +231,12 @@ export class PendingReviewNotificationService {
   }
 
   private isComiteReadyForReview(application: {
+    status?: string | null;
     affiliateType: string;
     validations: Array<{ status: string; department: { code: string } }>;
     approvals: Array<{ status: string }>;
   }): boolean {
-    const logistica = application.validations.find((validation) => validation.department.code === "LOGISTICA");
-    const asociados = application.validations.find((validation) => validation.department.code === "ASOCIADOS");
-    const logisticaOk = ["APPROVED", "RESOLVED"].includes(logistica?.status ?? "");
-    const asociadosOk = ["APPROVED", "RESOLVED"].includes(asociados?.status ?? "");
-    const avalesOk = application.affiliateType === "STUDENT"
-      || application.approvals.filter((approval) => approval.status === "APPROVED").length >= 2;
-    return logisticaOk && asociadosOk && avalesOk;
+    return isReadyForComite(application);
   }
 
   async listPending(filters: PendingReviewFilters = {}): Promise<PendingReviewListResult> {
@@ -350,6 +346,7 @@ export class PendingReviewNotificationService {
       const application = await prisma.membershipApplication.findUnique({
         where: { id: applicationId },
         select: {
+          status: true,
           affiliateType: true,
           validations: { select: { status: true, department: { select: { code: true } } } },
           approvals: { select: { status: true } },
@@ -420,6 +417,7 @@ export class PendingReviewNotificationService {
         department: { select: { code: true } },
         application: {
           select: {
+            status: true,
             affiliateType: true,
             validations: { select: { status: true, department: { select: { code: true } } } },
             approvals: { select: { status: true } },

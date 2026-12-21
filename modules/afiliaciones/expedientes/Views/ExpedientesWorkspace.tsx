@@ -13,6 +13,7 @@ import { RefreshCcw, Info, AlertCircle, XCircle, CheckCircle2, Download, FolderD
 
 import { getDepartmentLabelByRole } from "../Utils/expedientes.utils";
 import { canManageApplicantNotifications } from "../Utils/applicantNotificationPermissions";
+import { isReadyForComite as isComiteReadyApplication } from "../Utils/comiteReadiness";
 import { ResumenTab } from "../Components/Drawer/Tabs/ResumenTab";
 import { DatosTab } from "../Components/Drawer/Tabs/DatosTab";
 import { DocumentosTab } from "../Components/Drawer/Tabs/DocumentosTab";
@@ -412,13 +413,14 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
   const hasPendingObservations = myPendingObservations.length > 0;
   const isComite = currentUser?.role?.slug === "COMITE_EVALUADOR";
   const isStudent = payload?.affiliateType === "STUDENT";
-  const countAvalesAprobados = payload?.approvals?.filter((a: any) => a.status === "APPROVED").length || 0;
-  const areEndorsementsReady = isStudent || countAvalesAprobados === 2;
-  const logisticaValidation = validationsRaw.find((v: any) => v.department?.code === "LOGISTICA");
-  const asociadosValidation = validationsRaw.find((v: any) => v.department?.code === "ASOCIADOS");
-  const isLogisticaOk = ["APPROVED", "check", "RESOLVED"].includes(logisticaValidation?.status);
-  const isAsociadosOk = ["APPROVED", "check", "RESOLVED"].includes(asociadosValidation?.status);
-  const isReadyForComite = isComite ? areEndorsementsReady && isLogisticaOk && isAsociadosOk : true;
+  const isReadyForComite = isComite
+    ? isComiteReadyApplication({
+        status: payload?.status,
+        affiliateType: payload?.affiliateType,
+        validations: validationsRaw,
+        approvals: payload?.approvals,
+      })
+    : true;
   
   const isClosedFinal = payload ? ["APPROVED", "COMPLETED", "REJECTED", "READY_FOR_PAYMENT"].includes(payload.status) : false;
 
