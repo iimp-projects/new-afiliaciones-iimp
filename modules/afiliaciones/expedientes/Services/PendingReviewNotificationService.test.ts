@@ -207,6 +207,52 @@ describe("PendingReviewNotificationService", () => {
     expect(result.data).toHaveLength(0);
   });
 
+  it("oculta pendientes de Comité cuando el expediente está en subsanación o con áreas solo subsanadas", async () => {
+    const base = {
+      status: "PENDING",
+      createdAt: new Date("2026-12-01T10:00:00Z"),
+      updatedAt: new Date("2026-12-02T10:00:00Z"),
+      department: { code: "COMITE", name: "Comité" },
+    };
+    const application = {
+      id: 71,
+      applicationCode: "APP-71",
+      documentType: "DNI",
+      documentNumber: "12345671",
+      affiliateType: "ACTIVE",
+      submittedAt: new Date("2026-12-01T09:00:00Z"),
+      person: { firstName: "Luis", paternalLastName: "Paz", maternalLastName: "Soto" },
+      approvals: [{ status: "APPROVED" }, { status: "APPROVED" }],
+    };
+    mocks.findMany.mockResolvedValueOnce([
+      {
+        ...base,
+        application: {
+          ...application,
+          status: "RESOLVED",
+          validations: [
+            { status: "APPROVED", department: { code: "LOGISTICA" } },
+            { status: "APPROVED", department: { code: "ASOCIADOS" } },
+          ],
+        },
+      },
+      {
+        ...base,
+        application: {
+          ...application,
+          id: 72,
+          status: "UNDER_EVALUACION",
+          validations: [
+            { status: "RESOLVED", department: { code: "LOGISTICA" } },
+            { status: "APPROVED", department: { code: "ASOCIADOS" } },
+          ],
+        },
+      },
+    ]);
+    const result = await new PendingReviewNotificationService().listPending();
+    expect(result.data).toHaveLength(0);
+  });
+
   it("rechaza envío si el área ya no está pendiente o no existe", async () => {
     mocks.findFirst.mockResolvedValueOnce({ status: "APPROVED" });
     const service = new PendingReviewNotificationService({ executePendingReview: mocks.executePendingReview });

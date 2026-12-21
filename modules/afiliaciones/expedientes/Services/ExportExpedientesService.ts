@@ -10,6 +10,7 @@ import {
   buildExpedienteDocumentCells,
   buildExpedienteDocumentLink,
 } from "./ExpedienteDocumentCatalog";
+import { isReadyForComite } from "../Utils/comiteReadiness";
 
 type ExpedienteRecord = Awaited<ReturnType<ExpedienteRepository["getAllFiltered"]>>[number];
 type ExcelCellValue =
@@ -87,18 +88,7 @@ export class ExportExpedientesService {
   constructor(private readonly repository: ExpedienteRepository) {}
 
   private isComiteReady(record: ExpedienteRecord): boolean {
-    const isStudent = String(record.affiliateType).toUpperCase() === "STUDENT";
-
-    const logistica = record.validations?.find((v) => String(v.department?.code).toUpperCase() === "LOGISTICA");
-    const asociados = record.validations?.find((v) => String(v.department?.code).toUpperCase() === "ASOCIADOS");
-
-    const logisticaOk = logistica?.status === "APPROVED" || logistica?.status === "RESOLVED";
-    const asociadosOk = asociados?.status === "APPROVED" || asociados?.status === "RESOLVED";
-
-    const avalesAprobados = record.approvals?.filter((a) => a.status === "APPROVED").length || 0;
-    const avalesListos = isStudent || avalesAprobados >= 2;
-
-    return logisticaOk && asociadosOk && avalesListos;
+    return isReadyForComite(record);
   }
 
   private areaStatus(record: ExpedienteRecord, code: string): string {

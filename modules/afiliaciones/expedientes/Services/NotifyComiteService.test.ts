@@ -144,4 +144,19 @@ describe("NotifyComiteService", () => {
     expect(mail.html).toContain("APROBAR");
     expect(mail.html).toContain("RECHAZAR");
   });
+
+  it("no notifica al comité si el expediente está en subsanación o con un área solo subsanada", async () => {
+    mocks.findDocument.mockResolvedValue(null);
+    mocks.findApplication.mockResolvedValueOnce({ ...application(), status: "RESOLVED" });
+    await expect(new NotifyComiteService().execute(7, true)).rejects.toThrow(/no está listo/);
+
+    mocks.findApplication.mockResolvedValueOnce({
+      ...application(),
+      validations: application().validations.map((validation) =>
+        validation.department.code === "LOGISTICA" ? { ...validation, status: "RESOLVED" } : validation,
+      ),
+    });
+    await expect(new NotifyComiteService().execute(7, true)).rejects.toThrow(/no está listo/);
+    expect(mocks.sendMail).not.toHaveBeenCalled();
+  });
 });

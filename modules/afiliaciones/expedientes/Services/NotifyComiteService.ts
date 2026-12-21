@@ -10,6 +10,7 @@ import { getAppBaseUrl } from "@/lib/config/env";
 import { emailLayout } from "@/modules/shared/Email/EmailLayout";
 import { emailCta, emailInfoBox } from "@/modules/shared/Email/EmailComponents";
 import { escapeHtml } from "@/modules/shared/Email/EmailEscaping";
+import { isReadyForComite } from "../Utils/comiteReadiness";
 
 export class NotifyComiteService {
   async execute(applicationId: number, isManualResend: boolean = false, targetUserId?: number, actorId?: number, actorName?: string, attachment?: StatusChangeAttachmentRef) {
@@ -28,13 +29,10 @@ export class NotifyComiteService {
     const logistica = app.validations.find(v => v.department?.code === "LOGISTICA");
     const asociados = app.validations.find(v => v.department?.code === "ASOCIADOS");
 
-    const logOk = logistica?.status === "APPROVED" || logistica?.status === "RESOLVED";
-    const asocOk = asociados?.status === "APPROVED" || asociados?.status === "RESOLVED";
     const avalesAprobados = app.approvals.filter(a => a.status === "APPROVED");
-    const avalesOk = isStudent || avalesAprobados.length >= 2;
 
-    if (!logOk || !asocOk || !avalesOk) {
-      if (isManualResend) throw new Error("El expediente aún no tiene todas las aprobaciones previas (Logística, Asociados y Avales).");
+    if (!isReadyForComite(app)) {
+      if (isManualResend) throw new Error("El expediente aún no está listo para el Comité: requiere Logística y Asociados aprobados, Avales completos y no encontrarse en subsanación.");
       return; 
     }
 
