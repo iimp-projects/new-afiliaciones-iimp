@@ -32,7 +32,7 @@ export default auth((req) => {
   }
 
   if (isAuthenticated && pathname === "/login") {
-    return NextResponse.redirect(new URL("/intranet", req.url));
+    return NextResponse.redirect(new URL("/seleccionar-perfil", req.url));
   }
 
   // Exponemos el pathname a los Server Components (vía headers()) para permitir

@@ -1,6 +1,7 @@
 export interface CredentialsLoginInput {
   email: string;
   password: string;
+  workspace?: "associate" | "institutional";
 }
 
 export interface CredentialsLoginResult {
@@ -12,7 +13,12 @@ export interface CredentialsLoginResult {
 export interface CredentialsLoginDeps {
   checkLockStatus: (email: string) => Promise<{ locked: boolean; message?: string }>;
   signIn: (
-    options: { email: string; password: string; redirect: boolean },
+    options: {
+      email: string;
+      password: string;
+      redirect: boolean;
+      workspace?: "associate" | "institutional";
+    },
   ) => Promise<{ error?: string } | undefined>;
 }
 
@@ -42,6 +48,7 @@ export async function resolveCredentialsLogin(
       email: input.email,
       password: input.password,
       redirect: false,
+      ...(input.workspace ? { workspace: input.workspace } : {}),
     });
 
     if (result?.error) {

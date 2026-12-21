@@ -54,6 +54,7 @@ model User {
   quotaTariffRevisions       QuotaTariffRevision[]
   quotaTariffImportRuns      QuotaTariffImportRun[]
   quotaFinancialBackfillRuns QuotaFinancialBackfillRun[]
+  userRoles                  UserRole[]
 
   @@index([email])
   @@index([status])
@@ -77,25 +78,43 @@ model Credential {
 }
 
 model UserSession {
-  id             String    @id @default(uuid())
-  userId         Int       @map("user_id")
-  ipAddress      String?   @map("ip_address") @db.VarChar(45)
-  userAgent      String?   @map("user_agent")
-  os             String?   @db.VarChar(100)
-  browser        String?   @db.VarChar(100)
-  expiresAt      DateTime  @map("expires_at")
-  lastActivityAt DateTime  @default(now()) @map("last_activity_at")
-  isRevoked      Boolean   @default(false) @map("is_revoked")
-  revokedAt      DateTime? @map("revoked_at")
-  revokeReason   String?   @map("revoke_reason") @db.VarChar(255)
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String     @id @default(uuid())
+  userId         Int        @map("user_id")
+  activeRoleId   Int?       @map("active_role_id")
+  ipAddress      String?    @map("ip_address") @db.VarChar(45)
+  userAgent      String?    @map("user_agent")
+  os             String?    @db.VarChar(100)
+  browser        String?    @db.VarChar(100)
+  expiresAt      DateTime   @map("expires_at")
+  lastActivityAt DateTime   @default(now()) @map("last_activity_at")
+  isRevoked      Boolean    @default(false) @map("is_revoked")
+  revokedAt      DateTime?  @map("revoked_at")
+  revokeReason   String?    @map("revoke_reason") @db.VarChar(255)
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeRole     Role?      @relation("UserSessionActiveRole", fields: [activeRoleId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([activeRoleId])
   @@index([isRevoked])
   @@index([expiresAt])
   @@map("auth_user_sessions")
+}
+
+model UserRole {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  roleId    Int      @map("role_id")
+  isPrimary Boolean  @default(false) @map("is_primary")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+  @@map("auth_user_roles")
 }
 
 model Benefit {
@@ -180,6 +199,8 @@ model Role {
   updatedAt       DateTime         @updatedAt @map("updated_at")
   rolePermissions RolePermission[]
   users           User[]
+  userRoles       UserRole[]
+  activeSessions  UserSession[] @relation("UserSessionActiveRole")
 
   @@map("auth_roles")
 }

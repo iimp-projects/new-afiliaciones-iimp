@@ -31,7 +31,7 @@ export class ContextRepository {
     return this.mustChangePasswordColumnAvailable;
   }
 
-  async getHydratedUser(userId: number): Promise<CurrentUserDTO | null> {
+  async getHydratedUser(userId: number, activeRoleId?: number | null): Promise<CurrentUserDTO | null> {
     const select = {
       id: true,
       email: true,
@@ -71,10 +71,28 @@ export class ContextRepository {
         select: {
           id: true,
           slug: true,
+          name: true,
           isActive: true,
           rolePermissions: {
             select: {
               permission: { select: { isActive: true, action: true, subject: true } },
+            },
+          },
+        },
+      },
+      userRoles: {
+        select: {
+          role: {
+            select: {
+              id: true,
+              slug: true,
+              name: true,
+              isActive: true,
+              rolePermissions: {
+                select: {
+                  permission: { select: { isActive: true, action: true, subject: true } },
+                },
+              },
             },
           },
         },
@@ -86,7 +104,16 @@ export class ContextRepository {
       ? prisma.user.findUnique({ where, select: { ...select, mustChangePassword: true } })
       : prisma.user.findUnique({ where, select }));
 
-    if (!user || user.status !== UserStatus.ACTIVE || user.deletedAt || !user.person || !user.role || !user.role.isActive) return null;
+    if (!user || user.status !== UserStatus.ACTIVE || user.deletedAt || !user.person) return null;
+
+    const assignedRoles = [user.role, ...(user.userRoles ?? []).map((item) => item.role)].filter(
+      (role): role is NonNullable<typeof role> => Boolean(role?.isActive),
+    );
+    const activeRole =
+      assignedRoles.find((role) => role.id === activeRoleId) ??
+      (user.role?.isActive ? user.role : assignedRoles[0]);
+
+    if (!activeRole) return null;
 
     // ✅ FIRMAMOS LA URL DE LA IMAGEN SI EXISTE.
     // El avatar es opcional: si no está autorizado o la firma falla, se
@@ -118,7 +145,7 @@ export class ContextRepository {
     }
 
     const permissionsSet = new Set<string>();
-    for (const rp of user.role.rolePermissions) {
+    for (const rp of activeRole.rolePermissions) {
       if (!rp.permission.isActive) continue;
       permissionsSet.add(`${rp.permission.action}:${rp.permission.subject}`);
     }
@@ -138,9 +165,14 @@ export class ContextRepository {
         documentNumber: user.person.documentNumber,
       },
       role: {
-        id: user.role.id,
-        slug: user.role.slug,
+        id: activeRole.id,
+        slug: activeRole.slug,
       },
+      availableRoles: assignedRoles.map((role) => ({
+        id: role.id,
+        slug: role.slug,
+        name: role.name,
+      })),
       permissions: permissionsSet,
     };
   }

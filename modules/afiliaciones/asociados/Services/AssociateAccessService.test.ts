@@ -5,7 +5,8 @@ const db = vi.hoisted(() => ({
   membershipApplication: { findUnique: vi.fn() },
   person: { findUnique: vi.fn() },
   role: { findUnique: vi.fn() },
-  user: { findFirst: vi.fn() },
+  user: { findFirst: vi.fn(), update: vi.fn() },
+  userRole: { upsert: vi.fn(), create: vi.fn() },
   personContact: { update: vi.fn(), create: vi.fn() },
   auditLog: { create: vi.fn() },
 }));

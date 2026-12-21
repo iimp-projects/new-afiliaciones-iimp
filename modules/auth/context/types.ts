@@ -1,4 +1,5 @@
 import type { UserType, UserStatus } from '@prisma/client';
+import { ASSOCIATE_ROLE_SLUGS, STAFF_ROLE_SLUGS } from './roleScope';
 
 export interface CurrentUserDTO {
   id: number;
@@ -19,6 +20,11 @@ export interface CurrentUserDTO {
     id: number;
     slug: string;
   };
+  availableRoles?: Array<{
+    id: number;
+    slug: string;
+    name: string;
+  }>;
   /**
    * Representación interna optimizada (O(1)) para evaluaciones RBAC repetitivas.
    * Almacena los permisos en formato "action:subject".
@@ -26,9 +32,14 @@ export interface CurrentUserDTO {
   permissions: Set<string>;
 }
 
-const associateRoleSlugs = new Set(["ASOCIADO_ACTIVO", "ASOCIADO_ESTUDIANTE"]);
-
-/** Identidad de asociado basada en los datos formales de cuenta y rol. */
+/**
+ * Identidad de asociado del contexto activo.
+ *
+ * Un mismo usuario puede tener varios roles (asociado + comité). Cuando el rol
+ * activo es interno, la cuenta deja de comportarse como afiliada aunque su
+ * `type` histórico sea AFFILIATE.
+ */
 export function isAffiliateUser(user: Pick<CurrentUserDTO, "type" | "role">): boolean {
-  return user.type === "AFFILIATE" || associateRoleSlugs.has(user.role.slug);
+  if (STAFF_ROLE_SLUGS.has(user.role.slug)) return false;
+  return user.type === "AFFILIATE" || ASSOCIATE_ROLE_SLUGS.has(user.role.slug);
 }

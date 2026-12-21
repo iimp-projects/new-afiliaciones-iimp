@@ -23,6 +23,7 @@ import { notificationsApi } from "@/modules/afiliaciones/notifications/Api/Notif
 import type { NotificationDTO } from "@/modules/afiliaciones/notifications/Mappers/NotificationMapper";
 import { getNotificationPresentation, getNotificationSeverityLabel } from "@/modules/afiliaciones/notifications/Types/NotificationTypes";
 import { logoutAction } from "@/modules/auth/logout/logoutAction"; // Importamos la acción para cerrar sesión
+import { switchWorkspaceAction } from "@/modules/auth/session/Actions/switchWorkspaceAction";
 
 interface NavbarProps {
   user: CurrentUserDTO;
@@ -110,8 +111,8 @@ export function Navbar({ user, onToggleSidebar }: NavbarProps) {
     };
   }, []);
 
-  const loadOperationalAlerts = async () => { if (user.type === "AFFILIATE") return; setAlertsLoading(true); setAlertsError(false); try { const response = await fetch("/api/afiliaciones/alerts"); if (!response.ok) { if (process.env.NODE_ENV === "development") console.error("[OPERATIONAL_ALERTS_FETCH_ERROR]", { status: response.status, statusText: response.statusText }); throw new Error(); } const body = await response.json(); setOperationalTotal(body.total); setOperationalAlerts(body.alerts); } catch { setAlertsError(true); } finally { setAlertsLoading(false); } };
-  useEffect(() => { void loadOperationalAlerts(); }, [user.type]);
+  const loadOperationalAlerts = async () => { if (isAffiliateUser(user)) return; setAlertsLoading(true); setAlertsError(false); try { const response = await fetch("/api/afiliaciones/alerts"); if (!response.ok) { if (process.env.NODE_ENV === "development") console.error("[OPERATIONAL_ALERTS_FETCH_ERROR]", { status: response.status, statusText: response.statusText }); throw new Error(); } const body = await response.json(); setOperationalTotal(body.total); setOperationalAlerts(body.alerts); } catch { setAlertsError(true); } finally { setAlertsLoading(false); } };
+  useEffect(() => { void loadOperationalAlerts(); }, [user.type, user.role.slug]);
   useEffect(() => { const refresh = () => { void loadOperationalAlerts(); }; window.addEventListener("operational-alerts-changed", refresh); return () => window.removeEventListener("operational-alerts-changed", refresh); }, []);
 
   const loadNotifications = async () => { setNotifLoading(true); setNotifError(false); try { const [result, count] = await Promise.all([notificationsApi.list({ limit: 8 }), notificationsApi.unreadCount()]); setNotifications(result.data); setNotifUnread(count); } catch { setNotifError(true); } finally { setNotifLoading(false); } };
@@ -417,6 +418,30 @@ export function Navbar({ user, onToggleSidebar }: NavbarProps) {
                   <Settings size={16} strokeWidth={2.5} />
                   Cambiar contraseña
                 </button>
+                {(user.availableRoles?.length ?? 0) > 1 && (
+                  <div className="pt-1 mt-1 border-t border-slate-100">
+                    <p className="px-3 pt-1 pb-1 text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                      Cambiar de perfil
+                    </p>
+                    {user.availableRoles
+                      ?.filter((role) => role.id !== user.role.id)
+                      .map((role) => (
+                        <button
+                          key={role.id}
+                          onClick={() => {
+                            setIsProfileOpen(false);
+                            void switchWorkspaceAction(role.id);
+                          }}
+                          className="w-full flex items-center gap-3 px-3 py-2.5 text-[13px] font-bold text-slate-600 hover:text-[#c39254] hover:bg-orange-50 rounded-xl transition-colors"
+                        >
+                          <User size={16} strokeWidth={2.5} />
+                          {role.slug === "ASOCIADO_ACTIVO" || role.slug === "ASOCIADO_ESTUDIANTE"
+                            ? "Portal de Asociados"
+                            : role.name}
+                        </button>
+                      ))}
+                  </div>
+                )}
               </div>
 
               {/* Botón de Cerrar Sesión integrado al Popover */}

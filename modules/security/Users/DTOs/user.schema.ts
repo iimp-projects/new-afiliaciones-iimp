@@ -30,6 +30,7 @@ export const updateUserSchema = z.object({
   maternalLastName: z.string().optional(),
   email: z.string().email("El correo electrónico no es válido."),
   roleId: z.coerce.number().min(1, "Debe seleccionar un rol."),
+  additionalRoleIds: z.array(z.coerce.number().int().positive()).optional(),
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;

@@ -14,4 +14,8 @@ describe("affiliate access identity", () => {
   it("does not classify administrative roles as associates", () => {
     expect(isAffiliateUser({ type: "SYSTEM_ADMIN", role: { slug: "SUPER_ADMIN" } } as never)).toBe(false);
   });
+
+  it("treats a dual-role account as internal when its active role is committee", () => {
+    expect(isAffiliateUser({ type: "AFFILIATE", role: { slug: "COMITE_EVALUADOR" } } as never)).toBe(false);
+  });
 });
