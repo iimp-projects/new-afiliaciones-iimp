@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   applicationFindUnique: vi.fn(),
   applicationCount: vi.fn(),
   applicationFindMany: vi.fn(),
+  auditLogFindMany: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -13,6 +14,9 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: mocks.applicationFindUnique,
       count: mocks.applicationCount,
       findMany: mocks.applicationFindMany,
+    },
+    auditLog: {
+      findMany: mocks.auditLogFindMany,
     },
   },
 }));
@@ -89,6 +93,33 @@ describe("ExpedienteRepository.getById — datos de contacto del aval", () => {
     expect(result).not.toBeNull();
     expect(result!.approvals[0].sponsorPerson.user!.email).toBe("aval@example.com");
     expect(result!.approvals[0].sponsorPerson.contacts).toEqual([]);
+  });
+
+  it("adjunta la auditoría de revalidación a las prevalidaciones documentales", async () => {
+    mocks.applicationFindUnique.mockResolvedValue({
+      id: 26,
+      draftData: null,
+      documentPrevalidations: [{ id: "p1", fileName: "constancia.pdf" }],
+    });
+    mocks.auditLogFindMany.mockResolvedValue([
+      {
+        entityId: "p1",
+        userId: 7,
+        createdAt: new Date("2026-12-21T12:00:00.000Z"),
+        newValues: { trigger: "ADMIN_UI" },
+      },
+    ]);
+
+    const result = await new ExpedienteRepository().getById(26);
+
+    expect(result!.documentPrevalidations[0].revalidationAudit).toEqual({
+      executedByUserId: 7,
+      executedAt: "2026-12-21T12:00:00.000Z",
+      trigger: "ADMIN_UI",
+    });
+    expect(mocks.auditLogFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ entityId: { in: ["p1"] } }),
+    }));
   });
 
   it("incluye validations.history con evidencia y usuario selectivo", async () => {

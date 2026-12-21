@@ -56,6 +56,7 @@ Deshabilitada por defecto. Solo aplica a la constancia de estudios de Asociado E
 | `DOCUMENT_AI_MAX_IMAGE_DIMENSION` | Resolución máxima de imágenes (por defecto 6000 px). |
 | `DOCUMENT_AI_CACHE_TTL_HOURS` | Vigencia de la extracción reutilizable (por defecto 720 h). |
 | `DOCUMENT_AI_VALIDITY_MAX_SEMESTERS` | Semestres previos aceptados además del actual (por defecto 1). |
+| `DOCUMENT_AI_MAX_DOCUMENT_AGE_DAYS` | Ventana de vigencia documental en días cuando no hay periodo explícito (1–365; por defecto 90). |
 | `DOCUMENT_AI_CURRENT_PERIOD` | Periodo académico institucional opcional, por ejemplo `2026-II`. |
 
 No uses prefijo `NEXT_PUBLIC_` para estas variables. La clave y el contenido documental no deben registrarse en logs.
