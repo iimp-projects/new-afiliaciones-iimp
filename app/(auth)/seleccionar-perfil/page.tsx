@@ -32,16 +32,21 @@ export default async function SelectProfilePage() {
   }
 
   return (
-    <main className="min-h-screen w-full bg-surface-container-lowest flex items-center justify-center px-6 py-10 font-sans antialiased">
-      <div className="w-full max-w-2xl">
+    <main className="relative min-h-screen w-full overflow-hidden bg-primary flex items-center justify-center px-6 py-10 font-sans antialiased">
+      <div className="absolute inset-0 z-0 bg-primary opacity-95"></div>
+      <div
+        className="absolute inset-0 z-0 opacity-20 mix-blend-overlay bg-cover bg-center"
+        style={{ backgroundImage: "url('/images/minero.jpg')" }}
+      ></div>
+      <div className="relative z-10 w-full max-w-2xl">
         <div className="text-center mb-8 flex flex-col items-center">
           <div className="bg-surface p-4 rounded-2xl border border-outline-variant mb-4 shadow-sm">
             <img src="/images/logo-iimp.png" alt="Logo IIMP" className="h-12 w-auto object-contain" />
           </div>
-          <h1 className="text-3xl font-extrabold text-on-surface tracking-tight">
+          <h1 className="text-3xl font-extrabold text-white tracking-tight drop-shadow-md">
             Selecciona tu perfil
           </h1>
-          <p className="text-sm font-medium text-secondary mt-2">
+          <p className="text-sm font-medium text-white/80 mt-2">
             {user.person.firstName} {user.person.paternalLastName}, elige cómo quieres ingresar.
           </p>
         </div>
