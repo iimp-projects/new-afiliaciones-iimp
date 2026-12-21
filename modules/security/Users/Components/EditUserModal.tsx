@@ -22,7 +22,22 @@ export function EditUserModal({ user, onClose, onSuccess, roles }: EditUserModal
   
   const [isRoleOpen, setIsRoleOpen] = useState(false);
   const [selectedRole, setSelectedRole] = useState<number>(user.roleId);
+  const [additionalRoles, setAdditionalRoles] = useState<number[]>(
+    Array.from(
+      new Set<number>(
+        (user.userRoles ?? [])
+          .map((item: { roleId: number }) => item.roleId)
+          .filter((roleId: number) => roleId !== user.roleId),
+      ),
+    ),
+  );
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const toggleAdditionalRole = (roleId: number) => {
+    setAdditionalRoles((current) =>
+      current.includes(roleId) ? current.filter((id) => id !== roleId) : [...current, roleId],
+    );
+  };
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -225,7 +240,11 @@ export function EditUserModal({ user, onClose, onSuccess, roles }: EditUserModal
                         {roles.map(r => (
                           <div 
                             key={r.id}
-                            onClick={() => { setSelectedRole(r.id); setIsRoleOpen(false); }}
+                            onClick={() => {
+                              setSelectedRole(r.id);
+                              setAdditionalRoles((current) => current.filter((id) => id !== r.id));
+                              setIsRoleOpen(false);
+                            }}
                             className="flex items-center justify-between px-4 py-3 hover:bg-[#C5A059]/10 cursor-pointer transition-colors group"
                           >
                             <span className={`text-sm font-semibold ${selectedRole === r.id ? 'text-[#a3722a]' : 'text-slate-600 group-hover:text-[#a3722a]'}`}>
@@ -238,6 +257,39 @@ export function EditUserModal({ user, onClose, onSuccess, roles }: EditUserModal
                     )}
                   </div>
                   {errors.roleId && <span className="text-red-500 text-xs mt-1 block font-bold">{errors.roleId[0]}</span>}
+                </div>
+
+                <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                  <label className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-1 block ml-1">
+                    Roles adicionales (múltiples funciones)
+                  </label>
+                  <p className="text-xs font-medium text-slate-500 mb-3 ml-1">
+                    Permite que el mismo correo ingrese como asociado y como comité u otro rol interno.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {roles
+                      .filter((r) => r.id !== selectedRole)
+                      .map((r) => (
+                        <label
+                          key={r.id}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border cursor-pointer transition-colors ${
+                            additionalRoles.includes(r.id)
+                              ? "border-[#C5A059] bg-[#C5A059]/10 text-[#a3722a]"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            name="additionalRoleIds"
+                            value={r.id}
+                            checked={additionalRoles.includes(r.id)}
+                            onChange={() => toggleAdditionalRole(r.id)}
+                            className="w-4 h-4 accent-[#C5A059]"
+                          />
+                          <span className="text-xs font-bold">{r.name}</span>
+                        </label>
+                      ))}
+                  </div>
                 </div>
 
               </div>

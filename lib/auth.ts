@@ -86,6 +86,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        workspace: { label: "Workspace", type: "text" },
       },
       async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) {
@@ -105,10 +106,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           const browser = null;
 
           // Delegamos la validación íntegra al LoginService
+          const workspace =
+            credentials.workspace === "associate" || credentials.workspace === "institutional"
+              ? credentials.workspace
+              : undefined;
+
           const result = await loginService.authenticate(
             {
               email: credentials.email as string,
               password: credentials.password as string,
+              ...(workspace ? { workspace } : {}),
             },
             { ipAddress, userAgent, os, browser }
           );

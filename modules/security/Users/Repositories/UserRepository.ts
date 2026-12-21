@@ -1,6 +1,25 @@
 import { prisma } from "@/lib/prisma";
-import { UserStatus, CredentialType } from "@prisma/client";
+import { Prisma, UserStatus, CredentialType } from "@prisma/client";
 import type { CreateUserInput, UpdateUserInput } from "../DTOs/user.schema";
+
+async function syncUserRoles(
+  tx: Prisma.TransactionClient,
+  userId: number,
+  primaryRoleId: number,
+  additionalRoleIds: number[] = [],
+) {
+  const desiredRoleIds = Array.from(new Set([primaryRoleId, ...additionalRoleIds.filter((roleId) => roleId !== primaryRoleId)]));
+  await tx.userRole.deleteMany({
+    where: { userId, roleId: { notIn: desiredRoleIds } },
+  });
+  for (const roleId of desiredRoleIds) {
+    await tx.userRole.upsert({
+      where: { userId_roleId: { userId, roleId } },
+      update: { isPrimary: roleId === primaryRoleId },
+      create: { userId, roleId, isPrimary: roleId === primaryRoleId },
+    });
+  }
+}
 
 export class UserRepository {
   
@@ -61,6 +80,13 @@ export class UserRepository {
             },
           },
           role: true,
+          userRoles: {
+            select: {
+              roleId: true,
+              isPrimary: true,
+              role: { select: { id: true, name: true, slug: true } },
+            },
+          },
         },
         orderBy: { createdAt: "desc" },
       }),
@@ -139,9 +165,16 @@ export class UserRepository {
   async findUserRoleSlug(userId: number) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { role: { select: { slug: true } } },
+      select: {
+        role: { select: { slug: true } },
+        userRoles: { select: { role: { select: { slug: true } } } },
+      },
     });
-    return user?.role?.slug ?? null;
+    if (!user) return null;
+    const slugs = [user.role?.slug, ...user.userRoles.map((item) => item.role.slug)].filter(
+      (slug): slug is string => Boolean(slug),
+    );
+    return slugs.find((slug) => slug === "SUPER_ADMIN") ?? slugs.find((slug) => slug === "SYSTEM_ADMIN") ?? slugs[0] ?? null;
   }
 
   async findUserIdsWithPrivilegedRole(userIds: number[], privilegedRoleSlugs: string[]) {
@@ -149,7 +182,10 @@ export class UserRepository {
     const users = await prisma.user.findMany({
       where: {
         id: { in: userIds },
-        role: { slug: { in: privilegedRoleSlugs } },
+        OR: [
+          { role: { slug: { in: privilegedRoleSlugs } } },
+          { userRoles: { some: { role: { slug: { in: privilegedRoleSlugs } } } } },
+        ],
       },
       select: { id: true },
     });
@@ -194,6 +230,8 @@ export class UserRepository {
           image: imageUrl,
         },
       });
+
+      await syncUserRoles(tx, user.id, data.roleId);
 
       await tx.credential.create({
         data: {
@@ -247,6 +285,8 @@ export class UserRepository {
         },
       });
 
+      await syncUserRoles(tx, userId, data.roleId);
+
       const credentialUpdate = await tx.credential.updateMany({
         where: { userId, type: CredentialType.PASSWORD },
         data: { secret: hashedPassword, isActive: true },
@@ -270,7 +310,7 @@ export class UserRepository {
     return prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({
         where: { id: data.id },
-        include: { person: true },
+        include: { person: true, userRoles: { select: { roleId: true } } },
       });
       if (!user) throw new Error("Usuario no encontrado.");
 
@@ -294,10 +334,22 @@ export class UserRepository {
         updateData.image = imageUrl;
       }
 
-      return tx.user.update({
+      const existingAdditionalRoleIds = user.userRoles
+        .map((item) => item.roleId)
+        .filter((roleId) => roleId !== data.roleId);
+      const updated = await tx.user.update({
         where: { id: data.id },
         data: updateData,
       });
+
+      await syncUserRoles(
+        tx,
+        data.id,
+        data.roleId,
+        data.additionalRoleIds ?? existingAdditionalRoleIds,
+      );
+
+      return updated;
     });
   }
 

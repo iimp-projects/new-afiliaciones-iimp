@@ -5,6 +5,7 @@ const tx = vi.hoisted(() => ({
   user: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   credential: { create: vi.fn(), updateMany: vi.fn() },
   userSession: { updateMany: vi.fn() },
+  userRole: { deleteMany: vi.fn(), upsert: vi.fn() },
 }));
 const db = vi.hoisted(() => ({ $transaction: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
@@ -22,6 +23,8 @@ describe("UserRepository security invariants", () => {
     tx.credential.updateMany.mockResolvedValue({ count: 1 });
     tx.user.update.mockResolvedValue({ id: 42 });
     tx.userSession.updateMany.mockResolvedValue({ count: 1 });
+    tx.userRole.deleteMany.mockResolvedValue({ count: 0 });
+    tx.userRole.upsert.mockResolvedValue({});
   });
 
   it("persists administrative accounts as active with a hashed password credential, atomically", async () => {

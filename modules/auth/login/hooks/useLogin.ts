@@ -38,7 +38,7 @@ export function useLogin() {
     if (result.keepLoading) {
       // Éxito: mantenemos el estado de carga hasta que la navegación
       // saque al usuario de /login. No restaurar isLoading aquí.
-      router.replace("/intranet");
+      router.replace("/seleccionar-perfil");
       return;
     }
 

@@ -22,9 +22,28 @@ export class AssociateProvisioningService {
       const roleSlug: AssociateProvisioningResult["role"] = application.affiliateType === "STUDENT" ? "ASOCIADO_ESTUDIANTE" : "ASOCIADO_ACTIVO";
       const role = await tx.role.findUnique({ where: { slug: roleSlug } });
       if (!role || !role.isActive) throw new AssociateProvisioningError(`No existe un rol activo para ${roleSlug}.`);
-      const existing = await tx.user.findUnique({ where: { personId: application.person.id } });
+      const existing = await tx.user.findUnique({
+        where: { personId: application.person.id },
+        include: { role: { select: { slug: true } } },
+      });
       if (existing) {
-        const user = await tx.user.update({ where: { id: existing.id }, data: { type: UserType.AFFILIATE, roleId: role.id, deletedAt: null } });
+        const existingPrimaryIsInternal =
+          existing.roleId !== null &&
+          existing.roleId !== role.id &&
+          !["ASOCIADO_ACTIVO", "ASOCIADO_ESTUDIANTE"].includes(existing.role?.slug ?? "");
+        const user = await tx.user.update({
+          where: { id: existing.id },
+          data: {
+            type: UserType.AFFILIATE,
+            ...(existingPrimaryIsInternal ? {} : { roleId: role.id }),
+            deletedAt: null,
+          },
+        });
+        await tx.userRole.upsert({
+          where: { userId_roleId: { userId: user.id, roleId: role.id } },
+          update: { isPrimary: !existingPrimaryIsInternal },
+          create: { userId: user.id, roleId: role.id, isPrimary: !existingPrimaryIsInternal },
+        });
         await audit(tx, applicationId, `Reutilización idempotente de cuenta ${user.id}.`);
         return { userId: user.id, created: false, role: roleSlug, activationRequired: user.status === UserStatus.PENDING };
       }
@@ -32,6 +51,7 @@ export class AssociateProvisioningService {
       if (duplicateEmail) throw new AssociateProvisioningError("El correo ya pertenece a otra cuenta; se requiere revisión manual.");
       try {
         const user = await tx.user.create({ data: { email, personId: application.person.id, roleId: role.id, type: UserType.AFFILIATE, status: UserStatus.PENDING } });
+        await tx.userRole.create({ data: { userId: user.id, roleId: role.id, isPrimary: true } });
         await audit(tx, applicationId, `Cuenta de asociado creada para personId ${application.person.id}.`);
         return { userId: user.id, created: true, role: roleSlug, activationRequired: true };
       } catch (error) {
