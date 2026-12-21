@@ -7,10 +7,12 @@ import { paymentMethodLabel } from "../Models/PaymentMethod";
 import type { PaymentConfirmationDetails } from "../Repositories/Interfaces/IPaymentRepository";
 import { getNiubizActionCode, NIUBIZ_APPROVED_ACTION_CODES } from "../Services/Niubiz/NiubizActionCodes";
 
+type EmailPayment = PaymentConfirmationDetails & { application: NonNullable<PaymentConfirmationDetails["application"]> };
+
 const CONFIRMATION_CATEGORY = "Pago de Afiliación";
 const CONTACT_EMAIL = "asociados@iimp.org.pe";
 
-function personName(payment: PaymentConfirmationDetails): string {
+function personName(payment: EmailPayment): string {
   const person = payment.application.person;
   if (!person) return "Postulante";
   return [person.firstName, person.paternalLastName, person.maternalLastName].filter(Boolean).join(" ") || "Postulante";
@@ -46,12 +48,12 @@ function confirmationStatus(): string {
   return '<div style="text-align:center;margin:0 0 24px;"><div style="width:54px;height:54px;line-height:54px;border-radius:27px;background-color:#e7f6ec;color:#15803d;font-family:Arial,Helvetica,sans-serif;font-size:30px;font-weight:bold;margin:0 auto;">&#10003;</div><div style="margin-top:12px;color:#15803d;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1.6px;text-transform:uppercase;">Afiliación completada</div></div>';
 }
 
-function totalCard(payment: PaymentConfirmationDetails): string {
+function totalCard(payment: EmailPayment): string {
   const amount = escapeHtml(formatMoney(payment.totalAmount, payment.currency));
   return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin-top:16px;background-color:#faf8f2;border:1px solid #e8e2d8;border-radius:10px;"><tr><td align="center" style="padding:20px;"><p style="margin:0;color:#9A7838;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1.4px;">TOTAL PAGADO</p><p style="margin:8px 0;color:#18253a;font-size:28px;line-height:34px;font-weight:bold;">' + amount + '</p><span style="display:inline-block;padding:5px 11px;border-radius:12px;background-color:#e7f6ec;color:#15803d;font-size:10px;line-height:14px;font-weight:bold;letter-spacing:.8px;">PAGADO</span></td></tr></table>';
 }
 
-function paymentRows(payment: PaymentConfirmationDetails): string {
+function paymentRows(payment: EmailPayment): string {
   const paidAt = formatDate(payment.gatewayTransactionDate ?? payment.paymentDate);
   return rows([
     ["ID de transacción", payment.transactionId ?? String(payment.id)],
@@ -66,7 +68,7 @@ function paymentRows(payment: PaymentConfirmationDetails): string {
   ]);
 }
 
-function breakdownRows(payment: PaymentConfirmationDetails): string {
+function breakdownRows(payment: EmailPayment): string {
   if (payment.registrationAmount == null || payment.membershipFeeAmount == null) return "";
   return rows([
     ["Inscripción", formatMoney(payment.registrationAmount, payment.currency)],
@@ -74,7 +76,7 @@ function breakdownRows(payment: PaymentConfirmationDetails): string {
   ]);
 }
 
-function billingSection(payment: PaymentConfirmationDetails): string {
+function billingSection(payment: EmailPayment): string {
   if (!payment.billing) return "";
   return section("DATOS DE FACTURACIÓN", rows([
     ["Tipo de comprobante", payment.billing.receiptType ?? "No disponible"],
@@ -86,7 +88,7 @@ function billingSection(payment: PaymentConfirmationDetails): string {
   ]));
 }
 
-function invoiceSection(payment: PaymentConfirmationDetails): string {
+function invoiceSection(payment: EmailPayment): string {
   const invoice = payment.billing?.invoice;
   if (!invoice) return "";
   const links = [
@@ -103,7 +105,7 @@ function invoiceSection(payment: PaymentConfirmationDetails): string {
   return section("COMPROBANTE", content);
 }
 
-export function buildPaymentConfirmationEmail(payment: PaymentConfirmationDetails, options?: { voucher?: number | null }): string {
+export function buildPaymentConfirmationEmail(payment: EmailPayment, options?: { voucher?: number | null }): string {
   const name = personName(payment);
   const voucher = options?.voucher ?? null;
   const associateRows = rows([
@@ -137,7 +139,7 @@ export function buildPaymentConfirmationEmail(payment: PaymentConfirmationDetail
   });
 }
 
-export function buildPaymentIncidentEmail(payment: PaymentConfirmationDetails): string {
+export function buildPaymentIncidentEmail(payment: EmailPayment): string {
   const name = personName(payment);
   const declineCode = payment.actionCode ?? payment.failureCode;
   const action = declineCode && !NIUBIZ_APPROVED_ACTION_CODES.has(declineCode) ? getNiubizActionCode(declineCode) : undefined;

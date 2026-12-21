@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { AssociatesApiError } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiError";
 import { AssociatesApiClient } from "@/modules/afiliaciones/associates-integration/Clients/AssociatesApiClient";
 import { AssociatesPayloadMapper, AssociatesPayloadValidationError, toSieDocumentType } from "@/modules/afiliaciones/associates-integration/Mappers/AssociatesPayloadMapper";
@@ -10,6 +11,7 @@ import type { IVoucherRequestStore } from "../Repositories/Interfaces/IVoucherRe
 import { FinancialObligationReservationService, type ReservationPort } from "@/modules/afiliaciones/payments/Reservations/FinancialObligationReservationService";
 import { QuotaObligationStateService } from "@/modules/afiliaciones/quotas/Services/QuotaObligationStateService";
 import { getQuotaReadSource } from "@/modules/afiliaciones/quotas/Config/QuotaSourceConfig";
+import { QuotaAdvanceEligibilityError, QuotaAdvanceEligibilityService } from "@/modules/afiliaciones/quotas/Services/QuotaAdvanceEligibilityService";
 import {
   VoucherRequestError,
   type CreateVoucherRequestInput,
@@ -30,6 +32,8 @@ type Dependencies = {
   mapper?: AssociatesPayloadMapper;
   reservations?: ReservationPort;
   obligations?: QuotaObligationStateService;
+  eligibility?: Pick<QuotaAdvanceEligibilityService, "assertCanPay">;
+  hasActiveTariff?: (year: number, currency: string) => Promise<boolean>;
   now?: () => Date;
 };
 
@@ -57,13 +61,15 @@ export type VoucherOperationResult = {
   reconciledQuotas: number;
 };
 
-const ALLOWED_PAYMENT_TYPES: ReadonlyArray<VoucherPaymentType> = [1, 2, 3, 4];
+const OPERATION_NUMBER_PATTERN = /^[A-Za-z0-9_-]{8,40}$/;
 
 export class ManualVoucherRequestService {
   private readonly store: IVoucherRequestStore;
   private readonly mapper: AssociatesPayloadMapper;
   private readonly reservations: ReservationPort;
   private readonly obligations: QuotaObligationStateService;
+  private readonly eligibility: Pick<QuotaAdvanceEligibilityService, "assertCanPay">;
+  private readonly hasActiveTariff: (year: number, currency: string) => Promise<boolean>;
   private readonly now: () => Date;
   private clientOverride: SieClient | null;
 
@@ -72,6 +78,11 @@ export class ManualVoucherRequestService {
     this.mapper = deps.mapper ?? new AssociatesPayloadMapper();
     this.reservations = deps.reservations ?? new FinancialObligationReservationService();
     this.obligations = deps.obligations ?? new QuotaObligationStateService();
+    this.eligibility = deps.eligibility ?? new QuotaAdvanceEligibilityService();
+    this.hasActiveTariff = deps.hasActiveTariff ?? (async (year, currency) => {
+      const count = await prisma.quotaTariff.count({ where: { year, currency: { in: tariffCurrencyCandidates(currency) }, status: "ACTIVE" } });
+      return count > 0;
+    });
     this.now = deps.now ?? (() => new Date());
     this.clientOverride = deps.client ?? null;
   }
@@ -109,45 +120,96 @@ export class ManualVoucherRequestService {
     };
   }
 
+  /**
+   * Verificación previa read-only contra el estado institucional existente.
+   * Evita iniciar un cobro nuevo cuando el SIE ya no reconoce la anualidad
+   * solicitada (por ejemplo, ausencia de tarifa oficial del ejercicio).
+   */
+  async assertInstitutionalQuotaSupport(personId: number, rawSelection: VoucherServiceSelection[]): Promise<void> {
+    const selection = normalizeSelection(rawSelection);
+    const person = await this.requirePerson(personId);
+    const state = await this.loadObligationState(person);
+    if (state.status !== true) throw new VoucherRequestError("El documento no figura como asociado en el SIE.", "NOT_ASSOCIATE", 409);
+    this.resolveMembership(state);
+    this.validateSelection(state, selection);
+    for (const item of selection) {
+      const quota = state.cuotas.find((candidate) => candidate.concepto === item.concepto && candidate.anno === item.anno);
+      if (item.concepto === "CUOTA") {
+        const currency = quota?.moneda ?? "S/";
+        const hasOfficialTariff = await this.hasActiveTariff(item.anno, currency).catch(() => false);
+        if (!hasOfficialTariff) {
+          throw new VoucherRequestError(
+            `El SIE no tiene tarifa oficial disponible para la cuota ${item.anno}; el pago no puede procesarse hasta que se publique la tarifa institucional.`,
+            "SIE_TARIFF_UNAVAILABLE",
+            409,
+          );
+        }
+      }
+      if (quota?.estadoContable === "EnVoucher") throw new VoucherRequestError(`La ${item.concepto} ${item.anno} ya está en voucher: Facturación emite su comprobante.`, "QUOTA_EN_VOUCHER", 409);
+      if (quota?.estadoContable === "Facturado") throw new VoucherRequestError(`La ${item.concepto} ${item.anno} ya está pagada.`, "QUOTA_ALREADY_PAID", 409);
+    }
+  }
+
   async create(input: CreateVoucherRequestInput, correlationId: string): Promise<VoucherOperationResult> {
-    if (!ALLOWED_PAYMENT_TYPES.includes(input.tipoPago)) throw new VoucherRequestError("El medio de pago no es válido para un voucher manual.", "INVALID_INPUT", 400);
+    const operation = input.operation ?? "PAGO_MANUAL";
+    if (input.tipoPago !== 1 && input.tipoPago !== 2 && input.tipoPago !== 3 && input.tipoPago !== 4 && input.tipoPago !== 5) {
+      throw new VoucherRequestError("El medio de pago no es válido para la operación institucional.", "INVALID_INPUT", 400);
+    }
+    if (operation === "PAGO_MANUAL" && input.tipoPago === 5) throw new VoucherRequestError("PAGO_MANUAL no admite tarjeta de crédito (TipoPago 5).", "INVALID_INPUT", 400);
+    if (operation === "PAGO_PASARELA" && input.tipoPago !== 5) throw new VoucherRequestError("PAGO_PASARELA requiere TipoPago 5.", "INVALID_INPUT", 400);
     const selection = normalizeSelection(input.selection);
+
+    const requestedOperationNumber = input.operationNumber?.trim();
+    if (requestedOperationNumber !== undefined && !OPERATION_NUMBER_PATTERN.test(requestedOperationNumber)) {
+      throw new VoucherRequestError("El número de operación institucional no es válido.", "INVALID_INPUT", 400);
+    }
+    if (requestedOperationNumber) {
+      const existing = await this.store.findByOperationNumber(requestedOperationNumber);
+      if (existing) {
+        if (existing.personId !== input.personId) throw new VoucherRequestError("El número de operación pertenece a otro asociado.", "INVALID_INPUT", 409);
+        return this.resumeExisting(existing, input.actorUserId);
+      }
+    }
 
     const person = await this.requirePerson(input.personId);
     const state = await this.loadObligationState(person);
     const { type } = this.resolveMembership(state);
 
     const lines = this.validateSelection(state, selection);
-    await this.assertEmissionSupported(person, selection);
+    await this.assertAdvancePaymentEligibility(person.personId, lines.map((line) => line.anno));
     const currency = lines[0].moneda;
     if (lines.some((line) => line.moneda !== currency)) throw new VoucherRequestError("No se pueden mezclar monedas en una misma solicitud.", "CURRENCY_MISMATCH", 409);
 
     const totalMinor = lines.reduce((acc, line) => acc + Math.round(line.monto * 100), 0);
     if (totalMinor <= 0) throw new VoucherRequestError("La selección no tiene importe por cobrar.", "INVALID_INPUT", 400);
 
-    const operationNumber = buildOperationNumber();
+    const operationNumber = requestedOperationNumber ?? buildOperationNumber();
     const billing = resolveBilling(person, input.billing);
-    const payload = this.buildPayload(person, type, lines, input.tipoPago, operationNumber, billing);
+    const payload = this.buildPayload(person, type, lines, operation, input.tipoPago, operationNumber, billing);
     const mapped = this.mapPayload(payload);
     const payloadHash = createHash("sha256").update(JSON.stringify(mapped)).digest("hex");
 
     // Exclusión mutua pasarela ↔ voucher sobre la identidad documental de la obligación.
-    let reservation;
-    try {
-      reservation = await this.reservations.reserve({
-        documentType: person.documentType,
-        documentNumber: person.documentNumber,
-        personId: person.personId,
-        obligations: lines.map((line) => ({ concept: line.concepto, year: line.anno, currency: line.moneda })),
-        kind: "MANUAL_VOUCHER",
-        ownerType: "VOUCHER_REQUEST",
-        ownerRef: operationNumber,
-      });
-    } catch {
-      throw new VoucherRequestError("No se pudo verificar la disponibilidad de la cuota. Intente nuevamente.", "RESERVATION_UNAVAILABLE", 503);
-    }
-    if (!reservation.ok) {
-      throw new VoucherRequestError("Una cuota seleccionada ya está reservada por un pago u otro voucher en curso.", "OBLIGATION_RESERVED", 409);
+    // Los pagos consolidados ya mantienen su propia reserva (PAYMENT) y la
+    // transfieren a cobertura; en ese caso no se duplica la reserva.
+    if (!input.reservationHeldExternally) {
+      let reservation;
+      try {
+        reservation = await this.reservations.reserve({
+          documentType: person.documentType,
+          documentNumber: person.documentNumber,
+          personId: person.personId,
+          obligations: lines.map((line) => ({ concept: line.concepto, year: line.anno, currency: line.moneda })),
+          kind: "MANUAL_VOUCHER",
+          ownerType: "VOUCHER_REQUEST",
+          ownerRef: operationNumber,
+        });
+      } catch {
+        throw new VoucherRequestError("No se pudo verificar la disponibilidad de la cuota. Intente nuevamente.", "RESERVATION_UNAVAILABLE", 503);
+      }
+      if (!reservation.ok) {
+        throw new VoucherRequestError("Una cuota seleccionada ya está reservada por un pago u otro voucher en curso.", "OBLIGATION_RESERVED", 409);
+      }
     }
 
     let record: VoucherRequestRecord;
@@ -174,7 +236,7 @@ export class ManualVoucherRequestService {
         return { record: created };
       }));
     } catch (error) {
-      await this.reservations.release("VOUCHER_REQUEST", operationNumber);
+      if (!input.reservationHeldExternally) await this.reservations.release("VOUCHER_REQUEST", operationNumber);
       throw error;
     }
 
@@ -182,14 +244,30 @@ export class ManualVoucherRequestService {
     return this.dispatch(person, record, selection);
   }
 
+  private async resumeExisting(record: VoucherRequestRecord, actorUserId: number): Promise<VoucherOperationResult> {
+    if (record.status === "GENERATED" || record.status === "RECONCILED") {
+      return { request: record, outcome: "GENERATED", reconciledQuotas: 0 };
+    }
+    if (record.status === "RETRYABLE" || record.status === "UNCERTAIN") return this.retry(record.id, actorUserId);
+    if (record.status === "FAILED" && /tarifa oficial/i.test(record.lastErrorMessage ?? "")) return this.retry(record.id, actorUserId);
+    if (record.status === "FAILED") return { request: record, outcome: "FAILED", reconciledQuotas: 0 };
+    throw new VoucherRequestError(
+      `Ya existe una solicitud de voucher en curso para el número de operación ${record.operationNumber}.`,
+      "VOUCHER_IN_PROGRESS",
+      409,
+    );
+  }
+
   /** Reintenta una solicitud RETRYABLE/UNCERTAIN reutilizando el mismo número de operación. */
   async retry(requestId: number, actorUserId: number): Promise<VoucherOperationResult> {
     const record = await this.requireRequest(requestId);
-    if (record.status !== "RETRYABLE" && record.status !== "UNCERTAIN") {
+    const retryableTariffRestriction = record.status === "FAILED" && /tarifa oficial/i.test(record.lastErrorMessage ?? "");
+    if (record.status !== "RETRYABLE" && record.status !== "UNCERTAIN" && !retryableTariffRestriction) {
       throw new VoucherRequestError("Solo se puede reintentar una solicitud pendiente o incierta.", "INVALID_INPUT", 409);
     }
     if (!record.personId) throw new VoucherRequestError("La solicitud no tiene asociado vinculado.", "PERSON_NOT_FOUND", 409);
     const person = await this.requirePerson(record.personId);
+    await this.assertAdvancePaymentEligibility(person.personId, record.services.map((item) => item.anno));
     const updated = await this.store.updateStatus(record.id, { status: "PROCESSING", attempts: record.attempts + 1, lastAttemptAt: this.now() });
     void actorUserId;
     return this.dispatch(person, updated, record.services);
@@ -345,9 +423,10 @@ export class ManualVoucherRequestService {
       lines.push({ concepto: item.concepto, anno: item.anno, moneda: quota.moneda === "US$" ? ("US$" as const) : ("S/" as const), monto: quota.monto });
     }
     // Regla institucional: no saltar cuotas pendientes (de la más antigua a la más reciente).
-    const selectedCuotaYears = lines.filter((line) => line.concepto === "CUOTA").map((line) => line.anno).sort((a, b) => a - b);
+    // La morosidad histórica anterior a 2010 no bloquea la regularización desde 2010.
+    const selectedCuotaYears = lines.filter((line) => line.concepto === "CUOTA" && line.anno >= 2010).map((line) => line.anno).sort((a, b) => a - b);
     if (selectedCuotaYears.length > 0) {
-      const pendingYears = state.cuotas.filter((quota) => quota.concepto === "CUOTA" && quota.estadoContable === "Pendiente").map((quota) => quota.anno).sort((a, b) => a - b);
+      const pendingYears = state.cuotas.filter((quota) => quota.concepto === "CUOTA" && quota.anno >= 2010 && quota.estadoContable === "Pendiente").map((quota) => quota.anno).sort((a, b) => a - b);
       const expected = pendingYears.slice(0, selectedCuotaYears.length);
       if (expected.length !== selectedCuotaYears.length || expected.some((year, index) => year !== selectedCuotaYears[index])) {
         throw new VoucherRequestError(`Debe solicitarse primero la cuota pendiente más antigua (${expected[0] ?? pendingYears[0] ?? "—"}).`, "OLDER_PENDING_QUOTA", 409);
@@ -356,12 +435,12 @@ export class ManualVoucherRequestService {
     return lines;
   }
 
-  private buildPayload(person: VoucherPersonSource, type: "A" | "E", lines: VoucherServiceLine[], tipoPago: VoucherPaymentType, operationNumber: string, billing: ReturnType<typeof resolveBilling>): AssociateRequestPayloadSnapshot {
+  private buildPayload(person: VoucherPersonSource, type: "A" | "E", lines: VoucherServiceLine[], operation: "PAGO_MANUAL" | "PAGO_PASARELA", tipoPago: VoucherPaymentType, operationNumber: string, billing: ReturnType<typeof resolveBilling>): AssociateRequestPayloadSnapshot {
     if (!person.firstName?.trim() || !person.paternalLastName?.trim()) throw new VoucherRequestError("Faltan nombres del asociado para generar el voucher.", "INCOMPLETE_IDENTITY", 422);
     if (!person.documentNumber?.trim()) throw new VoucherRequestError("Falta el documento del asociado.", "INCOMPLETE_IDENTITY", 422);
-    const pago: AssociatePaymentSnapshot = { NumeroOperacion: operationNumber, TipoPago: tipoPago, Fecha: limaYmd(this.now()) };
+    const pago: AssociatePaymentSnapshot = { NumeroOperacion: operationNumber, TipoPago: tipoPago as AssociatePaymentSnapshot["TipoPago"], Fecha: limaYmd(this.now()) };
     return {
-      Operacion: "PAGO_MANUAL",
+      Operacion: operation,
       Pago: pago,
       TipoDocumento: toSieDocumentType(person.documentType),
       NumDocumento: person.documentNumber,
@@ -422,6 +501,17 @@ export class ManualVoucherRequestService {
     return record;
   }
 
+  private async assertAdvancePaymentEligibility(personId: number, targetYears: number[]): Promise<void> {
+    try {
+      await this.eligibility.assertCanPay(personId, targetYears, this.now());
+    } catch (error) {
+      if (error instanceof QuotaAdvanceEligibilityError) {
+        throw new VoucherRequestError(error.message, error.code, error.status);
+      }
+      throw error;
+    }
+  }
+
   private async loadSieState(person: VoucherPersonSource): Promise<SieAssociateState> {
     return this.client().getAssociateStateForQuotas({ tipoDocumento: toSieDocumentType(person.documentType), numDocumento: person.documentNumber });
   }
@@ -436,24 +526,16 @@ export class ManualVoucherRequestService {
     return this.loadSieState(person);
   }
 
-  /**
-   * Con fuente PostgreSQL, las obligaciones exclusivamente locales no existen en
-   * el contrato SIE y no pueden emitirse como voucher institucional. Se bloquea
-   * de forma explicita para evitar vouchers inciertos o rechazados.
-   */
-  private async assertEmissionSupported(person: VoucherPersonSource, selection: VoucherServiceSelection[]): Promise<void> {
-    if (getQuotaReadSource() !== "POSTGRES") return;
-    if (await this.obligations.allSieBacked(person.personId, selection)) return;
-    throw new VoucherRequestError(
-      "La cuota seleccionada existe solo en Afiliaciones y aun no esta reconocida por el contrato institucional de voucher. Contacte a Facturacion para sincronizarla antes de emitir el voucher.",
-      "LOCAL_VOUCHER_UNSUPPORTED",
-      409,
-    );
-  }
-
   private client(): SieClient {
     return (this.clientOverride ??= new AssociatesApiClient());
   }
+}
+
+export function tariffCurrencyCandidates(currency: string): string[] {
+  const normalized = currency.trim().toUpperCase();
+  if (normalized === "PEN" || normalized === "S/") return ["PEN", "S/"];
+  if (normalized === "USD" || normalized === "US$") return ["USD", "US$"];
+  return [currency];
 }
 
 function normalizeSelection(selection: VoucherServiceSelection[]): VoucherServiceSelection[] {

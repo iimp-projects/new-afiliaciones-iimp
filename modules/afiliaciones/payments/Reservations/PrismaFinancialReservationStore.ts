@@ -78,7 +78,7 @@ export class PrismaFinancialReservationStore implements IFinancialReservationSto
 
   async markConfirmed(ownerType: ReservationOwnerType, ownerRef: string, tx?: ReservationTx): Promise<void> {
     await this.client(tx).financialObligationReservation.updateMany({
-      where: { ownerType, ownerRef, status: "ACTIVE" },
+      where: { ownerType, ownerRef, status: { in: ["ACTIVE", "UNCERTAIN"] } },
       data: { status: "CONFIRMED" },
     });
   }

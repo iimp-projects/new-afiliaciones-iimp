@@ -6,13 +6,15 @@ import type {
   RuleStatus,
 } from "../Models/DocumentPrevalidationDTO";
 import {
+  DEFAULT_MAX_DOCUMENT_AGE_DAYS,
   evaluateAcademicPeriod,
+  evaluateDocumentEmissionDate,
   formatAcademicPeriod,
   parseAcademicPeriod,
   type AcademicValidityPolicy,
 } from "./AcademicCalendarPolicy";
 
-export const ACADEMIC_DOCUMENT_RULES_VERSION = "1.0.0";
+export const ACADEMIC_DOCUMENT_RULES_VERSION = "1.1.0";
 
 export interface ApplicantAcademicContext {
   readonly fullName: string | null;
@@ -100,22 +102,59 @@ function isCompleteAndLegible(extraction: DocumentExtraction): boolean {
   return extraction.documento_completo === true && extraction.legibilidad !== "ilegible";
 }
 
+const CYCLE_WORDS: Readonly<Record<string, number>> = {
+  PRIMER: 1, PRIMERO: 1, PRIMERA: 1,
+  SEGUNDO: 2, SEGUNDA: 2,
+  TERCER: 3, TERCERO: 3, TERCERA: 3,
+  CUARTO: 4, CUARTA: 4,
+  QUINTO: 5, QUINTA: 5,
+  SEXTO: 6, SEXTA: 6,
+  SEPTIMO: 7, SEPTIMA: 7, SETIMO: 7, SETIMA: 7,
+  OCTAVO: 8, OCTAVA: 8,
+  NOVENO: 9, NOVENA: 9,
+  DECIMO: 10, DECIMA: 10,
+  UNDECIMO: 11, UNDECIMA: 11,
+  DUODECIMO: 12, DUODECIMA: 12,
+};
+
+const ROMAN_CYCLES: Readonly<Record<string, number>> = {
+  I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12,
+};
+
+/**
+ * Interpreta el ciclo académico en formatos numéricos (7, 7mo, 7.°),
+ * romanos (VII) o palabras (séptimo ciclo, séptimo semestre).
+ */
 function parseCycle(value: string | null): number | null {
   if (!value) return null;
-  const normalized = value.trim().toUpperCase();
+  const normalized = value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/\s+/g, " ")
+    .trim();
   // Un periodo académico (p. ej. "2022-II") no es un ciclo y no debe derivarse
   // a partir de él.
   if (/\b(19|20)\d{2}\b/.test(normalized)) return null;
-  const arabic = normalized.match(/(?:^|\b)(?:CICLO\s*)?(\d{1,2})(?:\s*(?:ER|DO|TO|MO|VO|NO|SIMO)?\s*(?:CICLO)?)?$/);
+
+  const wordTokens = normalized.split(/[^A-Z]+/).filter(Boolean);
+  for (const token of wordTokens) {
+    const fromWord = CYCLE_WORDS[token];
+    if (fromWord) return fromWord;
+  }
+
+  const arabic = normalized.match(/\b(\d{1,2})\s*(?:ER|RO|DO|TO|MO|VO|NO|AVO|°|º)?\b/);
   if (arabic) {
     const parsed = Number(arabic[1]);
-    return parsed >= 1 && parsed <= 12 ? parsed : null;
+    if (parsed >= 1 && parsed <= 12) return parsed;
   }
-  const romanMap: Readonly<Record<string, number>> = {
-    I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12,
-  };
-  const roman = normalized.match(/(?:CICLO\s*)?(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?:\s*CICLO)?$/);
-  return roman ? romanMap[roman[1]] ?? null : null;
+
+  const romanTokens = normalized.split(/[^A-Z]+/).filter(Boolean);
+  for (const token of romanTokens) {
+    const fromRoman = ROMAN_CYCLES[token];
+    if (fromRoman) return fromRoman;
+  }
+  return null;
 }
 
 const GENERIC_UNIVERSITY_TOKENS = new Set([
@@ -223,7 +262,7 @@ function rule(
 function evaluateR01(extraction: DocumentExtraction): RuleEvaluationDTO {
   switch (extraction.tipo_documento) {
     case "constancia_estudios":
-      return rule("R01", "PASS", "El documento se identifica como constancia de estudios.");
+      return rule("R01", "PASS", "El documento se identifica como documento académico oficial que acredita condición de estudiante.");
     case "constancia_matricula":
       return rule("R01", "FAIL", "El documento corresponde a una constancia de matrícula. El IIMP no la acepta en reemplazo de una constancia de estudios.");
     case "ficha_matricula":
@@ -239,10 +278,16 @@ function evaluateR01(extraction: DocumentExtraction): RuleEvaluationDTO {
   }
 }
 
-function evaluateR02(extraction: DocumentExtraction, applicant: ApplicantAcademicContext): RuleEvaluationDTO {
+function evaluateR02(
+  extraction: DocumentExtraction,
+  applicant: ApplicantAcademicContext,
+  complete: boolean,
+): RuleEvaluationDTO {
   const extracted = extraction.nombre_completo;
   if (!extracted) {
-    return rule("R02", "UNKNOWN", "No se identifica el nombre completo del estudiante en el documento.");
+    return complete
+      ? rule("R02", "FAIL", "No se identifica el nombre completo del estudiante en el documento.")
+      : rule("R02", "UNKNOWN", "No se identifica el nombre completo del estudiante; la imagen puede estar incompleta.");
   }
   if (!applicant.fullName) {
     return rule("R02", "UNKNOWN", "No se pudo comparar el nombre con los datos del expediente.");
@@ -260,10 +305,16 @@ function evaluateR02(extraction: DocumentExtraction, applicant: ApplicantAcademi
   return rule("R02", "FAIL", "El nombre del documento no coincide con el nombre registrado en el expediente.");
 }
 
-function evaluateR03(extraction: DocumentExtraction, applicant: ApplicantAcademicContext): RuleEvaluationDTO {
+function evaluateR03(
+  extraction: DocumentExtraction,
+  applicant: ApplicantAcademicContext,
+  complete: boolean,
+): RuleEvaluationDTO {
   const university = extraction.universidad;
   if (!university) {
-    return rule("R03", "UNKNOWN", "No se identifica la universidad en el documento.");
+    return complete
+      ? rule("R03", "FAIL", "No se identifica la universidad emisora en el documento.")
+      : rule("R03", "UNKNOWN", "No se identifica la universidad en el documento; la imagen puede estar incompleta.");
   }
   if (!applicant.universityName) {
     return rule("R03", "PASS", "La universidad está identificada en el documento.", university);
@@ -335,31 +386,78 @@ function evaluateR06(
   complete: boolean,
 ): RuleEvaluationDTO {
   const rawPeriod = extraction.periodo_academico;
-  if (!rawPeriod) {
-    return complete
-      ? rule("R06", "FAIL", "No se identifica el periodo académico que acredite vigencia.")
-      : rule("R06", "UNKNOWN", "No se identifica el periodo académico; la imagen puede estar incompleta.");
-  }
+  const maxAgeDays = policy.maxDocumentAgeDays ?? DEFAULT_MAX_DOCUMENT_AGE_DAYS;
+  const dateEvaluation = evaluateDocumentEmissionDate(extraction.fecha_emision, policy);
 
-  const period = parseAcademicPeriod(rawPeriod);
-  if (!period) {
-    return rule("R06", "UNKNOWN", "No se pudo interpretar el periodo académico indicado.", rawPeriod);
-  }
-
-  const verdict = evaluateAcademicPeriod(period, policy);
-  const current = formatAcademicPeriod(policy.currentPeriod);
-  if (verdict === "VALID") {
-    return rule("R06", "PASS", `El periodo ${formatAcademicPeriod(period)} acredita vigencia frente al periodo actual ${current}.`, formatAcademicPeriod(period));
-  }
-  if (verdict === "EXPIRED") {
+  if (dateEvaluation.verdict === "FUTURE") {
     return rule(
       "R06",
       "FAIL",
-      `El documento corresponde al periodo académico ${formatAcademicPeriod(period)}, que no está vigente. Se requiere una constancia del periodo actual.`,
-      formatAcademicPeriod(period),
+      `La fecha de emisión del documento (${extraction.fecha_emision}) es posterior a la fecha de evaluación y no puede acreditar vigencia.`,
+      extraction.fecha_emision ?? undefined,
     );
   }
-  return rule("R06", "UNKNOWN", `El periodo ${formatAcademicPeriod(period)} es posterior al periodo de referencia ${current}.`, formatAcademicPeriod(period));
+  if (extraction.condicion_estudiantil_actual === false) {
+    return rule("R06", "FAIL", "El documento no acredita la condición actual de estudiante.");
+  }
+
+  if (rawPeriod) {
+    const period = parseAcademicPeriod(rawPeriod);
+    if (!period) {
+      return rule("R06", "UNKNOWN", "No se pudo interpretar el periodo académico indicado.", rawPeriod);
+    }
+
+    const verdict = evaluateAcademicPeriod(period, policy);
+    const current = formatAcademicPeriod(policy.currentPeriod);
+    if (verdict === "VALID") {
+      if (dateEvaluation.verdict === "STALE") {
+        return rule(
+          "R06",
+          "UNKNOWN",
+          `El periodo ${formatAcademicPeriod(period)} es válido, pero la fecha de emisión (${extraction.fecha_emision}) supera la ventana de vigencia documental de ${maxAgeDays} días.`,
+          formatAcademicPeriod(period),
+        );
+      }
+      return rule("R06", "PASS", `El periodo ${formatAcademicPeriod(period)} acredita vigencia frente al periodo actual ${current}.`, formatAcademicPeriod(period));
+    }
+    if (verdict === "EXPIRED") {
+      return rule(
+        "R06",
+        "FAIL",
+        `El documento corresponde al periodo académico ${formatAcademicPeriod(period)}, que no está vigente. Se requiere un documento del periodo actual.`,
+        formatAcademicPeriod(period),
+      );
+    }
+    return rule("R06", "UNKNOWN", `El periodo ${formatAcademicPeriod(period)} es posterior al periodo de referencia ${current}.`, formatAcademicPeriod(period));
+  }
+
+  if (dateEvaluation.verdict === "UNKNOWN") {
+    return complete
+      ? rule("R06", "UNKNOWN", "No se identifica el periodo académico ni una fecha de emisión válida para acreditar vigencia.")
+      : rule("R06", "UNKNOWN", "No se identifica el periodo académico ni una fecha de emisión verificable; la imagen puede estar incompleta.");
+  }
+  if (dateEvaluation.verdict === "STALE") {
+    return rule(
+      "R06",
+      "FAIL",
+      `La fecha de emisión del documento supera la ventana de vigencia documental de ${maxAgeDays} días y no se indica un periodo académico vigente.`,
+      extraction.fecha_emision ?? undefined,
+    );
+  }
+  if (extraction.condicion_estudiantil_actual !== true) {
+    return rule("R06", "UNKNOWN", "No se identifica el periodo académico ni una declaración explícita de condición estudiantil actual; se requiere revisión.");
+  }
+  if (parseCycle(extraction.ciclo_academico) === null) {
+    return rule("R06", "UNKNOWN", "No se identifica el periodo académico ni un ciclo académico interpretable para acreditar vigencia.");
+  }
+
+  const days = dateEvaluation.daysSinceEmission ?? 0;
+  return rule(
+    "R06",
+    "PASS",
+    `No se indica un periodo académico explícito; la vigencia se acredita por la declaración de condición estudiantil actual, el ciclo identificado y una fecha de emisión reciente (${days} días).`,
+    "Condición estudiantil actual + ciclo + fecha de emisión",
+  );
 }
 
 function evaluateR07(extraction: DocumentExtraction, complete: boolean): RuleEvaluationDTO {
@@ -372,7 +470,7 @@ function evaluateR07(extraction: DocumentExtraction, complete: boolean): RuleEva
     }
   }
   if (signature === false) {
-    return rule("R07", "FAIL", "No se observa evidencia visible de firma de la autoridad académica.");
+    return rule("R07", "FAIL", "No se observa evidencia visible de firma o de validación institucional de la autoridad académica.");
   }
   if (!authority) {
     return complete
@@ -395,7 +493,7 @@ function evaluateR08(extraction: DocumentExtraction, securityWarning: boolean): 
     return rule("R08", "UNKNOWN", "El documento contiene instrucciones dirigidas a un sistema automatizado y requiere revisión administrativa.");
   }
   if (extraction.legibilidad === "ilegible") {
-    return rule("R08", "FAIL", "El documento no es legible.");
+    return rule("R08", "UNKNOWN", "El documento es ilegible o presenta baja confianza de lectura; requiere revisión manual.");
   }
   if (extraction.legibilidad === "parcial") {
     return rule("R08", "UNKNOWN", "El documento es parcialmente legible.");
@@ -420,8 +518,8 @@ export function evaluateAcademicDocument(input: AcademicRuleInput): AcademicRule
 
   const rules: RuleEvaluationDTO[] = [
     evaluateR01(extraction),
-    evaluateR02(extraction, applicant),
-    evaluateR03(extraction, applicant),
+    evaluateR02(extraction, applicant, complete),
+    evaluateR03(extraction, applicant, complete),
     evaluateR04(extraction, applicant, complete),
     evaluateR05(extraction, applicant, complete),
     evaluateR06(extraction, validityPolicy, complete),

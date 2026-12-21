@@ -9,7 +9,8 @@
  * Reversibilidad: devolver `AFFILIATE_PROFILE_ONLY_MODE` a `false` restaura el menú y las
  * rutas completas del portal del asociado sin tocar ninguna otra capa.
  */
-export const AFFILIATE_PROFILE_ONLY_MODE = true;
+const LOCAL_FULL_PORTAL_OVERRIDE = process.env.NODE_ENV !== "production" && process.env.AFFILIATE_PROFILE_ONLY_MODE === "false";
+export const AFFILIATE_PROFILE_ONLY_MODE = LOCAL_FULL_PORTAL_OVERRIDE ? false : true;
 
 /** Ruta de aterrizaje (y única ruta permitida) del asociado en modo solo perfil. */
 export const AFFILIATE_PROFILE_ONLY_ROUTE = "/intranet/mi-cuenta/perfil";

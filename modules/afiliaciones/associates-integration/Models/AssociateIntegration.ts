@@ -24,6 +24,7 @@ export type SieAssociateStateQuota = {
   docGNro: string;
   /** Número de voucher cuando estadoContable = EnVoucher. */
   voucher?: number | null;
+  provider?: string | null;
 };
 
 export type SieAssociateState =

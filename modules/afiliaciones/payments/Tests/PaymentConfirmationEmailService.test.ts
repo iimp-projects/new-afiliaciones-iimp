@@ -170,6 +170,29 @@ describe("PaymentConfirmationEmailService", () => {
     expect(html).toContain("555");
   });
 
+  it("envía confirmación para un pago consolidado de cuotas vinculado por personId sin applicationId", async () => {
+    const quotaPayment = {
+      id: 88, applicationId: null, personId: 7, totalAmount: 150, currency: "PEN" as const, gateway: PaymentGateway.NIUBIZ, status: PaymentStatus.PAID,
+      transactionId: "tx-quota-88", paymentDate: new Date("2026-12-16T12:00:00Z"), gatewayTransactionDate: new Date("2026-12-16T12:00:00Z"),
+      paymentChannel: "GATEWAY_QUOTA", paymentMethod: "CARD", cardBrand: "VISA", cardType: "C", maskedCard: "************1234", authorizationCode: "AUTH-88", traceNumber: "TRACE-88",
+      gatewayPayload: { operationNumber: "GQP-quota-operation-88", voucher: 9001, voucherMode: "SIE", institutionalStatus: "COVERED" },
+      quotaDetails: [{ year: 2027, amount: 150, status: "COVERED", voucher: 9001 }],
+      person: { firstName: "Ana", paternalLastName: "Pérez", maternalLastName: null, documentType: "DNI", documentNumber: "12345678", contacts: [{ email: "ana@example.com", phoneNumber: "999888777" }], sieAssociateRecords: [{ sourceType: "A" }] },
+      application: null,
+      billing: null,
+    };
+    const repository = { findPaymentConfirmationDetails: vi.fn().mockResolvedValue(quotaPayment), markConfirmationEmailSent: vi.fn().mockResolvedValue(true) };
+    const mailService = { sendMail: vi.fn().mockResolvedValue(undefined) };
+    const store = confirmationStore();
+    await new PaymentConfirmationEmailService(repository, mailService as never, enabledSettings as never, store as never).sendIfNeeded(88);
+    expect(mailService.sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "ana@example.com", html: expect.stringContaining("VOUCHER INSTITUCIONAL") }));
+    const html = mailService.sendMail.mock.calls[0][0].html as string;
+    expect(html).toContain("GQP-quota-operation-88");
+    expect(html).toContain("9001");
+    expect(store.createOrGetIdempotent).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: "affiliation-payment-confirmation:v1:88" }));
+    expect(repository.markConfirmationEmailSent).toHaveBeenCalledWith(88);
+  });
+
   it("omite la sección de voucher cuando no existe voucher manual", async () => {
     db.associateIntegration.findUnique.mockResolvedValue(null);
     const repository = { findPaymentConfirmationDetails: vi.fn().mockResolvedValue(details), markConfirmationEmailSent: vi.fn().mockResolvedValue(true) };

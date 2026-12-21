@@ -106,9 +106,13 @@ export class ContextRepository {
 
     if (!user || user.status !== UserStatus.ACTIVE || user.deletedAt || !user.person) return null;
 
-    const assignedRoles = [user.role, ...(user.userRoles ?? []).map((item) => item.role)].filter(
-      (role): role is NonNullable<typeof role> => Boolean(role?.isActive),
-    );
+    const assignedRoles = [
+      ...new Map(
+        [user.role, ...(user.userRoles ?? []).map((item) => item.role)]
+          .filter((role): role is NonNullable<typeof role> => Boolean(role?.isActive))
+          .map((role) => [role.id, role]),
+      ).values(),
+    ];
     const activeRole =
       assignedRoles.find((role) => role.id === activeRoleId) ??
       (user.role?.isActive ? user.role : assignedRoles[0]);

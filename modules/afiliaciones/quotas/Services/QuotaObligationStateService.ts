@@ -127,6 +127,7 @@ function toSieQuota(row: LocalQuotaRow, affiliateType: string | null): SieAssoci
     docGSer: row.receiptSerie ?? "",
     docGNro: row.receiptNumber ?? "",
     voucher: row.voucherNumber ?? null,
+    provider: row.provider,
   };
 }
 

@@ -6,6 +6,7 @@ import {
   type DocumentPrevalidationAdminRecord,
 } from "../Components/DocumentPrevalidationAdminCard";
 import type { RuleEvaluationDTO } from "../Models/DocumentPrevalidationDTO";
+import { DocumentosTab } from "@/modules/afiliaciones/expedientes/Components/Drawer/Tabs/DocumentosTab";
 
 const adminRecord: DocumentPrevalidationAdminRecord = {
   id: "p1",
@@ -91,5 +92,88 @@ describe("DocumentPrevalidation UI", () => {
     expect(markup).toContain("Error técnico");
     expect(markup).toContain("TIMEOUT");
     expect(markup).toContain("revisión administrativa");
+  });
+
+  it("muestra la acción de revalidar, el resultado anterior, cambios de reglas y auditoría", () => {
+    const previous: DocumentPrevalidationAdminRecord = {
+      ...adminRecord,
+      id: "p0",
+      result: "OBSERVED",
+      rules: [{ code: "R06", label: "Vigencia académica", status: "FAIL", message: "No se identifica el periodo académico." }],
+      promptVersion: "1.0.0",
+      rulesVersion: "1.0.0",
+      extractionSchemaVersion: "1.0.0",
+    };
+    const current: DocumentPrevalidationAdminRecord = {
+      ...adminRecord,
+      id: "p1",
+      result: "PREVALIDATED",
+      rules: [{ code: "R06", label: "Vigencia académica", status: "PASS", message: "Vigencia acreditada." }],
+      promptVersion: "1.1.0",
+      rulesVersion: "1.1.0",
+      extractionSchemaVersion: "1.1.0",
+      revalidationAudit: { executedByUserId: 7, executedAt: "2026-12-21T12:00:00.000Z" },
+    };
+    const markup = renderToStaticMarkup(
+      <DocumentPrevalidationAdminCard
+        record={current}
+        previousRecord={previous}
+        onRevalidate={() => {}}
+      />,
+    );
+    expect(markup).toContain("Revalidar documento");
+    expect(markup).toContain("Resultado anterior: OBSERVED → Actual: PREVALIDATED");
+    expect(markup).toContain("No cumple → Cumple");
+    expect(markup).toContain("Reglas v1.1.0");
+    expect(markup).toContain("Prompt v1.1.0");
+    expect(markup).toContain("Esquema v1.1.0");
+    expect(markup).toContain("usuario #7");
+  });
+
+  it("etiqueta los análisis históricos como versión anterior", () => {
+    const markup = renderToStaticMarkup(
+      <DocumentPrevalidationAdminCard record={adminRecord} isHistorical />,
+    );
+    expect(markup).toContain("Versión anterior");
+  });
+
+  it("informa al postulante que puede continuar cuando requiere revisión manual", () => {
+    const markup = renderToStaticMarkup(<DocumentPrevalidationNotice state="NEEDS_REVIEW" />);
+    expect(markup).toContain("puedes continuar con tu solicitud");
+  });
+
+  it("presenta el historial y la acción de revalidar en el panel de documentos", () => {
+    const previous: DocumentPrevalidationAdminRecord = {
+      ...adminRecord,
+      id: "p1",
+      fileHash: "hash-documento",
+      result: "OBSERVED",
+      promptVersion: "1.0.0",
+      rulesVersion: "1.0.0",
+      extractionSchemaVersion: "1.0.0",
+    };
+    const current: DocumentPrevalidationAdminRecord = {
+      ...adminRecord,
+      id: "p2",
+      fileHash: "hash-documento",
+      result: "PREVALIDATED",
+      promptVersion: "1.1.0",
+      rulesVersion: "1.1.0",
+      extractionSchemaVersion: "1.1.0",
+      rules: [{ code: "R06", label: "Vigencia académica", status: "PASS", message: "Vigencia acreditada." }],
+    };
+    const markup = renderToStaticMarkup(
+      <DocumentosTab
+        payload={{
+          id: 42,
+          documents: [],
+          documentPrevalidations: [current, previous],
+        }}
+      />,
+    );
+    expect(markup).toContain("Prevalidación documental (IA)");
+    expect(markup).toContain("Versión anterior");
+    expect(markup).toContain("Revalidar documento");
+    expect(markup).toContain("Resultado anterior: OBSERVED → Actual: PREVALIDATED");
   });
 });

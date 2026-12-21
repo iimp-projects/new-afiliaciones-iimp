@@ -14,11 +14,53 @@ export async function GET(request: Request) {
   if (!reference) return NextResponse.json({ message: "La referencia de pago no es válida o expiró." }, { status: 403 });
 
   const payment = await new PaymentRepository().findPaymentConfirmationDetails(reference.paymentId);
-  if (!payment || payment.applicationId !== reference.applicationId) return NextResponse.json({ message: "El pago no corresponde a la solicitud." }, { status: 404 });
+  if (!payment) return NextResponse.json({ message: "El pago no corresponde a la solicitud." }, { status: 404 });
+  if (reference.applicationId == null) {
+    if (!reference.personId || payment.personId !== reference.personId || payment.paymentChannel !== "GATEWAY_QUOTA") {
+      return NextResponse.json({ message: "El pago no corresponde a la orden de cuotas." }, { status: 404 });
+    }
+    if (!(["FAILED", "PENDING", "PAID"] as const).includes(payment.status as "FAILED" | "PENDING" | "PAID")) {
+      return NextResponse.json({ message: "El estado del pago no puede restaurarse." }, { status: 409 });
+    }
+    const payload = payment.gatewayPayload && typeof payment.gatewayPayload === "object" && !Array.isArray(payment.gatewayPayload)
+      ? payment.gatewayPayload as Record<string, unknown>
+      : {};
+    const voucher = typeof payload.voucher === "number" ? payload.voucher : payment.quotaDetails?.find((detail) => detail.voucher != null)?.voucher ?? null;
+    const institutionalStatus = typeof payload.institutionalStatus === "string" ? payload.institutionalStatus : null;
+    const recoveryPending = payment.status === "PAID" && institutionalStatus !== "COVERED";
+    const failure = payment.status === "FAILED" ? {
+      code: payment.actionCode ?? payment.failureCode ?? null,
+      message: getNiubizActionCode(payment.actionCode ?? payment.failureCode)?.userMessage ?? payment.failureReason ?? "La operación fue rechazada por Niubiz.",
+    } : null;
+    return NextResponse.json({
+      quotaPayment: {
+        paymentId: payment.id,
+        personId: payment.personId,
+        status: payment.status,
+        totalAmount: payment.totalAmount,
+        currency: payment.currency,
+        transactionId: payment.transactionId ?? null,
+        voucher,
+        voucherMode: typeof payload.voucherMode === "string" ? payload.voucherMode : null,
+        institutionalStatus,
+        recoveryPending,
+        failure,
+        message: payment.status === "PAID"
+          ? recoveryPending
+            ? "El cobro fue confirmado por Niubiz. La emisión institucional/cobertura quedó pendiente de recuperación, sin volver a cobrar."
+            : "Pago de cuotas confirmado y cobertura financiera aplicada."
+          : payment.status === "FAILED"
+            ? failure?.message ?? "La operación fue rechazada por Niubiz."
+            : "El pago permanece pendiente de confirmación.",
+      },
+    }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (payment.applicationId !== reference.applicationId) return NextResponse.json({ message: "El pago no corresponde a la solicitud." }, { status: 404 });
   if (!(["FAILED", "PENDING", "PAID"] as const).includes(payment.status as "FAILED" | "PENDING" | "PAID")) return NextResponse.json({ message: "El estado del pago no puede restaurarse." }, { status: 409 });
 
   const action = payment.status === "FAILED" ? getNiubizActionCode(payment.actionCode ?? payment.failureCode) : undefined;
   const application = payment.application;
+  if (!application) return NextResponse.json({ message: "El pago no corresponde a una solicitud." }, { status: 404 });
   const person = application.person;
   const fullName = person ? [person.firstName, person.paternalLastName, person.maternalLastName].filter(Boolean).join(" ") : "Postulante";
   const paid = payment.status === "PAID";

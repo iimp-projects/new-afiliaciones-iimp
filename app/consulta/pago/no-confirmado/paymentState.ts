@@ -1,6 +1,6 @@
 export function isMatchingFailedPayment(
-  payment: { applicationId: number; status: string } | null,
-  reference: { applicationId: number } | null,
+  payment: { applicationId: number | null; status: string } | null,
+  reference: { applicationId: number | null } | null,
 ): boolean {
-  return payment !== null && reference !== null && payment.applicationId === reference.applicationId && payment.status === "FAILED";
+  return payment !== null && reference !== null && reference.applicationId != null && payment.applicationId === reference.applicationId && payment.status === "FAILED";
 }

@@ -1,8 +1,13 @@
+import { createHash } from "crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import type { DocumentAiConfig } from "@/lib/config/env";
 import type { DocumentExtraction } from "../Models/DocumentExtraction";
-import type { DocumentApplicationContext } from "../Repositories/DocumentPrevalidationRepository";
+import type {
+  DocumentApplicationContext,
+  RecoveryCandidateRecord,
+  StoredPrevalidationDocument,
+} from "../Repositories/DocumentPrevalidationRepository";
 import { PrevalidationInProgressError } from "../Repositories/DocumentPrevalidationRepository";
 import {
   DocumentPrevalidationService,
@@ -22,11 +27,13 @@ const config: DocumentAiConfig = {
   maxImageDimension: 6000,
   cacheTtlMs: 30 * 24 * 60 * 60 * 1000,
   maxAcademicAgeSemesters: 1,
+  maxDocumentAgeDays: 90,
   currentAcademicPeriod: null,
 };
 
 const extraction: DocumentExtraction = {
   tipo_documento: "constancia_estudios",
+  condicion_estudiantil_actual: true,
   nombre_completo: "ANA MARIA QUISPE FLORES",
   universidad: "UNIVERSIDAD NACIONAL DE SAN ANTONIO ABAD DEL CUSCO",
   carrera: "INGENIERIA DE MINAS",
@@ -76,15 +83,63 @@ beforeEach(async () => {
   pdf = Buffer.from(await document.save());
 });
 
+function storedRow(overrides: Partial<StoredPrevalidationDocument> = {}): StoredPrevalidationDocument {
+  return {
+    id: "row-old",
+    applicationId: 42,
+    fileUrl: "https://s3.example/constancia.pdf",
+    fileName: "constancia.pdf",
+    mimeType: "application/pdf",
+    sizeBytes: pdf.length,
+    fileHash: createHash("sha256").update(pdf).digest("hex"),
+    status: "COMPLETED",
+    result: "OBSERVED",
+    extraction: { ...extraction, periodo_academico: null, condicion_estudiantil_actual: true },
+    applicantContext: context.applicant,
+    rules: [
+      { code: "R01", label: "Tipo de documento", status: "PASS", message: "Documento válido." },
+      { code: "R02", label: "Identidad del estudiante", status: "PASS", message: "Nombre coincide." },
+      { code: "R03", label: "Universidad", status: "PASS", message: "Universidad coincide." },
+      { code: "R04", label: "Carrera profesional", status: "PASS", message: "Carrera coincide." },
+      { code: "R05", label: "Ciclo académico", status: "PASS", message: "Ciclo identificado." },
+      { code: "R06", label: "Vigencia académica", status: "FAIL", message: "No se identifica el periodo académico que acredite vigencia." },
+      { code: "R07", label: "Autoridad y firma", status: "PASS", message: "Firma visible." },
+      { code: "R08", label: "Legibilidad e integridad", status: "PASS", message: "Documento legible." },
+    ],
+    warnings: [],
+    modelUsed: "gemini-3.5-flash",
+    modelVersion: "gemini-3.5-flash-001",
+    tokenUsage: null,
+    attempts: 1,
+    extractionSchemaVersion: "1.0.0",
+    promptVersion: "1.0.0",
+    rulesVersion: "1.0.0",
+    durationMs: 1000,
+    extractionMs: 800,
+    rulesMs: 5,
+    cacheHit: false,
+    errorCode: null,
+    analyzedAt: new Date("2026-11-16T12:00:00.000Z"),
+    createdAt: new Date("2026-11-16T12:00:00.000Z"),
+    ...overrides,
+  };
+}
+
 function createMocks() {
   const repository = {
     findApplicationContext: vi.fn().mockResolvedValue(context),
     createProcessingLocked: vi.fn().mockResolvedValue("row-1"),
     findReusableExtraction: vi.fn().mockResolvedValue(null),
+    findStoredDocument: vi.fn().mockResolvedValue(null),
+    findCurrentVersionAnalysis: vi.fn().mockResolvedValue(null),
+    findRecoveryCandidates: vi.fn().mockResolvedValue([]),
     completeAnalysis: vi.fn().mockResolvedValue(undefined),
     markTechnicalError: vi.fn().mockResolvedValue(undefined),
   };
-  const storage = { uploadFile: vi.fn().mockResolvedValue("https://s3.example/constancia.pdf") };
+  const storage = {
+    uploadFile: vi.fn().mockResolvedValue("https://s3.example/constancia.pdf"),
+    getObjectBuffer: vi.fn().mockResolvedValue(pdf),
+  };
   const extractor: AcademicDocumentExtractor = { extract: vi.fn().mockResolvedValue(extractionResult()) };
   return { repository, storage, extractor };
 }
@@ -132,6 +187,66 @@ describe("DocumentPrevalidationService", () => {
       "row-1",
       expect.objectContaining({ result: "PREVALIDATED", cacheHit: false }),
     );
+  });
+
+  it("reevalúa la carta UNI reciente sin periodo explícito como válida", async () => {
+    const mocks = createMocks();
+    mocks.repository.findApplicationContext.mockResolvedValue({
+      ...context,
+      applicant: {
+        fullName: "ESTUDIANTE PRUEBA UNO",
+        universityName: "Universidad Nacional de Ingeniería",
+        careerName: "Ingeniería Metalurgia",
+        declaredCycle: 7,
+      },
+    });
+    mocks.extractor.extract = vi.fn().mockResolvedValue(
+      extractionResult({
+        tipo_documento: "constancia_estudios",
+        condicion_estudiantil_actual: true,
+        nombre_completo: "ESTUDIANTE PRUEBA UNO",
+        universidad: "UNIVERSIDAD NACIONAL DE INGENIERIA",
+        carrera: "INGENIERIA METALURGIA",
+        ciclo_academico: "VII",
+        periodo_academico: null,
+        fecha_emision: "24/11/2026",
+        autoridad_emisora: "DECANO DE LA FACULTAD DE INGENIERIA METALURGICA",
+        firma_visible: true,
+        documento_completo: true,
+        legibilidad: "legible",
+        advertencias: [],
+      }),
+    );
+    const service = new DocumentPrevalidationService(config, {
+      repository: mocks.repository,
+      storage: mocks.storage,
+      extractor: mocks.extractor,
+      now: () => new Date("2026-12-21T12:00:00.000Z"),
+    });
+
+    const result = await service.execute(input());
+
+    expect(result.status).toBe("PREVALIDATED");
+    expect(result.extraction?.periodoAcademico).toBeNull();
+    expect(result.extraction?.condicionEstudiantilActual).toBe(true);
+    expect(result.rules.find((item) => item.code === "R06")?.status).toBe("PASS");
+  });
+
+  it("un documento que requiere revision manual informa que puede continuar", async () => {
+    const mocks = createMocks();
+    mocks.extractor.extract = vi.fn().mockResolvedValue(
+      extractionResult({
+        condicion_estudiantil_actual: null,
+        periodo_academico: null,
+        fecha_emision: "10/11/2026",
+      }),
+    );
+
+    const result = await serviceFor(mocks).execute(input());
+
+    expect(result.status).toBe("NEEDS_REVIEW");
+    expect(result.message).toContain("Puedes continuar");
+    expect(result.rules.find((item) => item.code === "R06")?.status).toBe("UNKNOWN");
   });
 
   it("TEST-23: reutiliza la extracción y vuelve a aplicar reglas con el nuevo contexto", async () => {
@@ -229,5 +344,189 @@ describe("DocumentPrevalidationService", () => {
     mocks.repository.completeAnalysis.mockRejectedValue(new Error("db down"));
     const result = await serviceFor(mocks).execute(input());
     expect(result.status).toBe("PREVALIDATED");
+  });
+
+  it("revalida un documento observado reutilizando el archivo original sin volver a subirlo", async () => {
+    const mocks = createMocks();
+    const source = storedRow();
+    const current = storedRow({
+      id: "row-new",
+      result: "PREVALIDATED",
+      rules: [{ code: "R06", label: "Vigencia académica", status: "PASS", message: "Vigencia acreditada por contexto." }],
+      extractionSchemaVersion: "1.1.0",
+      promptVersion: "1.1.0",
+      rulesVersion: "1.1.0",
+      analyzedAt: new Date("2026-12-21T12:00:00.000Z"),
+      createdAt: new Date("2026-12-21T12:00:00.000Z"),
+    });
+    mocks.repository.findApplicationContext.mockResolvedValue({
+      ...context,
+      applicant: {
+        fullName: "ESTUDIANTE PRUEBA UNO",
+        universityName: "Universidad Nacional de Ingeniería",
+        careerName: "Ingeniería Metalurgia",
+        declaredCycle: 7,
+      },
+    });
+    mocks.repository.findStoredDocument
+      .mockResolvedValueOnce(source)
+      .mockResolvedValueOnce(current);
+    mocks.repository.findCurrentVersionAnalysis.mockResolvedValue(null);
+    mocks.repository.createProcessingLocked.mockResolvedValue("row-new");
+    mocks.extractor.extract = vi.fn().mockResolvedValue(
+      extractionResult({
+        nombre_completo: "ESTUDIANTE PRUEBA UNO",
+        universidad: "UNIVERSIDAD NACIONAL DE INGENIERIA",
+        carrera: "INGENIERIA METALURGIA",
+        ciclo_academico: "VII",
+        periodo_academico: null,
+        fecha_emision: "24/11/2026",
+        autoridad_emisora: "DECANO DE LA FACULTAD DE INGENIERIA METALURGICA",
+        condicion_estudiantil_actual: true,
+      }),
+    );
+    const service = new DocumentPrevalidationService(config, {
+      repository: mocks.repository,
+      storage: mocks.storage,
+      extractor: mocks.extractor,
+      now: () => new Date("2026-12-21T12:00:00.000Z"),
+    });
+
+    const result = await service.revalidateStored({
+      applicationId: 42,
+      prevalidationId: "row-old",
+      actorUserId: 9,
+      trigger: "ADMIN_UI",
+    });
+
+    expect(result.previous.result).toBe("OBSERVED");
+    expect(result.current.result).toBe("PREVALIDATED");
+    expect(result.resultChanged).toBe(true);
+    expect(result.reused).toBe(false);
+    expect(result.executedByUserId).toBe(9);
+    expect(result.changedRules).toEqual([
+      expect.objectContaining({ code: "R06", previousStatus: "FAIL", currentStatus: "PASS" }),
+    ]);
+    expect(mocks.storage.getObjectBuffer).toHaveBeenCalledWith(
+      source.fileUrl,
+      ["afiliaciones/applications/42"],
+    );
+    expect(mocks.storage.uploadFile).not.toHaveBeenCalled();
+    expect(mocks.extractor.extract).toHaveBeenCalledTimes(1);
+    expect(mocks.repository.completeAnalysis).toHaveBeenCalledWith(
+      "row-new",
+      expect.objectContaining({
+        result: "PREVALIDATED",
+        revalidationAudit: expect.objectContaining({
+          actorUserId: 9,
+          trigger: "ADMIN_UI",
+          changedRules: [expect.objectContaining({ code: "R06" })],
+        }),
+      }),
+    );
+  });
+
+  it("reutiliza un análisis vigente ya existente sin llamar a IA ni crear otra fila", async () => {
+    const mocks = createMocks();
+    const source = storedRow();
+    const current = storedRow({
+      id: "row-current",
+      result: "PREVALIDATED",
+      rules: [{ code: "R06", label: "Vigencia académica", status: "PASS", message: "Vigencia acreditada." }],
+      extractionSchemaVersion: "1.1.0",
+      promptVersion: "1.1.0",
+      rulesVersion: "1.1.0",
+      createdAt: new Date("2026-12-01T12:00:00.000Z"),
+    });
+    mocks.repository.findStoredDocument.mockResolvedValueOnce(source);
+    mocks.repository.findCurrentVersionAnalysis.mockResolvedValue(current);
+
+    const result = await serviceFor(mocks).revalidateStored({
+      applicationId: 42,
+      prevalidationId: "row-old",
+      actorUserId: 9,
+    });
+
+    expect(result.reused).toBe(true);
+    expect(result.current.id).toBe("row-current");
+    expect(result.resultChanged).toBe(true);
+    expect(result.changedRules[0]).toMatchObject({ code: "R06", previousStatus: "FAIL", currentStatus: "PASS" });
+    expect(mocks.storage.getObjectBuffer).not.toHaveBeenCalled();
+    expect(mocks.extractor.extract).not.toHaveBeenCalled();
+    expect(mocks.repository.completeAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("no revalida si el archivo original ya no está disponible", async () => {
+    const mocks = createMocks();
+    mocks.repository.findStoredDocument.mockResolvedValue(storedRow());
+    mocks.repository.findCurrentVersionAnalysis.mockResolvedValue(null);
+    mocks.storage.getObjectBuffer.mockRejectedValue(new Error("NoSuchKey"));
+
+    await expect(serviceFor(mocks).revalidateStored({
+      applicationId: 42,
+      prevalidationId: "row-old",
+      actorUserId: 9,
+    })).rejects.toMatchObject({ code: "SOURCE_FILE_NOT_AVAILABLE", status: 409 });
+    expect(mocks.extractor.extract).not.toHaveBeenCalled();
+  });
+
+  it("no revalida si el archivo almacenado no coincide con el hash analizado originalmente", async () => {
+    const mocks = createMocks();
+    mocks.repository.findStoredDocument.mockResolvedValue(storedRow({ fileHash: "b".repeat(64) }));
+    mocks.repository.findCurrentVersionAnalysis.mockResolvedValue(null);
+
+    await expect(serviceFor(mocks).revalidateStored({
+      applicationId: 42,
+      prevalidationId: "row-old",
+      actorUserId: 9,
+    })).rejects.toMatchObject({ code: "INVALID_REVALIDATION", status: 409 });
+    expect(mocks.extractor.extract).not.toHaveBeenCalled();
+  });
+
+  it("no revalida documentos de afiliaciones finalizadas", async () => {
+    const mocks = createMocks();
+    mocks.repository.findApplicationContext.mockResolvedValue({ ...context, status: "COMPLETED" });
+
+    await expect(serviceFor(mocks).revalidateStored({
+      applicationId: 42,
+      prevalidationId: "row-old",
+      actorUserId: 9,
+    })).rejects.toMatchObject({ code: "APPLICATION_FINALIZED", status: 409 });
+    expect(mocks.repository.findStoredDocument).not.toHaveBeenCalled();
+    expect(mocks.storage.getObjectBuffer).not.toHaveBeenCalled();
+  });
+
+  it("detecta candidatos antiguos observados por R06 sin llamar a IA", async () => {
+    const mocks = createMocks();
+    const baseCandidate: Omit<RecoveryCandidateRecord, "id" | "rules" | "extraction"> = {
+      applicationId: 42,
+      fileName: "constancia.pdf",
+      result: "OBSERVED",
+      promptVersion: "1.0.0",
+      extractionSchemaVersion: "1.0.0",
+      rulesVersion: "1.0.0",
+      analyzedAt: new Date("2026-11-16T12:00:00.000Z"),
+      createdAt: new Date("2026-11-16T12:00:00.000Z"),
+    };
+    mocks.repository.findRecoveryCandidates.mockResolvedValue([
+      {
+        ...baseCandidate,
+        id: "legacy-r06",
+        extraction: { ...extraction, periodo_academico: null },
+        rules: [{ code: "R06", label: "Vigencia académica", status: "FAIL", message: "No se identifica el periodo académico que acredite vigencia." }],
+      },
+      {
+        ...baseCandidate,
+        id: "legacy-r01",
+        extraction,
+        rules: [{ code: "R01", label: "Tipo de documento", status: "FAIL", message: "Ficha de matrícula." }],
+      },
+    ]);
+
+    const candidates = await serviceFor(mocks).listRecoveryCandidates(10);
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({ prevalidationId: "legacy-r06", applicationId: 42 });
+    expect(mocks.extractor.extract).not.toHaveBeenCalled();
   });
 });

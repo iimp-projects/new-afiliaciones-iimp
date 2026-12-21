@@ -1,7 +1,7 @@
-import { PaymentStatus, TransactionalEmailStatus } from "@prisma/client";
+import { ApplicationStatus, PaymentStatus, TransactionalEmailStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { MailService } from "../../../shared/Services/MailService";
-import type { IPaymentRepository } from "../Repositories/Interfaces/IPaymentRepository";
+import type { IPaymentRepository, PaymentConfirmationDetails } from "../Repositories/Interfaces/IPaymentRepository";
 import { PaymentSettingsResolver } from "../../../security/system-settings/Services/PaymentSettingsResolver";
 import { TransactionalEmailRepository } from "../../notifications/Repositories/TransactionalEmailRepository";
 import { buildPaymentConfirmationEmail, buildPaymentIncidentEmail } from "../Templates/PaymentConfirmationEmailTemplate";
@@ -34,6 +34,45 @@ function paymentCopyRecipients(to: string, billingEmail?: string | null): { cc?:
   };
 }
 
+function quotaVoucher(payment: PaymentConfirmationDetails): number | null {
+  const payload = payment.gatewayPayload && typeof payment.gatewayPayload === "object" && !Array.isArray(payment.gatewayPayload)
+    ? payment.gatewayPayload as Record<string, unknown>
+    : {};
+  if (typeof payload.voucher === "number") return payload.voucher;
+  return payment.quotaDetails?.find((detail) => detail.voucher != null)?.voucher ?? null;
+}
+
+function resolveEmailApplication(payment: PaymentConfirmationDetails): NonNullable<PaymentConfirmationDetails["application"]> | null {
+  if (payment.application) return payment.application;
+  const person = payment.person;
+  if (!person) return null;
+  const email = person.contacts?.[0]?.email?.trim() || payment.billing?.billingEmail?.trim() || "";
+  if (!email) return null;
+  const payload = payment.gatewayPayload && typeof payment.gatewayPayload === "object" && !Array.isArray(payment.gatewayPayload)
+    ? payment.gatewayPayload as Record<string, unknown>
+    : {};
+  const operationNumber = typeof payload.operationNumber === "string" ? payload.operationNumber : `CUOTAS-${payment.id}`;
+  const isStudent = /ESTUDIANTE|STUDENT|^E$/i.test(person.sieAssociateRecords?.[0]?.sourceType ?? "");
+  return {
+    status: ApplicationStatus.COMPLETED,
+    applicationCode: operationNumber,
+    trackingCode: operationNumber,
+    draftData: null,
+    email,
+    phone: person.contacts?.[0]?.phoneNumber?.trim() ?? "",
+    documentType: person.documentType,
+    documentNumber: person.documentNumber,
+    affiliateType: isStudent ? "STUDENT" : "ACTIVE",
+    submittedAt: payment.paymentDate ?? null,
+    createdAt: payment.paymentDate ?? new Date(0),
+    person: {
+      firstName: person.firstName,
+      paternalLastName: person.paternalLastName,
+      maternalLastName: person.maternalLastName,
+    },
+  };
+}
+
 export class PaymentConfirmationEmailService {
   private static readonly defaultSubject = "Afiliación IIMP confirmada – Pago realizado correctamente";
   private static readonly incidentSubject = "IIMP | Incidencia en el pago de tu afiliación";
@@ -51,8 +90,10 @@ export class PaymentConfirmationEmailService {
   async sendIfNeeded(paymentId: number): Promise<void> {
     const payment = await this.repository.findPaymentConfirmationDetails(paymentId);
     if (!payment || payment.status !== PaymentStatus.PAID || payment.confirmationEmailSentAt) return;
+    const application = resolveEmailApplication(payment);
+    if (!application) return;
 
-    const recipient = payment.application.email?.trim();
+    const recipient = application.email?.trim();
     if (!recipient) return;
 
     const idempotencyKey = `affiliation-payment-confirmation:v1:${payment.id}`;
@@ -71,7 +112,7 @@ export class PaymentConfirmationEmailService {
       const { id } = await this.transactionalEmails.createOrGetIdempotent({
         event: CONFIRMATION_EVENT,
         templateName: CONFIRMATION_TEMPLATE,
-        applicationId: payment.applicationId,
+        applicationId: payment.applicationId ?? undefined,
         recipient,
         idempotencyKey,
       });
@@ -79,11 +120,12 @@ export class PaymentConfirmationEmailService {
       if (!(await this.transactionalEmails.tryMarkSending(id))) return;
 
       const copies = paymentCopyRecipients(recipient, payment.billing?.billingEmail);
+      const voucher = payment.applicationId != null ? await resolveManualVoucher(payment.applicationId) : quotaVoucher(payment);
       const result = await this.mailService.sendMail({
         to: recipient,
         ...copies,
         subject: emailSettings.subject ?? PaymentConfirmationEmailService.defaultSubject,
-        html: buildPaymentConfirmationEmail(payment, { voucher: await resolveManualVoucher(payment.applicationId) }),
+        html: buildPaymentConfirmationEmail({ ...payment, application }, { voucher }),
       });
       await this.transactionalEmails.markAccepted(id, result?.messageId);
       await this.repository.markConfirmationEmailSent(payment.id);
@@ -98,7 +140,7 @@ export class PaymentConfirmationEmailService {
 
   async resend(paymentId: number): Promise<void> {
     const payment = await this.repository.findPaymentConfirmationDetails(paymentId);
-    if (!payment || payment.status !== PaymentStatus.PAID) throw new Error("No hay un pago aprobado para reenviar la confirmación.");
+    if (!payment || !payment.application || payment.applicationId == null || payment.status !== PaymentStatus.PAID) throw new Error("No hay un pago aprobado para reenviar la confirmación.");
     const recipient = payment.application.email?.trim();
     if (!recipient) throw new Error("El expediente no tiene un correo válido para enviar la confirmación.");
     const emailSettings = await this.settings.getPaymentConfirmationEmailSettings();
@@ -108,7 +150,7 @@ export class PaymentConfirmationEmailService {
       to: recipient,
       ...copies,
       subject: emailSettings.subject ?? PaymentConfirmationEmailService.defaultSubject,
-      html: buildPaymentConfirmationEmail(payment, { voucher: await resolveManualVoucher(payment.applicationId) }),
+      html: buildPaymentConfirmationEmail({ ...payment, application: payment.application! }, { voucher: await resolveManualVoucher(payment.applicationId) }),
     });
     await this.repository.markConfirmationEmailSent(payment.id);
   }
@@ -116,7 +158,9 @@ export class PaymentConfirmationEmailService {
   async sendIncidentIfNeeded(paymentId: number): Promise<void> {
     const payment = await this.repository.findPaymentConfirmationDetails(paymentId);
     if (!payment || payment.status !== PaymentStatus.FAILED) return;
-    const recipient = payment.application.email?.trim();
+    const application = resolveEmailApplication(payment);
+    if (!application) return;
+    const recipient = application.email?.trim();
     if (!recipient) return;
 
     const idempotencyKey = `affiliation-payment-incident:v1:${payment.id}`;
@@ -129,7 +173,7 @@ export class PaymentConfirmationEmailService {
       const { id } = await this.transactionalEmails.createOrGetIdempotent({
         event: INCIDENT_EVENT,
         templateName: INCIDENT_TEMPLATE,
-        applicationId: payment.applicationId,
+        applicationId: payment.applicationId ?? undefined,
         recipient,
         idempotencyKey,
       });
@@ -141,7 +185,7 @@ export class PaymentConfirmationEmailService {
         to: recipient,
         ...copies,
         subject: PaymentConfirmationEmailService.incidentSubject,
-        html: buildPaymentIncidentEmail(payment),
+        html: buildPaymentIncidentEmail({ ...payment, application }),
       });
       await this.transactionalEmails.markAccepted(id, result?.messageId);
     } catch (error) {

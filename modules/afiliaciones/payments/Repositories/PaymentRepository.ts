@@ -190,7 +190,7 @@ export class PaymentRepository implements IPaymentRepository, IPaymentSandboxRes
       billing: { select: { taxId: true, businessName: true, billingAddress: true, billingEmail: true, documentType: true, receiptType: true, billingContact: true } },
       application: { select: { affiliateType: true, documentType: true, documentNumber: true, email: true, phone: true, person: { select: { firstName: true, paternalLastName: true, maternalLastName: true, gender: true, addresses: { select: { street: true, isPrimary: true } } } } } },
     } });
-    if (!payment || payment.application.affiliateType !== "ACTIVE") return null;
+    if (!payment || !payment.application || payment.applicationId == null || payment.application.affiliateType !== "ACTIVE") return null;
     return { applicationId: payment.applicationId, documentType: payment.application.documentType, documentNumber: payment.application.documentNumber, email: payment.application.email, phone: payment.application.phone, person: payment.application.person, billing: payment.billing, payment: { id: payment.id, status: payment.status, gateway: payment.gateway, registrationAmount: payment.registrationAmount?.toNumber() ?? null, membershipFeeAmount: payment.membershipFeeAmount?.toNumber() ?? null, totalAmount: payment.totalAmount.toNumber(), currency: payment.currency as "PEN", paymentDate: payment.paymentDate, paymentMethod: payment.paymentMethod, paymentBrand: payment.paymentBrand, paymentChannel: payment.paymentChannel, cardType: payment.cardType } };
   }
 
@@ -198,6 +198,18 @@ export class PaymentRepository implements IPaymentRepository, IPaymentSandboxRes
     const payment = await this.db.payment.findUnique({
       where: { id: paymentId },
       include: {
+        quotaDetails: { select: { year: true, amount: true, status: true, voucher: true } },
+        person: {
+          select: {
+            firstName: true,
+            paternalLastName: true,
+            maternalLastName: true,
+            documentType: true,
+            documentNumber: true,
+            contacts: { orderBy: [{ isPrimary: "desc" }, { id: "desc" }], take: 1, select: { email: true, phoneNumber: true } },
+            sieAssociateRecords: { where: { provider: { in: ["SIE", "AFILIACIONES"] } }, orderBy: { id: "asc" }, take: 1, select: { sourceType: true } },
+          },
+        },
         billing: { select: { taxId: true, businessName: true, billingAddress: true, billingEmail: true, documentType: true, receiptType: true, billingContact: true, verificationSource: true, verificationStatus: true, verifiedBusinessName: true, verifiedBillingAddress: true, verifiedTaxStatus: true, verifiedTaxCondition: true, verifiedAt: true, invoice: { select: { type: true, serie: true, number: true, issueDate: true, pdfUrl: true, xmlUrl: true, sunatCdrUrl: true } } } },
         application: {
           select: {
@@ -210,6 +222,10 @@ export class PaymentRepository implements IPaymentRepository, IPaymentSandboxRes
     if (!payment) return null;
     return {
       ...this.toPersistedPayment(payment),
+      personId: payment.personId,
+      person: payment.person,
+      gatewayPayload: payment.gatewayPayload,
+      quotaDetails: payment.quotaDetails,
       ...(payment.transactionId ? { transactionId: payment.transactionId } : {}),
       ...(payment.authorizationCode ? { authorizationCode: payment.authorizationCode } : {}),
       ...(payment.paymentDate ? { paymentDate: payment.paymentDate } : {}),
@@ -254,7 +270,7 @@ export class PaymentRepository implements IPaymentRepository, IPaymentSandboxRes
     if (!payment) return null;
     return {
       id: payment.id,
-      applicationId: payment.applicationId,
+      applicationId: payment.applicationId ?? 0,
       gateway: payment.gateway,
       status: payment.status,
       hasInvoice: payment.billing?.invoice !== null && payment.billing?.invoice !== undefined,
@@ -310,7 +326,7 @@ export class PaymentRepository implements IPaymentRepository, IPaymentSandboxRes
 
   private toPersistedPayment(payment: {
     id: number;
-    applicationId: number;
+    applicationId: number | null;
     totalAmount: Prisma.Decimal;
     registrationAmount: Prisma.Decimal | null;
     membershipFeeAmount: Prisma.Decimal | null;

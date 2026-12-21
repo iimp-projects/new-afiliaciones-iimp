@@ -3,14 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, Loader2, X } from "lucide-react";
-import type { QuotaCreationPreview, QuotaCreationResult } from "../Models/QuotaCreation";
-import { QuotaCreationApiError, createQuota, previewQuotaCreation } from "../Services/quotaCreationApi";
+import type { QuotaAnnualitiesCreateResult, QuotaAnnualitiesPreview, QuotaCreationPreview, QuotaCreationResult } from "../Models/QuotaCreation";
+import { QuotaCreationApiError, createQuota, createQuotaAnnualities, previewQuotaAnnualities, previewQuotaCreation } from "../Services/quotaCreationApi";
 
 type Props = {
   personId: number;
   onClose: () => void;
   onCreated: () => void;
 };
+
+type CreationMode = "single" | "years" | "range";
 
 type LocalForm = {
   concept: "CUOTA" | "INSCRIPCION";
@@ -54,6 +56,10 @@ function localFormIssues(form: LocalForm): string[] {
   return issues;
 }
 
+function parseYears(value: string): number[] {
+  return [...new Set(value.split(/[,\s;]+/).map((item) => Number(item.trim())).filter((item) => Number.isInteger(item)))].sort((a, b) => a - b);
+}
+
 export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
   const [mounted, setMounted] = useState(false);
   const [preview, setPreview] = useState<QuotaCreationPreview | null>(null);
@@ -62,8 +68,15 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const [result, setResult] = useState<QuotaCreationResult | null>(null);
+  const [batchResult, setBatchResult] = useState<QuotaAnnualitiesCreateResult | null>(null);
+  const [batchPreview, setBatchPreview] = useState<QuotaAnnualitiesPreview | null>(null);
+  const [batchLoading, setBatchLoading] = useState(false);
   const [idempotencyKey] = useState(() => newIdempotencyKey());
   const [localForm, setLocalForm] = useState<LocalForm | null>(null);
+  const [mode, setMode] = useState<CreationMode>("single");
+  const [yearsInput, setYearsInput] = useState("");
+  const [fromYear, setFromYear] = useState("");
+  const [toYear, setToYear] = useState("");
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => { setMounted(true); }, []);
@@ -74,7 +87,13 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
     try {
       const data = await previewQuotaCreation(personId);
       setPreview(data);
-      if (data.source === "POSTGRES") setLocalForm(defaultLocalForm(data));
+      if (data.source === "POSTGRES") {
+        const form = defaultLocalForm(data);
+        setLocalForm(form);
+        setYearsInput(String(form.year));
+        setFromYear(String(form.year));
+        setToYear(String(form.year));
+      }
     } catch (cause) {
       setError(cause instanceof QuotaCreationApiError ? cause.message : "No se pudo consultar la vista previa.");
     } finally {
@@ -94,21 +113,54 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
   }, [loadPreview]);
 
   const isLocal = preview?.source === "POSTGRES";
-  const issues = useMemo(() => (isLocal && localForm ? localFormIssues(localForm) : []), [isLocal, localForm]);
-  const canConfirm = Boolean(preview) && !loading && !creating && !result && (isLocal ? issues.length === 0 : Boolean(preview?.preview.puede));
+  const issues = useMemo(() => (isLocal && localForm && mode === "single" ? localFormIssues(localForm) : []), [isLocal, localForm, mode]);
+  const selection = useMemo(() => {
+    if (mode === "years") return { years: parseYears(yearsInput) };
+    if (mode === "range") return { fromYear: Number(fromYear), toYear: Number(toYear) };
+    return {};
+  }, [mode, yearsInput, fromYear, toYear]);
+  const selectionValid = mode === "years" || mode === "range"
+    ? (mode === "years" ? parseYears(yearsInput).length > 0 : Number.isInteger(Number(fromYear)) && Number.isInteger(Number(toYear)) && Number(fromYear) > 0 && Number(fromYear) <= Number(toYear))
+    : true;
+  const canConfirm = Boolean(preview) && !loading && !creating && !result && !batchResult && (isLocal
+    ? mode === "single"
+      ? issues.length === 0
+      : Boolean(batchPreview?.canCreateAll && selectionValid)
+    : Boolean(preview?.preview.puede));
   const amount = useMemo(() => {
-    if (isLocal && localForm) return formatAmount(localForm.amount, localForm.currency);
+    if (isLocal && localForm && mode === "single") return formatAmount(localForm.amount, localForm.currency);
     if (!preview?.preview.importe) return "No disponible";
     const value = Number(preview.preview.importe);
     if (!Number.isFinite(value)) return preview.preview.importe;
     return `${preview.preview.moneda === "US$" ? "US$" : "S/"} ${value.toFixed(2)}`;
-  }, [isLocal, localForm, preview]);
+  }, [isLocal, localForm, mode, preview]);
+
+  const loadBatchPreview = useCallback(async () => {
+    if (!selectionValid) { setError("Ingrese años válidos para previsualizar."); return; }
+    setBatchLoading(true);
+    setError(null);
+    try {
+      const data = await previewQuotaAnnualities(personId, selection);
+      setBatchPreview(data);
+    } catch (cause) {
+      setBatchPreview(null);
+      setError(cause instanceof QuotaCreationApiError ? cause.message : "No se pudo previsualizar las anualidades.");
+    } finally {
+      setBatchLoading(false);
+    }
+  }, [personId, selection, selectionValid]);
 
   const confirm = async () => {
     if (!canConfirm) return;
     setCreating(true);
     setError(null);
     try {
+      if (isLocal && mode !== "single") {
+        const data = await createQuotaAnnualities(personId, idempotencyKey, selection);
+        setBatchResult(data);
+        setUncertain(false);
+        return;
+      }
       const extra = isLocal && localForm
         ? {
             concept: localForm.concept,
@@ -150,7 +202,7 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
 
   const close = () => {
     if (creating) return;
-    if (result) onCreated();
+    if (result || batchResult) onCreated();
     onClose();
   };
 
@@ -161,9 +213,9 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
       <section role="dialog" aria-modal="true" aria-labelledby="quota-create-title" className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#E4E2E0] bg-white shadow-2xl">
         <header className="flex items-start justify-between gap-3 border-b border-[#E4E2E0] px-5 py-4">
           <div>
-            <h2 id="quota-create-title" className="text-lg font-semibold tracking-tight text-[#1a1c1c]">Crear cuota</h2>
+            <h2 id="quota-create-title" className="text-lg font-semibold tracking-tight text-[#172A45]">Crear cuota / anualidades</h2>
             <p className="mt-0.5 text-xs font-medium text-[#5F5E5D]">
-              {isLocal ? "Registro local de Afiliaciones: no consulta ni escribe en el SIE." : "SIE calcula el siguiente período; Afiliaciones solo muestra y confirma."}
+              {isLocal ? "Registro local de Afiliaciones: usa la tarifa institucional vigente y no consulta ni escribe en el SIE." : "SIE calcula el siguiente período; Afiliaciones solo muestra y confirma."}
             </p>
           </div>
           <button ref={closeRef} type="button" onClick={close} disabled={creating} aria-label="Cerrar" className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"><X size={18} /></button>
@@ -171,15 +223,23 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {loading && <div className="space-y-3"><div className="h-16 animate-pulse rounded-xl bg-slate-100" /><div className="h-28 animate-pulse rounded-xl bg-slate-100" /></div>}
-          {!loading && preview && !result && (
+          {!loading && preview && !result && !batchResult && (
             <div className="space-y-4">
               <div className="rounded-xl border border-[#E4E2E0] bg-[#FDFBF8] p-4">
-                <p className="text-sm font-semibold text-[#1a1c1c]">{preview.identity.fullName}</p>
+                <p className="text-sm font-semibold text-[#172A45]">{preview.identity.fullName}</p>
                 <p className="mt-0.5 text-xs font-medium text-[#5F5E5D]">{preview.identity.documentType} {preview.identity.documentNumber}</p>
                 <p className="mt-1 text-xs font-semibold text-[#7F561E]">{preview.identity.institutionalCode ? `Código institucional ${preview.identity.institutionalCode}` : "Sin código institucional (registro local)"}</p>
               </div>
 
-              {isLocal && localForm ? (
+              {isLocal && (
+                <div className="flex rounded-xl border border-[#E4E2E0] p-1">
+                  {([["single", "Una cuota"], ["years", "Selección de años"], ["range", "Rango de años"]] as const).map(([value, label]) => (
+                    <button key={value} type="button" onClick={() => { setMode(value); setBatchPreview(null); setError(null); }} className={`flex-1 rounded-lg px-2 py-2 text-xs font-semibold ${mode === value ? "bg-[#172A45] text-white" : "text-[#5F5E5D] hover:bg-slate-50"}`}>{label}</button>
+                  ))}
+                </div>
+              )}
+
+              {isLocal && localForm && mode === "single" ? (
                 <div className="space-y-3 rounded-xl border border-[#E4E2E0] p-4">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="Concepto">
@@ -201,7 +261,7 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
                         <option value="US$">US$ Dólares</option>
                       </select>
                     </Field>
-                    <Field label="Importe">
+                    <Field label="Importe (debe coincidir con tarifa)">
                       <input aria-label="Importe" inputMode="decimal" value={localForm.amount} onChange={(event) => setLocalForm({ ...localForm, amount: event.target.value })} className="h-9 w-full rounded-lg border border-[#E4E2E0] bg-white px-3 text-sm font-medium text-[#1a1c1c]" />
                     </Field>
                     <Field label="Inicio del período">
@@ -212,6 +272,40 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
                     </Field>
                   </div>
                   {issues.length > 0 && <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900">{issues.map((issue) => <li key={issue}>· {issue}</li>)}</ul>}
+                </div>
+              ) : isLocal && mode !== "single" ? (
+                <div className="space-y-3 rounded-xl border border-[#E4E2E0] p-4">
+                  {mode === "years" ? (
+                    <Field label="Años (separados por coma)">
+                      <input aria-label="Años" value={yearsInput} onChange={(event) => { setYearsInput(event.target.value); setBatchPreview(null); }} placeholder="2027, 2028, 2029" className="h-9 w-full rounded-lg border border-[#E4E2E0] bg-white px-3 text-sm font-medium text-[#1a1c1c]" />
+                    </Field>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Desde el año">
+                        <input aria-label="Año inicial" inputMode="numeric" value={fromYear} onChange={(event) => { setFromYear(event.target.value); setBatchPreview(null); }} className="h-9 w-full rounded-lg border border-[#E4E2E0] bg-white px-3 text-sm font-medium text-[#1a1c1c]" />
+                      </Field>
+                      <Field label="Hasta el año">
+                        <input aria-label="Año final" inputMode="numeric" value={toYear} onChange={(event) => { setToYear(event.target.value); setBatchPreview(null); }} className="h-9 w-full rounded-lg border border-[#E4E2E0] bg-white px-3 text-sm font-medium text-[#1a1c1c]" />
+                      </Field>
+                    </div>
+                  )}
+                  <button type="button" onClick={() => void loadBatchPreview()} disabled={batchLoading || !selectionValid} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#C5A059] px-3 text-xs font-semibold text-[#172A45] disabled:opacity-40">{batchLoading && <Loader2 size={14} className="animate-spin" />} Previsualizar obligaciones</button>
+                  {batchPreview && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs font-semibold text-[#172A45]"><span>{batchPreview.lines.length} anualidad(es)</span><span>{formatAmount(batchPreview.totalAmount, batchPreview.currency)}</span></div>
+                      <ul className="divide-y divide-[#F1F0EE] rounded-lg border border-[#E4E2E0] text-xs">
+                        {batchPreview.lines.map((line) => (
+                          <li key={line.year} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                            <span className="font-semibold text-[#172A45]">{line.year}</span>
+                            <span className="text-[#5F5E5D]">{line.periodStart} — {line.periodEnd}</span>
+                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${line.status === "EXISTS" ? "bg-slate-100 text-slate-600" : line.status === "CREATE" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{line.status === "EXISTS" ? "Existente" : line.status === "CREATE" ? "Por crear" : "Sin tarifa"}</span>
+                            <span className="font-semibold tabular-nums text-[#172A45]">{line.amount ? formatAmount(line.amount, line.currency) : "—"}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {!batchPreview.canCreateAll && <p className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-[11px] font-medium text-rose-700">No se puede crear todo el lote: falta tarifa institucional activa para algún año o hay monedas distintas.</p>}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <dl className="grid grid-cols-2 gap-3 rounded-xl border border-[#E4E2E0] p-4 text-xs">
@@ -224,33 +318,25 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
                 </dl>
               )}
 
-              <div className="rounded-xl border border-[#E4E2E0] bg-[#FDFBF8] p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-[#827568]">Resumen de la obligación</p>
-                <p className="mt-1 text-sm font-semibold text-[#1a1c1c]">
-                  {isLocal && localForm
-                    ? `${localForm.concept === "CUOTA" ? `Cuota ${localForm.quotaNumber || "—"}` : "Inscripción"} · ${localForm.year} · ${formatAmount(localForm.amount, localForm.currency)}`
-                    : `${periodLabel(preview.preview.inicio, preview.preview.fin)} · ${amount}`}
-                </p>
-                <p className="mt-0.5 text-[11px] font-medium text-[#827568]">El registro no factura, no cobra y no renueva la membresía por sí mismo.</p>
-              </div>
+              {(!isLocal || mode === "single") && (
+                <div className="rounded-xl border border-[#E4E2E0] bg-[#FDFBF8] p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#827568]">Resumen de la obligación</p>
+                  <p className="mt-1 text-sm font-semibold text-[#172A45]">
+                    {isLocal && localForm
+                      ? `${localForm.concept === "CUOTA" ? `Cuota ${localForm.quotaNumber || "—"}` : "Inscripción"} · ${localForm.year} · ${formatAmount(localForm.amount, localForm.currency)}`
+                      : `${periodLabel(preview.preview.inicio, preview.preview.fin)} · ${amount}`}
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-medium text-[#827568]">El registro no factura, no cobra, no emite voucher, no renueva la membresía ni activa el carnet.</p>
+                </div>
+              )}
 
               {preview.preview.anticipada && !isLocal && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-                  Es una cuota anticipada: la membresía ya tiene cuota hasta {formatDate(preview.preview.ultimaFin)}. No cambia el fin de membresía ni registra pago.
-                </div>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">Es una cuota anticipada: la membresía ya tiene cuota hasta {formatDate(preview.preview.ultimaFin)}. No cambia el fin de membresía ni registra pago.</div>
               )}
 
               {!isLocal && !preview.preview.puede && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-                  {preview.preview.motivo ?? "SIE no permite crear la siguiente cuota en este momento."}
-                </div>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">{preview.preview.motivo ?? "SIE no permite crear la siguiente cuota en este momento."}</div>
               )}
-
-              <p className="text-[11px] leading-5 text-[#827568]">
-                {isLocal
-                  ? "La creación local valida concepto, período, moneda e importe. Repetir la misma clave de idempotencia no duplica la obligación."
-                  : "Crear una cuota no la factura, no registra un pago, no emite comprobante y no renueva automáticamente la membresía. La fecha y el importe son determinados por SIE."}
-              </p>
             </div>
           )}
 
@@ -268,21 +354,29 @@ export function QuotaCreationModal({ personId, onClose, onCreated }: Props) {
                 <p className="mt-1 text-xs text-emerald-700">Período: {periodLabel(result.preview.inicio, result.preview.fin)} · Importe: {formatAmount(result.preview.importe, result.preview.moneda)}</p>
                 {result.idempotent && <p className="mt-1 text-xs text-emerald-700">La obligación ya existía para esta clave; no se duplicó.</p>}
               </div>
-              {result.syncStatus !== "SYNCED" && (
-                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-                  <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                  <p>{result.syncMessage ?? "La cuota fue registrada, pero la actualización local quedó pendiente. Actualiza el detalle para reconciliarla."}</p>
-                </div>
-              )}
+            </div>
+          )}
+
+          {batchResult && (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <p className="flex items-center gap-2 text-sm font-semibold text-emerald-800"><CheckCircle2 size={17} /> {batchResult.message}</p>
+                <p className="mt-1 text-xs text-emerald-700">Creadas: {batchResult.created} · Existentes: {batchResult.existing} · Total: {formatAmount(batchResult.totalAmount, batchResult.currency)}</p>
+              </div>
+              <ul className="divide-y divide-[#F1F0EE] rounded-lg border border-[#E4E2E0] text-xs">
+                {batchResult.lines.map((line) => (
+                  <li key={line.year} className="flex items-center justify-between px-3 py-2"><span className="font-semibold text-[#172A45]">{line.year}</span><span className="text-[#5F5E5D]">{line.result === "CREATED" ? "Creada" : line.result === "REPLAYED" ? "Idempotente" : "Existente"}</span><span className="font-semibold tabular-nums">{formatAmount(line.amount, line.currency)}</span></li>
+                ))}
+              </ul>
             </div>
           )}
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E2E0] bg-[#FDFBF8] px-5 py-3">
-          <button type="button" onClick={close} disabled={creating} className="h-9 rounded-lg border border-[#E4E2E0] bg-white px-4 text-xs font-semibold text-[#5F5E5D] hover:bg-slate-50 disabled:opacity-40">{result ? "Cerrar" : "Cancelar"}</button>
-          {!result && uncertain && <div className="flex items-center gap-2"><button type="button" onClick={() => void verify()} disabled={creating} className="h-9 rounded-lg border border-[#E4E2E0] bg-white px-3 text-xs font-semibold text-[#7F561E] hover:bg-[#FDFBF8]">Actualizar estado</button><button type="button" onClick={retrySameKey} disabled={creating} className="h-9 rounded-lg bg-[#7F561E] px-4 text-xs font-semibold text-white hover:bg-[#5F3E11] disabled:opacity-40">Reintentar misma clave</button></div>}
-          {!result && !uncertain && <button type="button" onClick={() => void confirm()} disabled={!canConfirm} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#7F561E] px-4 text-xs font-semibold text-white hover:bg-[#5F3E11] disabled:cursor-not-allowed disabled:opacity-40">{creating && <Loader2 size={14} className="animate-spin" />}{creating ? "Creando..." : "Confirmar creación"}</button>}
-          {result && <button type="button" onClick={() => { onCreated(); onClose(); }} className="h-9 rounded-lg bg-[#7F561E] px-4 text-xs font-semibold text-white hover:bg-[#5F3E11]">Actualizar detalle</button>}
+          <button type="button" onClick={close} disabled={creating} className="h-9 rounded-lg border border-[#E4E2E0] bg-white px-4 text-xs font-semibold text-[#5F5E5D] hover:bg-slate-50 disabled:opacity-40">{result || batchResult ? "Cerrar" : "Cancelar"}</button>
+          {!result && !batchResult && uncertain && <div className="flex items-center gap-2"><button type="button" onClick={() => void verify()} disabled={creating} className="h-9 rounded-lg border border-[#E4E2E0] bg-white px-3 text-xs font-semibold text-[#7F561E] hover:bg-[#FDFBF8]">Actualizar estado</button><button type="button" onClick={retrySameKey} disabled={creating} className="h-9 rounded-lg bg-[#172A45] px-4 text-xs font-semibold text-white hover:bg-[#22395b] disabled:opacity-40">Reintentar misma clave</button></div>}
+          {!result && !batchResult && !uncertain && <button type="button" onClick={() => void confirm()} disabled={!canConfirm} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#172A45] px-4 text-xs font-semibold text-white hover:bg-[#22395b] disabled:cursor-not-allowed disabled:opacity-40">{creating && <Loader2 size={14} className="animate-spin" />}{creating ? "Creando..." : mode === "single" ? "Confirmar creación" : "Confirmar anualidades"}</button>}
+          {(result || batchResult) && <button type="button" onClick={() => { onCreated(); onClose(); }} className="h-9 rounded-lg bg-[#172A45] px-4 text-xs font-semibold text-white hover:bg-[#22395b]">Actualizar detalle</button>}
         </footer>
       </section>
     </div>,

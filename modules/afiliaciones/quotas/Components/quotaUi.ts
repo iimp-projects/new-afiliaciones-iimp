@@ -22,9 +22,14 @@ export function formatNumber(value: number | null | undefined): string {
 
 export function formatDate(value: string | Date | null | undefined): string {
   if (!value) return "—";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split("-").map(Number);
+    const calendarDate = new Date(Date.UTC(year, month - 1, day));
+    return calendarDate.toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+  }
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" });
+  return date.toLocaleDateString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "short", year: "numeric" });
 }
 
 export function formatDateTime(value: string | Date | null | undefined): string {
@@ -55,15 +60,15 @@ export function conceptLabel(concept: QuotaConcept): string {
 }
 
 export function accountingStatusLabel(status: QuotaAccountingStatus): string {
-  if (status === "FACTURADO") return "Facturado";
-  if (status === "EN_VOUCHER") return "Pendiente de facturación";
-  return "Pendiente";
+  if (status === "FACTURADO") return "Pagada · comprobante emitido";
+  if (status === "EN_VOUCHER") return "Pagada · pendiente de facturación";
+  return "Pendiente de pago";
 }
 
 export function accountingStatusTone(status: QuotaAccountingStatus | string | null | undefined): string {
   if (status === "FACTURADO") return "border-blue-100 bg-blue-50 text-blue-700";
   if (status === "PENDIENTE") return "border-amber-100 bg-amber-50 text-amber-700";
-  if (status === "EN_VOUCHER") return "border-violet-100 bg-violet-50 text-violet-700";
+  if (status === "EN_VOUCHER") return "border-emerald-100 bg-emerald-50 text-emerald-700";
   return "border-slate-200 bg-slate-50 text-slate-600";
 }
 

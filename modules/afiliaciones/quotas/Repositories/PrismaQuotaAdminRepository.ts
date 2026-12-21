@@ -197,10 +197,24 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
     const whereSql = Prisma.join(where, " AND ");
 
     const base = Prisma.sql`
-      WITH universe AS (
+      WITH latest_universe AS (
         SELECT i.person_id, i.institutional_code, i.status::text AS coverage_status, i.error_code, i.attempts
         FROM quota_sync_items i
         WHERE i.sync_run_id = ${latest.id}
+      ),
+      local_quota_persons AS (
+        SELECT DISTINCT ON (q.person_id) q.person_id, q.institutional_code
+        FROM associate_quotas q
+        WHERE q.person_id IS NOT NULL AND q.is_present_in_last_successful_sync = true
+        ORDER BY q.person_id, q.id
+      ),
+      universe AS (
+        SELECT lu.person_id, lu.institutional_code, lu.coverage_status, lu.error_code, lu.attempts
+        FROM latest_universe lu
+        UNION ALL
+        SELECT lq.person_id, lq.institutional_code, 'SUCCEEDED'::text AS coverage_status, NULL::text AS error_code, 0 AS attempts
+        FROM local_quota_persons lq
+        WHERE NOT EXISTS (SELECT 1 FROM latest_universe lu WHERE lu.person_id = lq.person_id)
       ),
       agg AS (
         SELECT q.person_id,
@@ -418,7 +432,13 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
       },
     } satisfies Prisma.PaymentSelect;
     const paidPayments = await this.db.payment.findMany({
-      where: { status: "PAID", application: { personId, deletedAt: null } },
+      where: {
+        status: "PAID",
+        OR: [
+          { application: { personId, deletedAt: null } },
+          { personId },
+        ],
+      },
       orderBy: [{ paymentDate: "desc" }, { id: "desc" }],
       take: 20,
       select: paymentSelect,
@@ -435,7 +455,7 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
       ?? paidPayments[0]
       ?? null;
     const payload = asRecord(selectedPayment?.gatewayPayload);
-    const proofDocument = selectedPayment?.application.documents[0] ?? null;
+    const proofDocument = selectedPayment?.application?.documents[0] ?? null;
     const payloadProofUrl = asString(payload.proofFileUrl);
     const proofFileUrl = proofDocument?.fileUrl ?? payloadProofUrl;
     const proof = proofFileUrl
@@ -682,17 +702,17 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
           ],
         },
         orderBy: [{ paymentDate: "desc" }, { id: "desc" }],
-        select: { id: true, gateway: true, paymentChannel: true, gatewayPayload: true, paymentDate: true, totalAmount: true, application: { select: { personId: true } } },
+        select: { id: true, personId: true, gateway: true, paymentChannel: true, gatewayPayload: true, paymentDate: true, totalAmount: true, application: { select: { personId: true } } },
       });
       const sourceById = new Map<number, "MANUAL" | "PASARELA">();
       const totalById = new Map<number, string>();
       for (const payment of paidPayments) {
         const payload = asRecord(payment.gatewayPayload);
-        const source: "MANUAL" | "PASARELA" = payment.paymentChannel === "MANUAL" || payload.manualPayment === true || payment.gateway === "BANK_TRANSFER" ? "MANUAL" : "PASARELA";
+        const source: "MANUAL" | "PASARELA" = payment.paymentChannel === "MANUAL" || payment.paymentChannel === "MANUAL_QUOTA" || payload.manualPayment === true || payment.gateway === "BANK_TRANSFER" ? "MANUAL" : "PASARELA";
         sourceById.set(payment.id, source);
         const total = payment.totalAmount.toFixed(2);
         totalById.set(payment.id, total);
-        const appPersonId = payment.application.personId;
+        const appPersonId = payment.application?.personId ?? payment.personId;
         if (appPersonId == null) continue;
         const yearKey = payment.paymentDate ? `${appPersonId}|${payment.paymentDate.getUTCFullYear()}` : `${appPersonId}|`;
         if (!paymentSourceByPersonYear.has(yearKey)) paymentSourceByPersonYear.set(yearKey, source);

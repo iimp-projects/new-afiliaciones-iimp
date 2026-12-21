@@ -206,8 +206,7 @@ const EducationStep = forwardRef<StepRef, EducationStepProps>(
     }, [form, membershipType, onValidityChange]);
 
     useEffect(() => {
-      const blockingPrevalidation =
-        prevalidation?.status === "OBSERVED" || prevalidation?.status === "NEEDS_REVIEW";
+      const blockingPrevalidation = prevalidation?.status === "OBSERVED";
       onBlockingChange?.(isAnalyzing || blockingPrevalidation);
     }, [isAnalyzing, prevalidation, onBlockingChange]);
 
@@ -360,8 +359,8 @@ const EducationStep = forwardRef<StepRef, EducationStepProps>(
           setGlobalError("Espera a que termine la validación automática de tu constancia.");
           return;
         }
-        if (prevalidation?.status === "OBSERVED" || prevalidation?.status === "NEEDS_REVIEW") {
-          setGlobalError("La constancia no superó la validación. Reemplaza el documento antes de continuar.");
+        if (prevalidation?.status === "OBSERVED") {
+          setGlobalError("La constancia fue observada. Reemplaza el documento antes de continuar.");
           return;
         }
         const allTouched: Record<string, boolean> = {};
@@ -424,7 +423,6 @@ const EducationStep = forwardRef<StepRef, EducationStepProps>(
 
     const prevalidationHasError =
       prevalidationStatus === "OBSERVED" ||
-      prevalidationStatus === "NEEDS_REVIEW" ||
       prevalidationStatus === "TECHNICAL_ERROR";
 
     const hasCartaFile = Boolean(rawFile || cartaFilePreview || form.universityLetter);
@@ -635,14 +633,14 @@ const EducationStep = forwardRef<StepRef, EducationStepProps>(
 
               <div>
                 <label className="text-xs font-bold text-slate-700 mb-3 block uppercase tracking-wide">
-                  Adjuntar carta de presentación de su universidad <span className="text-red-500">*</span>
+                  Adjuntar constancia de estudios o carta de presentación de su universidad <span className="text-red-500">*</span>
                 </label>
                 <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4">
                   <div className="flex items-start gap-3">
                     <Info className="mt-0.5 h-5 w-5 shrink-0 text-sky-600" strokeWidth={2.5} />
                     <div className="space-y-2">
                       <p className="text-sm leading-relaxed text-sky-900">
-                        Deberá adjuntar una <strong>constancia de estudios vigente</strong>, emitida y firmada por la autoridad académica correspondiente de su universidad, en la que se indique su <strong>nombre completo</strong>, <strong>carrera profesional</strong> y <strong>ciclo académico actual</strong>. No se aceptan fichas ni constancias de matrícula en reemplazo de este documento.
+                        Deberá adjuntar una <strong>constancia de estudios vigente</strong>, carta de presentación universitaria, certificado de estudios vigente u otro documento académico oficial equivalente, emitido y firmado por la autoridad académica correspondiente de su universidad, en el que se indique su <strong>nombre completo</strong>, <strong>carrera profesional</strong> y <strong>ciclo académico actual</strong>. No se aceptan fichas ni constancias de matrícula en reemplazo de este documento.
                       </p>
                       <a
                         href="/docs/constancia-estudiante.jpg"

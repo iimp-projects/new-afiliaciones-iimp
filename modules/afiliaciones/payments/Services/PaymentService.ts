@@ -193,7 +193,7 @@ export class PaymentService {
 
   async authorizeFromCallback(callbackReference: string | undefined, transactionToken: string, paymentChannel?: string): Promise<PersistedPayment> {
     const reference = await this.authorizationService.verifyCallbackReference(callbackReference);
-    if (!reference) throw new PaymentServiceError("La referencia temporal del Checkout no es válida o expiró.", 403);
+    if (!reference || reference.applicationId == null) throw new PaymentServiceError("La referencia temporal del Checkout no es válida o expiró.", 403);
     const payment = await this.authorizeNiubizPayment(
       await this.repository.findPaymentByIdForApplication(reference.paymentId, reference.applicationId),
       transactionToken,
@@ -257,21 +257,23 @@ export class PaymentService {
       } else if (updated.status === PaymentStatus.FAILED) {
         await this.reservations.release("PAYMENT", String(payment.id), tx);
       }
-      if (updated.status !== PaymentStatus.PAID) return { updated };
+      if (updated.status !== PaymentStatus.PAID || updated.applicationId == null) return { updated };
       let recalculatedIntegrationId: number | undefined;
       await this.statusCalculator.recalculate(updated.applicationId, tx, (integrationId) => { recalculatedIntegrationId = integrationId; });
       const source = await this.repository.findActivePaymentIntegrationSource(updated.id, tx);
       const integration = source ? await this.associatesIntegrationService.prepareActivePayment(source, tx) : null;
       return { updated, integrationId: recalculatedIntegrationId ?? integration?.id };
     });
-    await institutionalIncorporationCodeCoordinator.ensureCodeForCompletedApplication(persisted.updated.applicationId, {
-      sourceEvent: "PAYMENT_CONFIRMATION",
-    });
+    if (persisted.updated.applicationId != null) {
+      await institutionalIncorporationCodeCoordinator.ensureCodeForCompletedApplication(persisted.updated.applicationId, {
+        sourceEvent: "PAYMENT_CONFIRMATION",
+      });
+    }
     if (persisted.integrationId) {
       try { await this.associatesIntegrationService.processAfterCommit(persisted.integrationId); }
       catch (error) { console.error("[PAYMENT_POST_COMMIT] Falló el procesamiento de integración.", { paymentId: persisted.updated.id, applicationId: persisted.updated.applicationId, phase: "ASSOCIATE_INTEGRATION", errorName: error instanceof Error ? error.name : "UnknownError" }); }
     }
-    if (persisted.updated.status === PaymentStatus.PAID) {
+    if (persisted.updated.status === PaymentStatus.PAID && persisted.updated.applicationId != null) {
       try { await new AssociateProvisioningService().provisionCompletedApplication(persisted.updated.applicationId); }
       catch (error) {
         const details = error instanceof Error
@@ -294,6 +296,7 @@ export class PaymentService {
   }
 
   private async withCallbackReference(callbackUrl: string, payment: PersistedPayment): Promise<string> {
+    if (payment.applicationId == null) throw new PaymentServiceError("El pago no pertenece a una postulación.", 409);
     const url = new URL(callbackUrl);
     url.searchParams.set("payment_callback", await this.authorizationService.createCallbackReference(payment.id, payment.applicationId, paymentConfig.authorizationTtlSeconds));
     return url.toString();
