@@ -6,6 +6,7 @@ import type { UserSession } from '@prisma/client';
 const mapToDTO = (record: UserSession): SessionDTO => ({
   id: record.id,
   userId: record.userId,
+  activeRoleId: record.activeRoleId,
   ipAddress: record.ipAddress,
   userAgent: record.userAgent,
   os: record.os,
@@ -25,6 +26,7 @@ class SessionRepository {
       data: {
         id: token, // Sobrescribimos el uuid() por el token seguro generado
         userId: data.userId,
+        activeRoleId: data.activeRoleId ?? null,
         expiresAt: data.expiresAt,
         ipAddress: data.ipAddress,
         userAgent: data.userAgent,
@@ -66,6 +68,14 @@ class SessionRepository {
     const session = await prisma.userSession.update({
       where: { id },
       data: { expiresAt: date },
+    });
+    return mapToDTO(session);
+  }
+
+  async updateActiveRole(id: string, activeRoleId: number): Promise<SessionDTO> {
+    const session = await prisma.userSession.update({
+      where: { id },
+      data: { activeRoleId },
     });
     return mapToDTO(session);
   }

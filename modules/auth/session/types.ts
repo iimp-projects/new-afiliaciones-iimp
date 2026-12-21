@@ -2,6 +2,7 @@
 export interface SessionDTO {
   id: string; // Este es nuestro Opaque Token criptográfico
   userId: number;
+  activeRoleId?: number | null;
   ipAddress: string | null;
   userAgent: string | null;
   os: string | null;
@@ -17,6 +18,7 @@ export interface SessionDTO {
 
 export interface CreateSessionInput {
   userId: number;
+  activeRoleId?: number | null;
   expiresAt: Date;
   ipAddress?: string | null;
   userAgent?: string | null;
