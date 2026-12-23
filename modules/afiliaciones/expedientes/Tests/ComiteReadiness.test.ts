@@ -19,9 +19,13 @@ describe("isReadyForComite", () => {
     expect(isReadyForComite(application())).toBe(true);
   });
 
-  it("rechaza expedientes observados o en estado subsanado", () => {
+  it("solo acepta expedientes en estado En Evaluación", () => {
+    expect(isReadyForComite(application({ status: "PENDING" }))).toBe(false);
     expect(isReadyForComite(application({ status: "OBSERVED" }))).toBe(false);
     expect(isReadyForComite(application({ status: "RESOLVED" }))).toBe(false);
+    expect(isReadyForComite(application({ status: "READY_FOR_PAYMENT" }))).toBe(false);
+    expect(isReadyForComite(application({ status: "COMPLETED" }))).toBe(false);
+    expect(isReadyForComite(application({ status: "REJECTED" }))).toBe(false);
   });
 
   it("rechaza áreas que solo tienen la subsanación enviada sin aprobar", () => {

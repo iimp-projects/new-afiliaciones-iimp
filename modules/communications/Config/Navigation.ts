@@ -11,6 +11,7 @@ export const communicationsModuleDefinition: ModuleDefinition = {
       collapsible: true,
       icon: "Mail",
       audience: "administrative",
+      hiddenForRoles: ["COMITE_EVALUADOR"],
       order: 22,
       children: [
         {

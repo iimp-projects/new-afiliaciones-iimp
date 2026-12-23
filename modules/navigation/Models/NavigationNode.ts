@@ -21,6 +21,7 @@ export interface NavigationNode {
     order?: number;
     badge?: string;
     visibility?: NavigationVisibility;
+    hiddenForRoles?: string[];
     audience?: NavigationAudience;
     metadata?: Record<string, unknown>;
 }

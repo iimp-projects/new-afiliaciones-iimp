@@ -7,7 +7,7 @@ import { bootstrapNavigationModules } from "../Registry/Root.registry";
 
 // 1. MOCK: Simulamos el ContextService
 class MockAuthProvider implements IAuthorizationProvider {
-    constructor(private allowedPermissions: Set<string>, private affiliate = false) {}
+    constructor(private allowedPermissions: Set<string>, private affiliate = false, private roleSlug: string | null = null) {}
 
     async hasPermission(action: string, subject: string): Promise<boolean> {
         if (this.allowedPermissions.has("manage:all")) return true;
@@ -15,11 +15,33 @@ class MockAuthProvider implements IAuthorizationProvider {
     }
 
     async isAffiliate(): Promise<boolean> { return this.affiliate; }
+    async getRoleSlug(): Promise<string | null> { return this.roleSlug; }
 }
 
 // 2. SETUP: Cargamos el Registry
 beforeAll(() => {
     bootstrapNavigationModules();
+});
+
+describe("NavigationService - restricciones por rol", () => {
+    it("COMITE_EVALUADOR solo ve Panel Principal y Expedientes", async () => {
+        const comite = new NavigationService(new MockAuthProvider(
+            new Set(["read:applications", "read:associates"]),
+            false,
+            "COMITE_EVALUADOR",
+        ));
+
+        const tree = await comite.getAuthorizedTree();
+        const ids = tree.flatMap((node) => [node.id, ...(node.children ?? []).map((child) => child.id)]);
+
+        expect(tree.map((node) => node.id)).toEqual(["group-dashboard", "group-afiliaciones"]);
+        expect(tree.find((node) => node.id === "group-afiliaciones")?.children?.map((child) => child.id)).toEqual([
+            "nav-afiliaciones-expedientes",
+        ]);
+        expect(ids).not.toContain("group-comunicaciones");
+        expect(ids).not.toContain("group-administracion");
+        expect(ids).not.toContain("nav-afiliaciones-asociados");
+    });
 });
 
 describe("NavigationService - Application Service", () => {
