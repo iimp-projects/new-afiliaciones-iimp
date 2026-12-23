@@ -48,6 +48,7 @@ function application() {
     id: 7,
     applicationCode: "APP-7",
     affiliateType: "ACTIVE",
+    status: "UNDER_EVALUACION",
     draftData: {},
     person: { firstName: "Ana", paternalLastName: "Pérez" },
     approvals: [

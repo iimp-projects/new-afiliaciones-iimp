@@ -32,6 +32,7 @@ describe("PendingReviewNotificationService", () => {
     mocks.auditFindMany.mockResolvedValue([]);
     mocks.applicationFindMany.mockResolvedValue([]);
     mocks.applicationFindUnique.mockResolvedValue({
+      status: "UNDER_EVALUACION",
       affiliateType: "ACTIVE",
       validations: [
         { status: "APPROVED", department: { code: "LOGISTICA" } },

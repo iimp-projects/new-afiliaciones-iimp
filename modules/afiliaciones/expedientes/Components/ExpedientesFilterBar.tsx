@@ -23,6 +23,7 @@ interface ExpedientesFilterBarProps {
   onFilterChange: (key: string, value: string) => void;
   totalResults: number;
   allowedAreaKeys?: string[];
+  lockedStatus?: string;
 }
 
 const ESTADOS_GENERALES = [
@@ -212,7 +213,7 @@ const DateField = ({ label, value, onChange }: { label: string; value: string; o
   </div>
 );
 
-export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, allowedAreaKeys }: ExpedientesFilterBarProps) {
+export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, allowedAreaKeys, lockedStatus }: ExpedientesFilterBarProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showAreaSettings, setShowAreaSettings] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
@@ -310,12 +311,15 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, al
   };
 
   const isActiveValue = (value: string | undefined) => Boolean(value && value !== "Todos" && value !== "");
+  const statusOptions = lockedStatus
+    ? ESTADOS_GENERALES.filter((option) => option.value === lockedStatus)
+    : ESTADOS_GENERALES;
 
   const advancedActiveCount = ADVANCED_KEYS.filter((key) => isActiveValue(filters[key])).length;
-  const hasActiveFilters = filters.search !== "" || filters.status !== "Todos" || filters.modality !== "Todos" || activeAreasCount > 0 || advancedActiveCount > 0;
+  const hasActiveFilters = filters.search !== "" || (lockedStatus ? false : filters.status !== "Todos") || filters.modality !== "Todos" || activeAreasCount > 0 || advancedActiveCount > 0;
 
   const handleClearAll = () => {
-    onFilterChange("search", ""); onFilterChange("status", "Todos"); onFilterChange("modality", "Todos");
+    onFilterChange("search", ""); onFilterChange("status", lockedStatus ?? "Todos"); onFilterChange("modality", "Todos");
     areaKeys.forEach(k => onFilterChange(k, "Todos"));
     ADVANCED_KEYS.forEach((key) => onFilterChange(key, ADVANCED_DEFAULTS[key]));
   };
@@ -399,7 +403,7 @@ export function ExpedientesFilterBar({ filters, onFilterChange, totalResults, al
 
         {/* CONTROLES */}
         <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
-          <CustomDropdown options={ESTADOS_GENERALES} value={filters.status} onChange={(val: string) => onFilterChange("status", val)} topLabel="Estado Gral." className="min-w-[150px] z-[60]" />
+          <CustomDropdown options={statusOptions} value={lockedStatus ?? filters.status} onChange={(val: string) => onFilterChange("status", val)} topLabel="Estado Gral." className="min-w-[150px] z-[60]" disabled={Boolean(lockedStatus)} />
           <CustomDropdown options={MODALIDADES} value={filters.modality} onChange={(val: string) => onFilterChange("modality", val)} topLabel="Modalidad" className="min-w-[160px] z-[50]" />
 
           {/* GRUPO ÁREAS: DROPDOWN + RUEDITA MULTI-ÁREA */}

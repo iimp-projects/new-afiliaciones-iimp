@@ -6,4 +6,5 @@ export interface IAuthorizationProvider {
      */
     hasPermission(action: string, subject: string): Promise<boolean>;
     isAffiliate?(): Promise<boolean>;
+    getRoleSlug?(): Promise<string | null>;
 }

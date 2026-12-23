@@ -32,6 +32,7 @@ import { NavigationHeaderIcon } from "@/modules/layout/Components/NavigationHead
 export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
   const searchParams = useSearchParams();
   const applicationIdQuery = searchParams.get("applicationId");
+  const isComite = currentUser?.role?.slug === "COMITE_EVALUADOR";
   const [expedientes, setExpedientes] = useState<SmartCaseCardData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDrawerLoading, setIsDrawerLoading] = useState(false);
@@ -65,7 +66,7 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
   const [editDialog, setEditDialog] = useState<{ applicationId: number; payload: any } | null>(null);
 
   const [toastMessage, setToastMessage] = useState<{ title: string; type: "success" | "error" } | null>(null);
-  const [filters, setFilters] = useState({ search: "", status: "Todos", modality: "Todos", assignedTo: "Todos", logisticValidation: "Todos", associateValidation: "Todos", comiteValidation: "Todos", legalValidation: "Todos", comunicacionesValidation: "Todos", paymentStatus: "Todos", dateFrom: "", dateTo: "", orderBy: "Más recientes", gender: "Todos", countryId: "Todos", universityId: "Todos", company: "Todos", evaluatorId: "Todos", endorsementStatus: "Todos" });
+  const [filters, setFilters] = useState({ search: "", status: isComite ? "UNDER_EVALUACION" : "Todos", modality: "Todos", assignedTo: "Todos", logisticValidation: "Todos", associateValidation: "Todos", comiteValidation: "Todos", legalValidation: "Todos", comunicacionesValidation: "Todos", paymentStatus: "Todos", dateFrom: "", dateTo: "", orderBy: "Más recientes", gender: "Todos", countryId: "Todos", universityId: "Todos", company: "Todos", evaluatorId: "Todos", endorsementStatus: "Todos" });
   const deepLinkOpenedRef = useRef<number | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [isDownloadingDocuments, setIsDownloadingDocuments] = useState(false);
@@ -150,7 +151,7 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
   };
 
   const handleClearFilters = () => {
-    setFilters({ search: "", status: "Todos", modality: "Todos", assignedTo: "Todos", logisticValidation: "Todos", associateValidation: "Todos", comiteValidation: "Todos", legalValidation: "Todos", comunicacionesValidation: "Todos", paymentStatus: "Todos", dateFrom: "", dateTo: "", orderBy: "Más recientes", gender: "Todos", countryId: "Todos", universityId: "Todos", company: "Todos", evaluatorId: "Todos", endorsementStatus: "Todos" });
+    setFilters({ search: "", status: isComite ? "UNDER_EVALUACION" : "Todos", modality: "Todos", assignedTo: "Todos", logisticValidation: "Todos", associateValidation: "Todos", comiteValidation: "Todos", legalValidation: "Todos", comunicacionesValidation: "Todos", paymentStatus: "Todos", dateFrom: "", dateTo: "", orderBy: "Más recientes", gender: "Todos", countryId: "Todos", universityId: "Todos", company: "Todos", evaluatorId: "Todos", endorsementStatus: "Todos" });
     setMeta((prev) => ({ ...prev, page: 1 }));
   };
 
@@ -411,7 +412,6 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
   });
   
   const hasPendingObservations = myPendingObservations.length > 0;
-  const isComite = currentUser?.role?.slug === "COMITE_EVALUADOR";
   const isStudent = payload?.affiliateType === "STUDENT";
   const isReadyForComite = isComite
     ? isComiteReadyApplication({
@@ -561,7 +561,7 @@ export function ExpedientesWorkspace({ currentUser }: { currentUser?: any }) {
             <button onClick={() => setShowWorkflowGuide(true)} className="flex items-center justify-center gap-1.5 px-4 h-9 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded-lg text-xs font-bold transition-all shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"><Info size={14} strokeWidth={2.5} /> Ver flujo</button>
           </div>
         </div>
-        <ExpedientesFilterBar filters={filters} onFilterChange={handleFilterChange} totalResults={meta.total} />
+        <ExpedientesFilterBar filters={filters} onFilterChange={handleFilterChange} totalResults={meta.total} lockedStatus={isComite ? "UNDER_EVALUACION" : undefined} />
       </div>
 
       <div className="relative z-10">

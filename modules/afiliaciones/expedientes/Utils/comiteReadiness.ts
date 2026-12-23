@@ -1,4 +1,4 @@
-export const COMITE_BLOCKED_APPLICATION_STATUSES = ["OBSERVED", "RESOLVED"] as const;
+export const COMITE_VISIBLE_APPLICATION_STATUSES = ["UNDER_EVALUACION"] as const;
 
 export type ComiteReadinessApplication = {
   status?: string | null;
@@ -16,7 +16,7 @@ function normalize(value: string | null | undefined): string {
 
 export function isReadyForComite(application: ComiteReadinessApplication): boolean {
   const status = normalize(application.status);
-  if ((COMITE_BLOCKED_APPLICATION_STATUSES as readonly string[]).includes(status)) {
+  if (!(COMITE_VISIBLE_APPLICATION_STATUSES as readonly string[]).includes(status)) {
     return false;
   }
 
