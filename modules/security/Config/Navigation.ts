@@ -45,6 +45,7 @@ export const securityModuleDefinition: ModuleDefinition = {
                     href: "/intranet/asociados",
                     icon: "UserCheck",
                     order: 2,
+                    hiddenForRoles: ["COMITE_EVALUADOR"],
                     permission: { action: "read", subject: "associates" }
                 }
             ]
@@ -85,6 +86,7 @@ export const securityModuleDefinition: ModuleDefinition = {
             collapsible: true,
             icon: "Settings",
             audience: "administrative",
+            hiddenForRoles: ["COMITE_EVALUADOR"],
             order: 25,
             children: [
                 {

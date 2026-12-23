@@ -21,11 +21,14 @@ export class NavigationService {
         inheritedAudience?: NavigationAudience,
     ): Promise<NavigationNode[]> {
         const result: NavigationNode[] = [];
+        const roleSlug = await this.authProvider.getRoleSlug?.() ?? null;
 
         for (const node of nodes) {
             // Nodos marcados como ocultos (visibility: "hidden") se podan para
             // todos los usuarios, incluido SUPER_ADMIN. Reversible.
             if (node.visibility === "hidden") continue;
+
+            if (roleSlug && node.hiddenForRoles?.includes(roleSlug)) continue;
 
             const isAffiliate = await this.authProvider.isAffiliate?.() ?? false;
             const audience = node.audience ?? inheritedAudience;

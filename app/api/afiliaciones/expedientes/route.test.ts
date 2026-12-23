@@ -59,7 +59,7 @@ describe("expedientes list route — autorización por recurso", () => {
     expect(mocks.requireApiPermission).not.toHaveBeenCalledWith("read", "memberships");
   });
 
-  it("el comité no recibe expedientes en subsanación ni con áreas solo subsanadas", async () => {
+  it("el comité solo recibe expedientes en estado En Evaluación y listos para su revisión", async () => {
     mocks.requireApiPermission.mockResolvedValue({ id: 2, role: { slug: "COMITE_EVALUADOR" } });
     mocks.toCardData.mockImplementation(async (app: { id: number }) => ({ rawId: app.id }));
 
@@ -75,9 +75,11 @@ describe("expedientes list route — autorización por recurso", () => {
     };
     const observed = { ...ready, id: 2, status: "OBSERVED" };
     const resolved = { ...ready, id: 3, status: "RESOLVED" };
+    const pending = { ...ready, id: 4, status: "PENDING" };
+    const completed = { ...ready, id: 5, status: "COMPLETED" };
     const areaResolved = {
       ...ready,
-      id: 4,
+      id: 6,
       validations: [
         { department: { code: "LOGISTICA" }, status: "RESOLVED" },
         { department: { code: "ASOCIADOS" }, status: "APPROVED" },
@@ -85,8 +87,8 @@ describe("expedientes list route — autorización por recurso", () => {
     };
 
     mocks.getPaginated.mockResolvedValue({
-      data: [ready, observed, resolved, areaResolved],
-      meta: { total: 4, page: 1, pageSize: 8, totalPages: 1 },
+      data: [ready, observed, resolved, pending, completed, areaResolved],
+      meta: { total: 6, page: 1, pageSize: 8, totalPages: 1 },
     });
 
     const response = await GET(new NextRequest("http://localhost/api/afiliaciones/expedientes?page=1&pageSize=8"));

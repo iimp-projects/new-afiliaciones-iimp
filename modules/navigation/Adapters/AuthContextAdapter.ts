@@ -15,4 +15,9 @@ export class AuthContextAdapter implements IAuthorizationProvider {
         const user = await contextService.getCurrentUser();
         return Boolean(user && isAffiliateUser(user));
     }
+
+    public async getRoleSlug(): Promise<string | null> {
+        const user = await contextService.getCurrentUser();
+        return user?.role?.slug ?? null;
+    }
 }

@@ -12,7 +12,7 @@ const makeRecord = (overrides: Record<string, unknown> = {}) => ({
   email: "postulante@example.com",
   phone: "999999999",
   affiliateType: "ACTIVE",
-  status: "PENDING",
+  status: "UNDER_EVALUACION",
   createdAt: new Date("2026-01-01T10:00:00.000Z"),
   updatedAt: new Date("2026-01-02T10:00:00.000Z"),
   draftData: {},
@@ -71,8 +71,10 @@ describe("ExportExpedientesService", () => {
     const repository = {
       getAllFiltered: async () => [
         makeRecord(),
+        makeRecord({ status: "PENDING" }),
         makeRecord({ status: "OBSERVED" }),
         makeRecord({ status: "RESOLVED" }),
+        makeRecord({ status: "COMPLETED" }),
         makeRecord({
           validations: [
             { department: { code: "LOGISTICA" }, status: "RESOLVED" },
