@@ -639,18 +639,20 @@ export class PrismaQuotaAdminRepository implements IQuotaAdminRepository {
     else if (filters.yearFrom != null || filters.yearTo != null) where.year = { gte: filters.yearFrom ?? 1900, lte: filters.yearTo ?? 2100 };
     if (!filters.includeAbsent && !filters.paidOnly) where.isPresentInLastSuccessfulSync = true;
     if (filters.search) {
-      const search = filters.search;
-      andConditions.push({
-        OR: [
-          { institutionalCode: { contains: search, mode: "insensitive" } },
-          { person: { is: { OR: [
-            { firstName: { contains: search, mode: "insensitive" } },
-            { paternalLastName: { contains: search, mode: "insensitive" } },
-            { maternalLastName: { contains: search, mode: "insensitive" } },
-            { documentNumber: { contains: search, mode: "insensitive" } },
-          ] } } },
-        ],
-      });
+      const tokens = filters.search.trim().split(/\s+/).filter(Boolean);
+      for (const token of tokens) {
+        andConditions.push({
+          OR: [
+            { institutionalCode: { contains: token, mode: "insensitive" } },
+            { person: { is: { OR: [
+              { firstName: { contains: token, mode: "insensitive" } },
+              { paternalLastName: { contains: token, mode: "insensitive" } },
+              { maternalLastName: { contains: token, mode: "insensitive" } },
+              { documentNumber: { contains: token, mode: "insensitive" } },
+            ] } } },
+          ],
+        });
+      }
     }
     if (andConditions.length) where.AND = andConditions;
     const orderBy: Prisma.AssociateQuotaOrderByWithRelationInput[] = filters.sort === "institutionalCode"
